@@ -14,6 +14,11 @@ import {
   TeacherProfile,
   MonthlyFeeObligation,
   SubjectEnrollment,
+  BatchDefinition,
+  AttendanceRecord,
+  AssessmentRecord,
+  TimetableSlot,
+  StudyMaterialItem,
 } from "@/types";
 import { MetricCard } from "./MetricCard";
 import { Badge } from "../ui/Badge";
@@ -22,7 +27,7 @@ import { Button } from "../ui/Button";
 import { SAMPLE_ID_CARDS } from "@/data/studentIdCardsData";
 import { StudentIdCardRecord } from "@/types";
 import dynamic from "next/dynamic";
-import { Users, Clock, Lock, CreditCard } from "lucide-react";
+import { Users, Clock, Lock, CreditCard, BookOpen, Calendar, GraduationCap, X } from "lucide-react";
 
 const DigitalIdCard = dynamic(() =>
   import("./DigitalIdCard").then((m) => m.DigitalIdCard)
@@ -68,7 +73,13 @@ const FeesModule = dynamic(() =>
 );
 
 import { useDemoStorage, DEMO_STORAGE_KEYS } from "@/lib/demoStorage";
-import { recordCreate } from "@/lib/auditService";
+import {
+  SAMPLE_BATCHES,
+  SAMPLE_ATTENDANCE,
+  SAMPLE_ASSESSMENTS,
+  SAMPLE_TIMETABLE,
+  SAMPLE_MATERIALS,
+} from "@/data/dashboardModulesData";
 import {
   SAMPLE_TEACHERS,
   SAMPLE_STUDENTS,
@@ -77,16 +88,6 @@ import {
   SAMPLE_PAYMENTS,
   buildEnrollmentSummaries,
 } from "@/data/enrollmentFeeData";
-
-function generateReceiptCode(
-  enrollmentId: string,
-  obligationId: string,
-): string {
-  const seed = (enrollmentId + obligationId)
-    .split("")
-    .reduce((acc, char) => acc + char.charCodeAt(0), 1000);
-  return `CSH-2026-${(seed % 9000) + 1000}`;
-}
 
 interface DashboardShellProps {
   initialRole?: UserRole;
@@ -127,31 +128,31 @@ const ROLE_METRICS: Record<UserRole, MetricItem[]> = {
   teacher: [
     {
       id: "my-students",
-      label: "Assigned Enrollments",
+      label: "Assigned Students",
       value: "4 Students",
       delta: "Active Batches",
       deltaType: "positive",
     },
     {
-      id: "fee-target",
-      label: "Subject Monthly Fee",
-      value: "₹6,200",
-      delta: "Oct 2026 Target",
+      id: "active-batches",
+      label: "Assigned Batches",
+      value: "2 Batches",
+      delta: "Weekly Schedule",
       deltaType: "neutral",
     },
     {
-      id: "fee-collected",
-      label: "Subject Fee Realized",
-      value: "₹2,500",
-      delta: "40.3% Collected",
+      id: "attendance-overview",
+      label: "Attendance Marked",
+      value: "86%",
+      delta: "Class Records",
       deltaType: "positive",
     },
     {
-      id: "fee-pending",
-      label: "Subject Fee Balance",
-      value: "₹3,700",
-      delta: "Oct Dues",
-      deltaType: "warning",
+      id: "assessments-materials",
+      label: "Tests & Materials",
+      value: "5 Active",
+      delta: "Teaching Resources",
+      deltaType: "neutral",
     },
   ],
   student: [
@@ -234,13 +235,12 @@ const ROLE_NAV_ITEMS: Record<UserRole, string[]> = {
     "Notices & Circulars",
     "Digital Student IDs",
     "Audit Logs",
-    ...(IS_SERVER_AUTH_MODE ? ["Website Content"] : []),
+    "Website CMS",
   ],
   teacher: [
     "Overview",
     "Online Classroom",
     "My Students",
-    "Subject Fee Tracking",
     "Attendance",
     "Timetable & Batches",
     "Test Series & Marks",
@@ -371,13 +371,31 @@ function DemoDashboardShell({
   ) {
     setActiveTab("Overview");
   }
+  if (
+    activeRole === "teacher" &&
+    ![
+      "Overview",
+      "Online Classroom",
+      "My Students",
+      "Attendance",
+      "Timetable & Batches",
+      "Test Series & Marks",
+      "Test Series",
+      "Study Materials",
+      "Curriculum",
+      "Notices",
+      "Live Classrooms",
+    ].includes(activeTab)
+  ) {
+    setActiveTab("Overview");
+  }
 
   
   const [selectedTeacherId, setSelectedTeacherId] =
     useState<string>("tch-azhar");
 
   
-  const [payments, setPayments] = useDemoStorage<PaymentTransaction[]>(
+  const [payments] = useDemoStorage<PaymentTransaction[]>(
     DEMO_STORAGE_KEYS.PAYMENTS,
     SAMPLE_PAYMENTS,
   );
@@ -399,26 +417,37 @@ function DemoDashboardShell({
     DEMO_STORAGE_KEYS.FACULTY,
     SAMPLE_TEACHERS,
   );
+  const [batches] = useDemoStorage<BatchDefinition[]>(
+    DEMO_STORAGE_KEYS.BATCHES,
+    SAMPLE_BATCHES,
+  );
+  const [attendanceRecords] = useDemoStorage<AttendanceRecord[]>(
+    DEMO_STORAGE_KEYS.ATTENDANCE,
+    SAMPLE_ATTENDANCE,
+  );
+  const [assessments] = useDemoStorage<AssessmentRecord[]>(
+    DEMO_STORAGE_KEYS.ASSESSMENTS,
+    SAMPLE_ASSESSMENTS,
+  );
+  const [timetableSlots] = useDemoStorage<TimetableSlot[]>(
+    DEMO_STORAGE_KEYS.TIMETABLE,
+    SAMPLE_TIMETABLE,
+  );
+  const [studyMaterials] = useDemoStorage<StudyMaterialItem[]>(
+    DEMO_STORAGE_KEYS.STUDY_MATERIALS,
+    SAMPLE_MATERIALS,
+  );
   const [idCardRecords, setIdCardRecords] = useDemoStorage<StudentIdCardRecord[]>(
     DEMO_STORAGE_KEYS.STUDENT_ID_CARDS,
     SAMPLE_ID_CARDS,
   );
 
-
-  
-  const [recordingModal, setRecordingModal] = useState<{
-    isOpen: boolean;
-    enrollmentId: string;
-    studentName: string;
-    subjectName: string;
-    obligationId: string;
-    feeAmount: number;
-    balance: number;
+  const [teacherSearchQuery, setTeacherSearchQuery] = useState<string>("");
+  const [teacherBatchFilter, setTeacherBatchFilter] = useState<string>("all");
+  const [selectedTeacherStudentModal, setSelectedTeacherStudentModal] = useState<{
+    student: StudentProfile;
+    enrollment: Omit<SubjectEnrollment, "monthlyFeeAmount">;
   } | null>(null);
-
-  const [cashAmountInput, setCashAmountInput] = useState<string>(" ");
-  const [receiptNumberInput, setReceiptNumberInput] = useState<string>("");
-  const [notesInput, setNotesInput] = useState<string>("");
 
   
   const [historyModal, setHistoryModal] = useState<{
@@ -468,16 +497,16 @@ function DemoDashboardShell({
 
   
   useEffect(() => {
-    if (!recordingModal && !historyModal) return;
+    if (!historyModal && !selectedTeacherStudentModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setRecordingModal(null);
         setHistoryModal(null);
+        setSelectedTeacherStudentModal(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [recordingModal, historyModal]);
+  }, [historyModal, selectedTeacherStudentModal]);
 
   
   const currentTeacher = useMemo(() => {
@@ -502,35 +531,90 @@ function DemoDashboardShell({
     faculty,
   ]);
 
-  
+  const teacherEnrollments = useMemo(() => {
+    return enrollments
+      .filter((e) => e.teacherId === currentTeacher.id)
+      .map((e) => ({
+        id: e.id,
+        studentId: e.studentId,
+        studentName: e.studentName,
+        classGrade: e.classGrade,
+        subjectName: e.subjectName,
+        teacherId: e.teacherId,
+        teacherName: e.teacherName,
+        batchName: e.batchName,
+        batchId: e.batchId,
+        enrollmentDate: e.enrollmentDate,
+        status: e.status,
+      }));
+  }, [enrollments, currentTeacher.id]);
+
+  const teacherBatches = useMemo(() => {
+    return batches.filter(
+      (b) =>
+        b.teacherId === currentTeacher.id ||
+        currentTeacher.batches.includes(b.name),
+    );
+  }, [batches, currentTeacher.id, currentTeacher.batches]);
+
+  const teacherTimetable = useMemo(() => {
+    return timetableSlots.filter(
+      (s) => s.teacherId === currentTeacher.id && s.status === "active",
+    );
+  }, [timetableSlots, currentTeacher.id]);
+
+  const teacherAttendanceRecords = useMemo(() => {
+    return attendanceRecords.filter(
+      (a) =>
+        a.teacherId === currentTeacher.id ||
+        (currentTeacher.assignedSubjects || []).some(
+          (sub) => sub.toLowerCase() === a.subject.toLowerCase(),
+        ),
+    );
+  }, [attendanceRecords, currentTeacher.id, currentTeacher.assignedSubjects]);
+
+  const teacherAssessments = useMemo(() => {
+    return assessments.filter((a) => a.teacherId === currentTeacher.id);
+  }, [assessments, currentTeacher.id]);
+
+  const teacherMaterials = useMemo(() => {
+    return studyMaterials.filter((m) => m.teacherId === currentTeacher.id);
+  }, [studyMaterials, currentTeacher.id]);
+
+  const teacherTeachingKPIs = useMemo(() => {
+    const uniqueStudentIds = new Set(teacherEnrollments.map((e) => e.studentId));
+    const totalMarks = teacherAttendanceRecords.length;
+    const attendedMarks = teacherAttendanceRecords.filter(
+      (r) => r.status === "present" || r.status === "late",
+    ).length;
+    const attendanceRate =
+      totalMarks > 0 ? Math.round((attendedMarks / totalMarks) * 100) : 0;
+    const publishedMaterialsCount = teacherMaterials.filter(
+      (m) => !m.status || m.status === "published",
+    ).length;
+
+    return {
+      studentCount: uniqueStudentIds.size,
+      enrollmentCount: teacherEnrollments.length,
+      batchCount: teacherBatches.length,
+      weeklyClassesCount: teacherTimetable.length,
+      attendanceRate,
+      attendanceTotal: totalMarks,
+      assessmentCount: teacherAssessments.length,
+      materialCount: publishedMaterialsCount,
+    };
+  }, [
+    teacherEnrollments,
+    teacherBatches,
+    teacherTimetable,
+    teacherAttendanceRecords,
+    teacherAssessments,
+    teacherMaterials,
+  ]);
+
   const allSummaries = useMemo(() => {
     return buildEnrollmentSummaries(enrollments, obligations, payments);
   }, [enrollments, obligations, payments]);
-
-  
-  const teacherSummaries = useMemo(() => {
-    return allSummaries.filter(
-      (s) => s.enrollment.teacherId === currentTeacher.id,
-    );
-  }, [allSummaries, currentTeacher.id]);
-
-  
-  const teacherKPIs = useMemo(() => {
-    const studentCount = teacherSummaries.length;
-    const target = teacherSummaries.reduce(
-      (acc, curr) => acc + curr.currentMonthObligation.feeAmount,
-      0,
-    );
-    const realized = teacherSummaries.reduce(
-      (acc, curr) => acc + curr.currentMonthPaid,
-      0,
-    );
-    const balance = teacherSummaries.reduce(
-      (acc, curr) => acc + curr.currentMonthBalance,
-      0,
-    );
-    return { studentCount, target, realized, balance };
-  }, [teacherSummaries]);
 
 
 
@@ -672,91 +756,6 @@ function DemoDashboardShell({
   };
 
   const currentNav = ROLE_NAV_ITEMS[activeRole] || ROLE_NAV_ITEMS["teacher"];
-
-  
-  const openCashPaymentModal = (
-    enrollmentId: string,
-    studentName: string,
-    subjectName: string,
-    obligationId: string,
-    feeAmount: number,
-    balance: number,
-  ) => {
-    setRecordingModal({
-      isOpen: true,
-      enrollmentId,
-      studentName,
-      subjectName,
-      obligationId,
-      feeAmount,
-      balance,
-    });
-    setCashAmountInput(balance.toString());
-    setReceiptNumberInput(generateReceiptCode(enrollmentId, obligationId));
-    setNotesInput("Authorized cash collected in classroom");
-  };
-
-  
-  const handleRecordPayment = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!recordingModal) return;
-
-    const parsedAmount = parseFloat(cashAmountInput);
-    if (isNaN(parsedAmount) || parsedAmount <= 0) return;
-
-    const enr = enrollments.find((e) => e.id === recordingModal.enrollmentId);
-    const resolvedStudentId =
-      enr?.studentId ||
-      (recordingModal.enrollmentId.startsWith("enr-")
-        ? `std-${recordingModal.enrollmentId.split("-")[1]}`
-        : recordingModal.enrollmentId);
-
-    const newTx: PaymentTransaction = {
-      id: `tx-${Date.now()}`,
-      obligationId: recordingModal.obligationId,
-      enrollmentId: recordingModal.enrollmentId,
-      studentId: resolvedStudentId,
-      amount: parsedAmount,
-      paymentDate: "2026-10-10",
-      paymentMethod: "cash",
-      referenceId: receiptNumberInput.trim() || `CSH-MANUAL-${Date.now()}`,
-      collectedByRole:
-        activeRole === "academy-admin" ? "academy-admin" : "teacher",
-      collectedByName:
-        activeRole === "academy-admin"
-          ? "Academy Admin Office"
-          : currentTeacher.name,
-      isGatewayVerified: false, 
-      notes: notesInput.trim(),
-    };
-
-    setPayments((prev) => [newTx, ...prev]);
-
-    
-    recordCreate({
-      action: "Record Cash Fee Payment",
-      type: "financial",
-      target: `Obligation #${recordingModal.obligationId} (${resolvedStudentId})`,
-      details: `Recorded cash fee collection of ₹${parsedAmount.toLocaleString("en-IN")} against ${recordingModal.obligationId}. Receipt ref: ${newTx.referenceId}.`,
-      performedBy:
-        activeRole === "academy-admin"
-          ? "Academy Admin Office"
-          : currentTeacher.name,
-      actorRole: activeRole,
-      entityType: "payment",
-      entityId: newTx.id,
-      outcome: "SUCCESS",
-      changedFields: ["amount", "paymentMethod", "referenceId"],
-      diff: [
-        { fieldName: "amount", before: 0, after: parsedAmount },
-        { fieldName: "paymentMethod", after: "cash" },
-        { fieldName: "referenceId", after: newTx.referenceId },
-      ],
-      sourcePortal: activeRole,
-    });
-
-    setRecordingModal(null);
-  };
 
   const getStatusBadge = (status: FeePaymentStatus) => {
     switch (status) {
@@ -1008,12 +1007,12 @@ function DemoDashboardShell({
                   padding: "5px 12px",
                   borderRadius: "var(--radius-md)",
                   backgroundColor: isActive
-                    ? "var(--color-primary)"
-                    : "var(--color-surface-muted)",
-                  color: isActive ? "var(--brand-white)" : "var(--color-neutral-dark)",
+                    ? "var(--brand-brick)"
+                    : "var(--color-surface)",
+                  color: isActive ? "var(--brand-white)" : "var(--color-primary)",
                   border: "1px solid",
                   borderColor: isActive
-                    ? "var(--color-primary)"
+                    ? "var(--brand-brick)"
                     : "var(--color-border)",
                   whiteSpace: "nowrap",
                   flexShrink: 0,
@@ -1031,8 +1030,8 @@ function DemoDashboardShell({
                       style={{
                         backgroundColor: isActive
                           ? "var(--brand-white)"
-                          : "var(--color-primary)",
-                        color: isActive ? "var(--color-primary)" : "var(--brand-white)",
+                          : "var(--brand-brick)",
+                        color: isActive ? "var(--brand-brick-dark)" : "var(--brand-white)",
                         fontSize: "10px",
                         fontWeight: 700,
                         padding: "1px 6px",
@@ -1054,12 +1053,13 @@ function DemoDashboardShell({
           aria-label="Dashboard navigation"
           style={{
             width: "250px",
-            backgroundColor: "var(--color-surface)",
-            borderRight: "1px solid var(--color-border)",
+            backgroundColor: "var(--sidebar-bg)",
+            borderRight: "1px solid var(--sidebar-border)",
             padding: "var(--space-6) var(--space-4)",
             display: "flex",
             flexDirection: "column",
             gap: "var(--space-5)",
+            color: "var(--sidebar-text)",
           }}
           className="dashboard-sidebar"
         >
@@ -1069,7 +1069,7 @@ function DemoDashboardShell({
                 fontSize: "11px",
                 textTransform: "uppercase",
                 letterSpacing: "0.08em",
-                color: "var(--color-neutral-dark)",
+                color: "var(--sidebar-text-muted)",
                 fontWeight: 600,
               }}
             >
@@ -1089,15 +1089,15 @@ function DemoDashboardShell({
                   height: "10px",
                   borderRadius: "var(--radius-full)",
                   backgroundColor: isAuthenticated
-                    ? "var(--color-accent)"
-                    : "var(--color-neutral-dark)",
+                    ? "var(--brand-brick)"
+                    : "var(--brand-limestone)",
                 }}
               />
               <span
                 style={{
                   fontSize: "var(--text-sm)",
                   fontWeight: 700,
-                  color: "var(--color-primary)",
+                  color: "var(--sidebar-text)",
                 }}
               >
                 {rolesList.find((r) => r.id === activeRole)?.name}{" "}
@@ -1110,9 +1110,9 @@ function DemoDashboardShell({
                 style={{
                   marginTop: "var(--space-3)",
                   padding: "var(--space-3)",
-                  backgroundColor: "var(--color-surface-muted)",
+                  backgroundColor: "var(--sidebar-surface)",
                   borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--color-border)",
+                  border: "1px solid var(--sidebar-border)",
                 }}
               >
                 {isAuthenticated ? (
@@ -1121,7 +1121,7 @@ function DemoDashboardShell({
                       style={{
                         fontSize: "10px",
                         fontWeight: 700,
-                        color: "var(--color-neutral-dark)",
+                        color: "var(--sidebar-text-muted)",
                         textTransform: "uppercase",
                       }}
                     >
@@ -1130,7 +1130,7 @@ function DemoDashboardShell({
                     <strong
                       style={{
                         fontSize: "var(--text-xs)",
-                        color: "var(--color-primary)",
+                        color: "var(--sidebar-text)",
                         display: "block",
                         marginTop: "2px",
                       }}
@@ -1140,7 +1140,7 @@ function DemoDashboardShell({
                     <span
                       style={{
                         fontSize: "10px",
-                        color: "var(--color-neutral-dark)",
+                        color: "var(--sidebar-text-muted)",
                         display: "block",
                         marginTop: "2px",
                       }}
@@ -1165,8 +1165,8 @@ function DemoDashboardShell({
                           fontWeight: 700,
                           textTransform: "uppercase",
                           letterSpacing: "0.06em",
-                          color: "var(--color-primary)",
-                          backgroundColor: "var(--color-surface-muted)",
+                          color: "var(--sidebar-active-text)",
+                          backgroundColor: "var(--sidebar-active-bg)",
                           padding: "2px 6px",
                           borderRadius: "var(--radius-sm)",
                         }}
@@ -1176,7 +1176,7 @@ function DemoDashboardShell({
                       <span
                         style={{
                           fontSize: "10px",
-                          color: "var(--color-neutral-dark)",
+                          color: "var(--sidebar-text-muted)",
                         }}
                       >
                         Guest preview
@@ -1187,7 +1187,7 @@ function DemoDashboardShell({
                       style={{
                         fontSize: "11px",
                         fontWeight: 600,
-                        color: "var(--color-primary)",
+                        color: "var(--sidebar-text)",
                         display: "block",
                         marginBottom: "4px",
                       }}
@@ -1226,9 +1226,9 @@ function DemoDashboardShell({
                 style={{
                   marginTop: "var(--space-3)",
                   padding: "var(--space-3)",
-                  backgroundColor: "var(--color-surface-muted)",
+                  backgroundColor: "var(--sidebar-surface)",
                   borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--color-border)",
+                  border: "1px solid var(--sidebar-border)",
                 }}
               >
                 {isAuthenticated ? (
@@ -1237,7 +1237,7 @@ function DemoDashboardShell({
                       style={{
                         fontSize: "10px",
                         fontWeight: 700,
-                        color: "var(--color-neutral-dark)",
+                        color: "var(--sidebar-text-muted)",
                         textTransform: "uppercase",
                       }}
                     >
@@ -1248,7 +1248,7 @@ function DemoDashboardShell({
                         <strong
                           style={{
                             fontSize: "var(--text-xs)",
-                            color: "var(--color-primary)",
+                            color: "var(--sidebar-text)",
                             display: "block",
                             marginTop: "2px",
                           }}
@@ -1258,7 +1258,7 @@ function DemoDashboardShell({
                         <span
                           style={{
                             fontSize: "10px",
-                            color: "var(--color-neutral-dark)",
+                            color: "var(--sidebar-text-muted)",
                             display: "block",
                             marginTop: "2px",
                           }}
@@ -1271,7 +1271,7 @@ function DemoDashboardShell({
                       <div
                         style={{
                           fontSize: "11px",
-                          color: "var(--color-warning)",
+                          color: "#F8D49A",
                           marginTop: "2px",
                           fontWeight: 600,
                         }}
@@ -1287,7 +1287,7 @@ function DemoDashboardShell({
                       style={{
                         fontSize: "11px",
                         fontWeight: 600,
-                        color: "var(--color-neutral-dark)",
+                        color: "var(--sidebar-text-muted)",
                         display: "block",
                         marginBottom: "4px",
                       }}
@@ -1325,16 +1325,16 @@ function DemoDashboardShell({
                 style={{
                   marginTop: "var(--space-3)",
                   padding: "var(--space-3)",
-                  backgroundColor: "var(--brand-sky-subtle)",
+                  backgroundColor: "var(--sidebar-surface)",
                   borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--color-border)",
+                  border: "1px solid var(--sidebar-border)",
                 }}
               >
                 <span
                   style={{
                     fontSize: "10px",
                     fontWeight: 700,
-                    color: "var(--color-primary)",
+                    color: "var(--sidebar-text-muted)",
                     textTransform: "uppercase",
                     letterSpacing: "0.04em",
                     display: "block",
@@ -1349,7 +1349,7 @@ function DemoDashboardShell({
                     <strong
                       style={{
                         fontSize: "var(--text-xs)",
-                        color: "var(--color-primary)",
+                        color: "var(--sidebar-text)",
                         display: "block",
                         marginTop: "2px",
                       }}
@@ -1359,7 +1359,7 @@ function DemoDashboardShell({
                     <span
                       style={{
                         fontSize: "10px",
-                        color: "var(--color-neutral-dark)",
+                        color: "var(--sidebar-text-muted)",
                         display: "block",
                         marginTop: "2px",
                       }}
@@ -1372,7 +1372,7 @@ function DemoDashboardShell({
                   <span
                     style={{
                       fontSize: "11px",
-                      color: "var(--color-warning)",
+                      color: "#F8D49A",
                       display: "block",
                       marginTop: "2px",
                       fontWeight: 600,
@@ -1396,12 +1396,12 @@ function DemoDashboardShell({
                   fontSize: "var(--text-sm)",
                   borderRadius: "var(--radius-md)",
                   backgroundColor:
-                    activeTab === item ? "var(--color-primary)" : "transparent",
+                    activeTab === item ? "var(--sidebar-active-bg)" : "transparent",
                   color:
                     activeTab === item
-                      ? "var(--brand-white)"
-                      : "var(--color-neutral-dark)",
-                  fontWeight: activeTab === item ? 600 : 400,
+                      ? "var(--sidebar-active-text)"
+                      : "var(--sidebar-text-muted)",
+                  fontWeight: activeTab === item ? 600 : 500,
                   transition: "all var(--transition-fast)",
                   cursor: "pointer",
                   display: "flex",
@@ -1414,14 +1414,8 @@ function DemoDashboardShell({
                   pendingRegistrationsCount > 0 && (
                     <span
                       style={{
-                        backgroundColor:
-                          activeTab === item
-                            ? "var(--brand-white)"
-                            : "var(--color-primary)",
-                        color:
-                          activeTab === item
-                            ? "var(--color-primary)"
-                            : "var(--brand-white)",
+                        backgroundColor: "var(--brand-brick)",
+                        color: "var(--brand-white)",
                         fontSize: "10px",
                         fontWeight: 700,
                         padding: "1px 6px",
@@ -1438,7 +1432,7 @@ function DemoDashboardShell({
           <div
             style={{
               marginTop: "auto",
-              borderTop: "1px solid var(--color-border)",
+              borderTop: "1px solid var(--sidebar-border)",
               paddingTop: "var(--space-4)",
               display: "flex",
               flexDirection: "column",
@@ -1453,7 +1447,7 @@ function DemoDashboardShell({
                 }}
                 style={{
                   fontSize: "var(--text-xs)",
-                  color: "var(--color-danger)",
+                  color: "var(--sidebar-danger)",
                   display: "flex",
                   alignItems: "center",
                   gap: "4px",
@@ -1472,7 +1466,7 @@ function DemoDashboardShell({
                 href={`/login?role=${activeRole}`}
                 style={{
                   fontSize: "var(--text-xs)",
-                  color: "var(--color-primary)",
+                  color: "var(--sidebar-text)",
                   fontWeight: 600,
                   display: "flex",
                   alignItems: "center",
@@ -1486,7 +1480,7 @@ function DemoDashboardShell({
               href="/"
               style={{
                 fontSize: "var(--text-xs)",
-                color: "var(--color-neutral-dark)",
+                color: "var(--sidebar-text-muted)",
                 display: "flex",
                 alignItems: "center",
                 gap: "4px",
@@ -1510,8 +1504,8 @@ function DemoDashboardShell({
             {!isAuthenticated && (
               <div
                 style={{
-                  backgroundColor: "var(--brand-sky-subtle)",
-                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--brand-sage-light)",
+                  border: "1px solid var(--color-accent-border)",
                   borderRadius: "var(--radius-md)",
                   padding: "var(--space-3) var(--space-4)",
                   marginBottom: "var(--space-6)",
@@ -1604,7 +1598,9 @@ function DemoDashboardShell({
                 )}
               </div>
               <Badge variant="neutral" size="md">
-                Subject-Wise Architecture Mode
+                {activeRole === "teacher"
+                  ? "Teaching Workspace Mode"
+                  : "Subject-Wise Architecture Mode"}
               </Badge>
             </div>
 
@@ -1622,37 +1618,37 @@ function DemoDashboardShell({
                     <MetricCard
                       metric={{
                         id: "t-stu",
-                        label: "My Assigned Students",
-                        value: `${teacherKPIs.studentCount}`,
-                        delta: currentTeacher.assignedSubjects.join(", "),
+                        label: "Assigned Students",
+                        value: `${teacherTeachingKPIs.studentCount} Students`,
+                        delta: `${teacherTeachingKPIs.enrollmentCount} Subject Enrollments`,
                         deltaType: "positive",
                       }}
                     />
                     <MetricCard
                       metric={{
-                        id: "t-tgt",
-                        label: "Monthly Subject Fee Target",
-                        value: `₹${teacherKPIs.target.toLocaleString()}`,
-                        delta: "October 2026",
+                        id: "t-bat",
+                        label: "Active Batches & Classes",
+                        value: `${teacherTeachingKPIs.batchCount} Batches`,
+                        delta: `${teacherTeachingKPIs.weeklyClassesCount} Weekly Sessions`,
                         deltaType: "neutral",
                       }}
                     />
                     <MetricCard
                       metric={{
-                        id: "t-col",
-                        label: "Realized Collection",
-                        value: `₹${teacherKPIs.realized.toLocaleString()}`,
-                        delta: `${Math.round((teacherKPIs.realized / (teacherKPIs.target || 1)) * 100)}% Collected`,
+                        id: "t-att",
+                        label: "Attendance Marked",
+                        value: `${teacherTeachingKPIs.attendanceRate}%`,
+                        delta: `${teacherTeachingKPIs.attendanceTotal} Session Marks`,
                         deltaType: "positive",
                       }}
                     />
                     <MetricCard
                       metric={{
-                        id: "t-bal",
-                        label: "Subject Fee Balance",
-                        value: `₹${teacherKPIs.balance.toLocaleString()}`,
-                        delta: "Pending",
-                        deltaType: "warning",
+                        id: "t-res",
+                        label: "Tests & Materials",
+                        value: `${teacherTeachingKPIs.assessmentCount} Tests`,
+                        delta: `${teacherTeachingKPIs.materialCount} Published Resources`,
+                        deltaType: "neutral",
                       }}
                     />
                   </>
@@ -1836,10 +1832,8 @@ function DemoDashboardShell({
 
             {activeRole === "teacher" && (
               <>
-                {(activeTab === "Overview" ||
-                  activeTab === "My Students" ||
-                  activeTab === "Subject Fee Tracking") && (
-                  <Card padding="lg" style={{ marginBottom: "var(--space-8)" }}>
+                {(activeTab === "Overview" || activeTab === "My Students") && (
+                  <Card padding="lg" style={{ marginBottom: "var(--space-6)" }}>
                     <div
                       style={{
                         display: "flex",
@@ -1853,8 +1847,8 @@ function DemoDashboardShell({
                       <div>
                         <h2 style={{ fontSize: "var(--text-lg)" }}>
                           {activeTab === "My Students"
-                            ? `My Students (${currentTeacher.assignedSubjects.join(", ")})`
-                            : `Subject-Wise Monthly Fee Tracking (${currentTeacher.assignedSubjects.join(", ")})`}
+                            ? `My Assigned Students (${currentTeacher.assignedSubjects.join(", ")})`
+                            : `Teaching Workspace & Assigned Students (${currentTeacher.assignedSubjects.join(", ")})`}
                         </h2>
                         <p
                           style={{
@@ -1863,9 +1857,8 @@ function DemoDashboardShell({
                             margin: "2px 0 0",
                           }}
                         >
-                          Strict isolation: Only students enrolled in your
-                          subjects are accessible. Multi-subject students appear
-                          separately per instructor.
+                          Assigned teaching roster: Only students enrolled in your
+                          subjects and batches are visible here.
                         </p>
                       </div>
                       <div
@@ -1880,14 +1873,21 @@ function DemoDashboardShell({
                           size="sm"
                           onClick={() => setActiveTab("Online Classroom")}
                         >
-                          Online Classrooms
+                          Online Classroom
+                        </Button>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setActiveTab("Attendance")}
+                        >
+                          Attendance
                         </Button>
                         <Button
                           variant="secondary"
                           size="sm"
                           onClick={() => setActiveTab("Test Series & Marks")}
                         >
-                          Mock Exam Engine
+                          Test Series &amp; Marks
                         </Button>
                         <Button
                           variant={
@@ -1900,179 +1900,234 @@ function DemoDashboardShell({
                         >
                           My Students
                         </Button>
-                        <Button
-                          variant={
-                            activeTab === "Subject Fee Tracking"
-                              ? "primary"
-                              : "secondary"
-                          }
-                          size="sm"
-                          onClick={() => setActiveTab("Subject Fee Tracking")}
-                        >
-                          Subject Fee Tracking
-                        </Button>
                       </div>
                     </div>
 
                     {activeTab === "My Students" && (
-                      <div tabIndex={0} role="region" aria-label="Dashboard fee ledger table" style={{ overflowX: "auto" }}>
-                        <table
+                      <>
+                        <div
                           style={{
-                            width: "100%",
-                            borderCollapse: "collapse",
-                            fontSize: "var(--text-sm)",
-                            textAlign: "left",
+                            display: "flex",
+                            flexWrap: "wrap",
+                            gap: "var(--space-3)",
+                            marginBottom: "var(--space-4)",
+                            alignItems: "center",
                           }}
                         >
-                          <thead>
-                            <tr
-                              style={{
-                                borderBottom: "1px solid var(--color-border)",
-                                color: "var(--color-neutral-dark)",
-                                fontSize: "11px",
-                                textTransform: "uppercase",
-                              }}
-                            >
-                              <th style={{ padding: "10px 12px" }}>
-                                Student Name
-                              </th>
-                              <th style={{ padding: "10px 12px" }}>
-                                Class / Board
-                              </th>
-                              <th style={{ padding: "10px 12px" }}>
-                                Subject &amp; Batch
-                              </th>
-                              <th style={{ padding: "10px 12px" }}>
-                                Joining Date
-                              </th>
-                              <th style={{ padding: "10px 12px" }}>
-                                Subject Enrolled
-                              </th>
-                              <th style={{ padding: "10px 12px" }}>
-                                Monthly Fee
-                              </th>
-                              <th style={{ padding: "10px 12px" }}>Status</th>
-                              <th
+                          <input
+                            type="text"
+                            aria-label="Search assigned students"
+                            placeholder="Search student by name, ID, or class..."
+                            value={teacherSearchQuery}
+                            onChange={(e) => setTeacherSearchQuery(e.target.value)}
+                            style={{
+                              flex: "1 1 220px",
+                              padding: "8px 12px",
+                              borderRadius: "var(--radius-sm)",
+                              border: "1px solid var(--color-input-border)",
+                              backgroundColor: "var(--color-surface)",
+                              fontSize: "var(--text-xs)",
+                            }}
+                          />
+                          <select
+                            aria-label="Filter assigned students by batch"
+                            value={teacherBatchFilter}
+                            onChange={(e) => setTeacherBatchFilter(e.target.value)}
+                            style={{
+                              padding: "8px 12px",
+                              borderRadius: "var(--radius-sm)",
+                              border: "1px solid var(--color-input-border)",
+                              backgroundColor: "var(--color-surface)",
+                              fontSize: "var(--text-xs)",
+                            }}
+                          >
+                            <option value="all">All Assigned Batches</option>
+                            {Array.from(new Set(teacherEnrollments.map((e) => e.batchName))).map((batchName) => (
+                              <option key={batchName} value={batchName}>
+                                {batchName}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div tabIndex={0} role="region" aria-label="Assigned students roster table" style={{ overflowX: "auto" }}>
+                          <table
+                            style={{
+                              width: "100%",
+                              borderCollapse: "collapse",
+                              fontSize: "var(--text-sm)",
+                              textAlign: "left",
+                            }}
+                          >
+                            <thead>
+                              <tr
                                 style={{
-                                  padding: "10px 12px",
-                                  textAlign: "right",
+                                  borderBottom: "1px solid var(--color-border)",
+                                  color: "var(--color-neutral-dark)",
+                                  fontSize: "11px",
+                                  textTransform: "uppercase",
                                 }}
                               >
-                                Actions
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {teacherSummaries.map(
-                              ({
-                                enrollment,
-                                currentMonthObligation,
-                                currentMonthBalance,
-                              }) => (
-                                <tr
-                                  key={enrollment.id}
+                                <th style={{ padding: "10px 12px" }}>Student ID</th>
+                                <th style={{ padding: "10px 12px" }}>Student Name</th>
+                                <th style={{ padding: "10px 12px" }}>Class / Board</th>
+                                <th style={{ padding: "10px 12px" }}>Subject &amp; Batch</th>
+                                <th style={{ padding: "10px 12px" }}>Enrolled Since</th>
+                                <th style={{ padding: "10px 12px" }}>Attendance</th>
+                                <th style={{ padding: "10px 12px" }}>Status</th>
+                                <th
                                   style={{
-                                    borderBottom:
-                                      "1px solid var(--color-border-subtle)",
+                                    padding: "10px 12px",
+                                    textAlign: "right",
                                   }}
                                 >
-                                  <td
-                                    style={{
-                                      padding: "12px",
-                                      fontWeight: 600,
-                                      color: "var(--color-primary)",
-                                    }}
-                                  >
-                                    {enrollment.studentName}
-                                  </td>
-                                  <td
-                                    style={{
-                                      padding: "12px",
-                                      color: "var(--color-neutral-dark)",
-                                    }}
-                                  >
-                                    {enrollment.classGrade}
-                                  </td>
-                                  <td style={{ padding: "12px" }}>
-                                    <span
+                                  Academic Profile
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {teacherEnrollments
+                                .filter((enr) => {
+                                  if (teacherBatchFilter !== "all" && enr.batchName !== teacherBatchFilter) {
+                                    return false;
+                                  }
+                                  if (teacherSearchQuery.trim()) {
+                                    const q = teacherSearchQuery.toLowerCase();
+                                    const formattedId = `aa-2026-${enr.studentId.replace("std-", "")}`;
+                                    return (
+                                      enr.studentName.toLowerCase().includes(q) ||
+                                      enr.classGrade.toLowerCase().includes(q) ||
+                                      enr.subjectName.toLowerCase().includes(q) ||
+                                      formattedId.includes(q)
+                                    );
+                                  }
+                                  return true;
+                                })
+                                .map((enr) => {
+                                  const studentObj = students.find((s) => s.id === enr.studentId);
+                                  const studentAtt = teacherAttendanceRecords.filter(
+                                    (r) =>
+                                      r.studentId === enr.studentId &&
+                                      r.subject.toLowerCase() === enr.subjectName.toLowerCase(),
+                                  );
+                                  const attendedCount = studentAtt.filter(
+                                    (r) => r.status === "present" || r.status === "late",
+                                  ).length;
+                                  const attPct =
+                                    studentAtt.length > 0
+                                      ? Math.round((attendedCount / studentAtt.length) * 100)
+                                      : null;
+
+                                  return (
+                                    <tr
+                                      key={enr.id}
                                       style={{
-                                        fontWeight: 600,
-                                        color: "var(--color-primary)",
+                                        borderBottom:
+                                          "1px solid var(--color-border-subtle)",
                                       }}
                                     >
-                                      {enrollment.subjectName}
-                                    </span>
-                                    <div
-                                      style={{
-                                        fontSize: "11px",
-                                        color: "var(--color-neutral-dark)",
-                                      }}
-                                    >
-                                      {enrollment.batchName}
-                                    </div>
-                                  </td>
-                                  <td
-                                    style={{
-                                      padding: "12px",
-                                      color: "var(--color-neutral-dark)",
-                                      fontSize: "var(--text-xs)",
-                                    }}
-                                  >
-                                    2026-04-10
-                                  </td>
-                                  <td
-                                    style={{
-                                      padding: "12px",
-                                      color: "var(--color-neutral-dark)",
-                                      fontSize: "var(--text-xs)",
-                                    }}
-                                  >
-                                    {enrollment.enrollmentDate}
-                                  </td>
-                                  <td
-                                    style={{ padding: "12px", fontWeight: 600 }}
-                                  >
-                                    ₹
-                                    {enrollment.monthlyFeeAmount.toLocaleString()}
-                                  </td>
-                                  <td style={{ padding: "12px" }}>
-                                    <Badge variant="success" size="sm">
-                                      Active
-                                    </Badge>
-                                  </td>
-                                  <td
-                                    style={{
-                                      padding: "12px",
-                                      textAlign: "right",
-                                    }}
-                                  >
-                                    <Button
-                                      variant="secondary"
-                                      size="sm"
-                                      onClick={() =>
-                                        openCashPaymentModal(
-                                          enrollment.id,
-                                          enrollment.studentName,
-                                          enrollment.subjectName,
-                                          currentMonthObligation.id,
-                                          currentMonthObligation.feeAmount,
-                                          currentMonthBalance,
-                                        )
-                                      }
-                                    >
-                                      Record Cash
-                                    </Button>
-                                  </td>
-                                </tr>
-                              ),
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
+                                      <td
+                                        style={{
+                                          padding: "12px",
+                                          fontFamily: "var(--font-mono)",
+                                          fontSize: "var(--text-xs)",
+                                          color: "var(--color-primary)",
+                                          fontWeight: 600,
+                                        }}
+                                      >
+                                        AA-2026-{enr.studentId.replace("std-", "")}
+                                      </td>
+                                      <td
+                                        style={{
+                                          padding: "12px",
+                                          fontWeight: 600,
+                                          color: "var(--color-primary)",
+                                        }}
+                                      >
+                                        {enr.studentName}
+                                      </td>
+                                      <td
+                                        style={{
+                                          padding: "12px",
+                                          color: "var(--color-neutral-dark)",
+                                        }}
+                                      >
+                                        {enr.classGrade}
+                                        {studentObj?.board ? ` (${studentObj.board})` : ""}
+                                      </td>
+                                      <td style={{ padding: "12px" }}>
+                                        <span
+                                          style={{
+                                            fontWeight: 600,
+                                            color: "var(--color-primary)",
+                                          }}
+                                        >
+                                          {enr.subjectName}
+                                        </span>
+                                        <div
+                                          style={{
+                                            fontSize: "11px",
+                                            color: "var(--color-neutral-dark)",
+                                          }}
+                                        >
+                                          {enr.batchName}
+                                        </div>
+                                      </td>
+                                      <td
+                                        style={{
+                                          padding: "12px",
+                                          color: "var(--color-neutral-dark)",
+                                          fontSize: "var(--text-xs)",
+                                        }}
+                                      >
+                                        {enr.enrollmentDate}
+                                      </td>
+                                      <td style={{ padding: "12px", fontSize: "var(--text-xs)" }}>
+                                        {attPct !== null ? (
+                                          <span style={{ fontWeight: 600, color: attPct >= 75 ? "var(--color-success)" : "var(--color-warning)" }}>
+                                            {attPct}% ({attendedCount}/{studentAtt.length})
+                                          </span>
+                                        ) : (
+                                          <span style={{ color: "var(--color-neutral-dark)" }}>No sessions</span>
+                                        )}
+                                      </td>
+                                      <td style={{ padding: "12px" }}>
+                                        <Badge variant="success" size="sm">
+                                          {enr.status === "active" ? "Active" : enr.status}
+                                        </Badge>
+                                      </td>
+                                      <td
+                                        style={{
+                                          padding: "12px",
+                                          textAlign: "right",
+                                        }}
+                                      >
+                                        {studentObj && (
+                                          <Button
+                                            variant="secondary"
+                                            size="sm"
+                                            onClick={() =>
+                                              setSelectedTeacherStudentModal({
+                                                student: studentObj,
+                                                enrollment: enr,
+                                              })
+                                            }
+                                          >
+                                            View Academic Profile
+                                          </Button>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  );
+                                })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </>
                     )}
 
                     {activeTab === "Overview" && (
-                      <div tabIndex={0} role="region" aria-label="Dashboard fee ledger table" style={{ overflowX: "auto" }}>
+                      <div tabIndex={0} role="region" aria-label="Assigned students academic overview table" style={{ overflowX: "auto" }}>
                         <table
                           style={{
                             width: "100%",
@@ -2094,19 +2149,16 @@ function DemoDashboardShell({
                                 Student &amp; Subject
                               </th>
                               <th style={{ padding: "10px 12px" }}>
-                                Monthly Fee
+                                Batch &amp; Grade
                               </th>
                               <th style={{ padding: "10px 12px" }}>
-                                Oct 2026 Status
+                                Attendance Standing
                               </th>
                               <th style={{ padding: "10px 12px" }}>
-                                Oct Paid / Balance
+                                Latest Assessment
                               </th>
                               <th style={{ padding: "10px 12px" }}>
-                                Sep 2026 Status
-                              </th>
-                              <th style={{ padding: "10px 12px" }}>
-                                Sep Paid / Balance
+                                Enrollment Status
                               </th>
                               <th
                                 style={{
@@ -2114,26 +2166,40 @@ function DemoDashboardShell({
                                   textAlign: "right",
                                 }}
                               >
-                                Actions
+                                Teaching Actions
                               </th>
                             </tr>
                           </thead>
                           <tbody>
-                            {teacherSummaries.map((summary) => {
-                              const {
-                                enrollment,
-                                currentMonthObligation,
-                                currentMonthPaid,
-                                currentMonthBalance,
-                                currentMonthStatus,
-                                previousMonthPaid = 0,
-                                previousMonthBalance = 0,
-                                previousMonthStatus = "paid",
-                              } = summary;
+                            {teacherEnrollments.map((enr) => {
+                              const studentObj = students.find((s) => s.id === enr.studentId);
+                              const studentAtt = teacherAttendanceRecords.filter(
+                                (r) =>
+                                  r.studentId === enr.studentId &&
+                                  r.subject.toLowerCase() === enr.subjectName.toLowerCase(),
+                              );
+                              const attendedCount = studentAtt.filter(
+                                (r) => r.status === "present" || r.status === "late",
+                              ).length;
+                              const attPct =
+                                studentAtt.length > 0
+                                  ? Math.round((attendedCount / studentAtt.length) * 100)
+                                  : null;
+
+                              let latestScoreText = "Pending evaluation";
+                              for (const exam of teacherAssessments) {
+                                if (exam.subject.toLowerCase() !== enr.subjectName.toLowerCase()) continue;
+                                const sc = exam.studentScores.find((s) => s.studentId === enr.studentId);
+                                if (sc) {
+                                  const pct = Math.round((sc.marksObtained / (exam.totalMarks || 1)) * 100);
+                                  latestScoreText = `${sc.marksObtained} / ${exam.totalMarks} (${pct}%)`;
+                                  break;
+                                }
+                              }
 
                               return (
                                 <tr
-                                  key={enrollment.id}
+                                  key={enr.id}
                                   style={{
                                     borderBottom:
                                       "1px solid var(--color-border-subtle)",
@@ -2146,72 +2212,43 @@ function DemoDashboardShell({
                                         color: "var(--color-primary)",
                                       }}
                                     >
-                                      {enrollment.studentName}
+                                      {enr.studentName}
                                     </div>
                                     <span
                                       style={{
                                         fontSize: "11px",
-                                        color: "var(--color-primary)",
+                                        color: "var(--color-text-secondary)",
                                         fontWeight: 500,
                                       }}
                                     >
-                                      {enrollment.subjectName} (
-                                      {enrollment.classGrade})
+                                      {enr.subjectName} &bull; AA-2026-{enr.studentId.replace("std-", "")}
                                     </span>
                                   </td>
-                                  <td
-                                    style={{ padding: "12px", fontWeight: 600 }}
-                                  >
-                                    ₹
-                                    {enrollment.monthlyFeeAmount.toLocaleString()}
-                                  </td>
                                   <td style={{ padding: "12px" }}>
-                                    {getStatusBadge(currentMonthStatus)}
-                                  </td>
-                                  <td style={{ padding: "12px" }}>
-                                    <div style={{ fontSize: "var(--text-xs)" }}>
-                                      Paid:{" "}
-                                      <strong
-                                        style={{
-                                          color: "var(--color-success)",
-                                        }}
-                                      >
-                                        ₹{currentMonthPaid.toLocaleString()}
-                                      </strong>
+                                    <div style={{ fontSize: "var(--text-xs)", fontWeight: 600 }}>
+                                      {enr.classGrade}
+                                      {studentObj?.board ? ` (${studentObj.board})` : ""}
                                     </div>
-                                    <div
-                                      style={{
-                                        fontSize: "11px",
-                                        color:
-                                          currentMonthBalance > 0
-                                            ? "var(--color-warning)"
-                                            : "var(--color-neutral-dark)",
-                                      }}
-                                    >
-                                      Due: ₹
-                                      {currentMonthBalance.toLocaleString()}
+                                    <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
+                                      {enr.batchName}
                                     </div>
                                   </td>
-                                  <td style={{ padding: "12px" }}>
-                                    {getStatusBadge(previousMonthStatus)}
-                                  </td>
-                                  <td style={{ padding: "12px" }}>
-                                    <div style={{ fontSize: "var(--text-xs)" }}>
-                                      Paid: ₹
-                                      {previousMonthPaid.toLocaleString()}
-                                    </div>
-                                    {previousMonthBalance > 0 && (
-                                      <div
-                                        style={{
-                                          fontSize: "11px",
-                                          color: "var(--color-danger)",
-                                          fontWeight: 600,
-                                        }}
-                                      >
-                                        Overdue: ₹
-                                        {previousMonthBalance.toLocaleString()}
-                                      </div>
+                                  <td style={{ padding: "12px", fontSize: "var(--text-xs)" }}>
+                                    {attPct !== null ? (
+                                      <Badge variant={attPct >= 75 ? "success" : "warning"} size="sm">
+                                        {attPct}% ({attendedCount}/{studentAtt.length})
+                                      </Badge>
+                                    ) : (
+                                      <span style={{ color: "var(--color-neutral-dark)" }}>No marks yet</span>
                                     )}
+                                  </td>
+                                  <td style={{ padding: "12px", fontSize: "var(--text-xs)", fontWeight: 500 }}>
+                                    {latestScoreText}
+                                  </td>
+                                  <td style={{ padding: "12px" }}>
+                                    <Badge variant="success" size="sm">
+                                      {enr.status === "active" ? "Active" : enr.status}
+                                    </Badge>
                                   </td>
                                   <td
                                     style={{
@@ -2224,48 +2261,30 @@ function DemoDashboardShell({
                                         display: "flex",
                                         gap: "6px",
                                         justifyContent: "flex-end",
+                                        flexWrap: "wrap",
                                       }}
                                     >
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() =>
-                                          setHistoryModal({
-                                            isOpen: true,
-                                            studentName: enrollment.studentName,
-                                            subjectName: enrollment.subjectName,
-                                            monthLabel:
-                                              currentMonthObligation.monthLabel,
-                                            feeAmount:
-                                              currentMonthObligation.feeAmount,
-                                            paidAmount: currentMonthPaid,
-                                            balance: currentMonthBalance,
-                                            status: currentMonthStatus,
-                                            payments:
-                                              summary.currentMonthPayments,
-                                          })
-                                        }
-                                      >
-                                        History
-                                      </Button>
-                                      {currentMonthBalance > 0 && (
+                                      {studentObj && (
                                         <Button
-                                          variant="accent"
+                                          variant="ghost"
                                           size="sm"
                                           onClick={() =>
-                                            openCashPaymentModal(
-                                              enrollment.id,
-                                              enrollment.studentName,
-                                              enrollment.subjectName,
-                                              currentMonthObligation.id,
-                                              currentMonthObligation.feeAmount,
-                                              currentMonthBalance,
-                                            )
+                                            setSelectedTeacherStudentModal({
+                                              student: studentObj,
+                                              enrollment: enr,
+                                            })
                                           }
                                         >
-                                          Record Cash
+                                          Profile
                                         </Button>
                                       )}
+                                      <Button
+                                        variant="secondary"
+                                        size="sm"
+                                        onClick={() => setActiveTab("Attendance")}
+                                      >
+                                        Attendance
+                                      </Button>
                                     </div>
                                   </td>
                                 </tr>
@@ -2278,12 +2297,164 @@ function DemoDashboardShell({
                   </Card>
                 )}
 
-                {activeTab === "Subject Fee Tracking" && (
-                  <FeesModule
-                    role="teacher"
-                    currentTeacherId={currentTeacher.id}
-                  />
+                {activeTab === "Overview" && (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                      gap: "var(--space-6)",
+                      marginBottom: "var(--space-8)",
+                    }}
+                  >
+                    <Card padding="lg">
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginBottom: "var(--space-3)",
+                          gap: "var(--space-2)",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <Calendar size={18} style={{ color: "var(--brand-brick)" }} aria-hidden="true" />
+                          <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
+                            Weekly Class Routine ({teacherTimetable.length})
+                          </h3>
+                        </div>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setActiveTab("Timetable & Batches")}
+                        >
+                          Full Timetable
+                        </Button>
+                      </div>
+                      {teacherTimetable.length === 0 ? (
+                        <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>
+                          No weekly classes scheduled for your batches yet.
+                        </p>
+                      ) : (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
+                          {teacherTimetable.slice(0, 4).map((slot) => (
+                            <div
+                              key={slot.id}
+                              style={{
+                                display: "flex",
+                                justifyContent: "space-between",
+                                alignItems: "center",
+                                gap: "8px",
+                                padding: "8px 10px",
+                                borderRadius: "var(--radius-sm)",
+                                backgroundColor: "var(--color-surface-muted)",
+                                border: "1px solid var(--color-border-subtle)",
+                                fontSize: "var(--text-xs)",
+                              }}
+                            >
+                              <div>
+                                <div style={{ fontWeight: 600, color: "var(--color-primary)" }}>
+                                  {slot.dayOfWeek} &bull; {slot.time}
+                                </div>
+                                <div style={{ color: "var(--color-neutral-dark)", fontSize: "11px" }}>
+                                  {slot.subject} &bull; {slot.batch}
+                                </div>
+                              </div>
+                              <span style={{ fontSize: "11px", color: "var(--color-text-secondary)", fontWeight: 600 }}>
+                                {slot.room}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </Card>
+
+                    <Card padding="lg">
+                      <div
+                        style={{
+                          display: "flex",
+                          justifyContent: "space-between",
+                          alignItems: "center",
+                          marginBottom: "var(--space-3)",
+                          gap: "var(--space-2)",
+                          flexWrap: "wrap",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                          <BookOpen size={18} style={{ color: "var(--brand-brick)" }} aria-hidden="true" />
+                          <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
+                            Academic Modules &amp; Quick Tools
+                          </h3>
+                        </div>
+                      </div>
+                      <div style={{ display: "flex", flexDirection: "column", gap: "10px", fontSize: "var(--text-xs)" }}>
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            padding: "10px 12px",
+                            backgroundColor: "var(--color-surface-muted)",
+                            borderRadius: "var(--radius-sm)",
+                          }}
+                        >
+                          <div>
+                            <strong style={{ color: "var(--color-primary)" }}>Test Series &amp; Evaluation</strong>
+                            <div style={{ color: "var(--color-neutral-dark)", fontSize: "11px" }}>
+                              {teacherAssessments.length} assigned assessments
+                            </div>
+                          </div>
+                          <Button variant="secondary" size="sm" onClick={() => setActiveTab("Test Series & Marks")}>
+                            Open Tests
+                          </Button>
+                        </div>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            padding: "10px 12px",
+                            backgroundColor: "var(--color-surface-muted)",
+                            borderRadius: "var(--radius-sm)",
+                          }}
+                        >
+                          <div>
+                            <strong style={{ color: "var(--color-primary)" }}>Study Materials Library</strong>
+                            <div style={{ color: "var(--color-neutral-dark)", fontSize: "11px" }}>
+                              {teacherMaterials.length} uploaded resources
+                            </div>
+                          </div>
+                          <Button variant="secondary" size="sm" onClick={() => setActiveTab("Study Materials")}>
+                            Open Materials
+                          </Button>
+                        </div>
+
+                        <div
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "center",
+                            padding: "10px 12px",
+                            backgroundColor: "var(--color-surface-muted)",
+                            borderRadius: "var(--radius-sm)",
+                          }}
+                        >
+                          <div>
+                            <strong style={{ color: "var(--color-primary)" }}>Faculty Notices &amp; Circulars</strong>
+                            <div style={{ color: "var(--color-neutral-dark)", fontSize: "11px" }}>
+                              Academic bulletins &amp; exam updates
+                            </div>
+                          </div>
+                          <Button variant="secondary" size="sm" onClick={() => setActiveTab("Notices")}>
+                            View Notices
+                          </Button>
+                        </div>
+                      </div>
+                    </Card>
+                  </div>
                 )}
+
                 {activeTab === "Attendance" && (
                   <AttendanceModule
                     role="teacher"
@@ -2434,6 +2605,15 @@ function DemoDashboardShell({
                   <NoticesModule role="academy-admin" />
                 )}
                 {activeTab === "Audit Logs" && <AuditLogsModule role={activeRole} />}
+                {(activeTab === "Website CMS" || activeTab === "Website Content") && (
+                  <Card>
+                    <h2>Website CMS</h2>
+                    <p style={{ color: "var(--color-text-secondary)", marginBottom: "var(--space-4)" }}>
+                      Manage homepage sections, pages, navigation, classes, teachers, enquiries, design palette, media library, and SEO settings.
+                    </p>
+                    <Button href="/cms">Open Website CMS</Button>
+                  </Card>
+                )}
                 {(activeTab === "Digital Student IDs" ||
                   activeTab === "Digital IDs") && (
                   <IdCardManagementModule
@@ -3982,12 +4162,13 @@ function DemoDashboardShell({
         </main>
       </div>
 
-      {recordingModal && recordingModal.isOpen && (
+      {selectedTeacherStudentModal && (
         <div
           role="dialog"
           aria-modal="true"
+          aria-label={`Academic profile for ${selectedTeacherStudentModal.student.name}`}
           onClick={(e) => {
-            if (e.target === e.currentTarget) setRecordingModal(null);
+            if (e.target === e.currentTarget) setSelectedTeacherStudentModal(null);
           }}
           style={{
             position: "fixed",
@@ -4005,8 +4186,10 @@ function DemoDashboardShell({
             style={{
               backgroundColor: "var(--color-surface)",
               borderRadius: "var(--radius-xl)",
-              maxWidth: "520px",
+              maxWidth: "560px",
               width: "100%",
+              maxHeight: "90vh",
+              overflowY: "auto",
               boxShadow: "var(--shadow-lg)",
               border: "1px solid var(--color-border)",
               padding: "var(--space-6)",
@@ -4016,202 +4199,223 @@ function DemoDashboardShell({
               style={{
                 display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "var(--space-3)",
-              }}
-            >
-              <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700 }}>
-                Record Authorized Cash Payment
-              </h3>
-              <button
-                type="button"
-                onClick={() => setRecordingModal(null)}
-                aria-label="Close modal"
-                style={{
-                  fontSize: "var(--text-lg)",
-                  color: "var(--color-neutral-dark)",
-                  cursor: "pointer",
-                }}
-              >
-                &times;
-              </button>
-            </div>
-
-            <div
-              style={{
-                padding: "var(--space-3)",
-                backgroundColor: "var(--color-surface-muted)",
-                borderRadius: "var(--radius-md)",
+                alignItems: "flex-start",
+                gap: "var(--space-3)",
                 marginBottom: "var(--space-4)",
               }}
             >
-              <div style={{ fontSize: "var(--text-sm)", fontWeight: 600 }}>
-                {recordingModal.studentName}
+              <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
+                <GraduationCap size={20} style={{ color: "var(--color-accent)" }} />
+                <div>
+                  <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: 0, color: "var(--color-primary)" }}>
+                    {selectedTeacherStudentModal.student.name}
+                  </h3>
+                  <div style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", marginTop: "2px" }}>
+                    AA-2026-{selectedTeacherStudentModal.student.id.replace("std-", "")} -{" "}
+                    {selectedTeacherStudentModal.student.classGrade} ({selectedTeacherStudentModal.student.board})
+                  </div>
+                </div>
               </div>
-              <div
+              <button
+                type="button"
+                onClick={() => setSelectedTeacherStudentModal(null)}
+                aria-label="Close modal"
                 style={{
-                  fontSize: "var(--text-xs)",
                   color: "var(--color-neutral-dark)",
-                  marginTop: "2px",
+                  cursor: "pointer",
+                  background: "transparent",
+                  border: "none",
+                  padding: "4px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                Subject:{" "}
-                <strong style={{ color: "var(--color-primary)" }}>
-                  {recordingModal.subjectName}
-                </strong>{" "}
-                &bull; Total Obligation: ₹
-                {recordingModal.feeAmount.toLocaleString()}
-              </div>
-              <div
-                style={{
-                  fontSize: "var(--text-xs)",
-                  color: "var(--color-warning)",
-                  fontWeight: 600,
-                  marginTop: "2px",
-                }}
-              >
-                Pending Balance: ₹{recordingModal.balance.toLocaleString()}
-              </div>
+                <X size={18} />
+              </button>
             </div>
 
-            <form
-              onSubmit={handleRecordPayment}
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: "var(--space-3)",
-              }}
-            >
-              <div>
-                <label
-                  style={{
-                    fontSize: "var(--text-xs)",
-                    fontWeight: 600,
-                    display: "block",
-                    marginBottom: "4px",
-                  }}
-                >
-                  Cash Amount Collected (₹) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  max={recordingModal.balance}
-                  value={cashAmountInput}
-                  onChange={(e) => setCashAmountInput(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 12px",
-                    borderRadius: "var(--radius-sm)",
-                    border: "1px solid var(--color-input-border)",
-                    fontSize: "var(--text-sm)",
-                  }}
-                />
-              </div>
+            {(() => {
+              const { student, enrollment } = selectedTeacherStudentModal;
+              const subjectAttendance = teacherAttendanceRecords.filter(
+                (r) =>
+                  r.studentId === student.id &&
+                  r.subject.toLowerCase() === enrollment.subjectName.toLowerCase(),
+              );
+              const attendedSessions = subjectAttendance.filter(
+                (r) => r.status === "present" || r.status === "late",
+              ).length;
+              const attendanceRate =
+                subjectAttendance.length > 0
+                  ? Math.round((attendedSessions / subjectAttendance.length) * 100)
+                  : null;
+              const subjectAssessments = teacherAssessments.filter(
+                (a) =>
+                  a.subject.toLowerCase() === enrollment.subjectName.toLowerCase() &&
+                  (!a.batch || a.batch === enrollment.batchName),
+              );
+              const studentScores = subjectAssessments
+                .map((assessment) => {
+                  const score = assessment.studentScores.find((r) => r.studentId === student.id);
+                  if (!score) return null;
+                  return {
+                    id: assessment.id,
+                    title: assessment.title,
+                    date: assessment.date,
+                    marksObtained: score.marksObtained,
+                    totalMarks: assessment.totalMarks,
+                    status: score.status,
+                    feedback: score.feedback,
+                  };
+                })
+                .filter((item): item is NonNullable<typeof item> => item !== null);
 
-              <div>
-                <label
-                  style={{
-                    fontSize: "var(--text-xs)",
-                    fontWeight: 600,
-                    display: "block",
-                    marginBottom: "4px",
-                  }}
-                >
-                  Receipt / Cash Voucher ID *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={receiptNumberInput}
-                  onChange={(e) => setReceiptNumberInput(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 12px",
-                    borderRadius: "var(--radius-sm)",
-                    border: "1px solid var(--color-input-border)",
-                    fontSize: "var(--text-sm)",
-                  }}
-                />
-              </div>
+              return (
+                <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+                  <div
+                    style={{
+                      padding: "var(--space-3)",
+                      backgroundColor: "var(--color-surface-muted)",
+                      borderRadius: "var(--radius-md)",
+                      border: "1px solid var(--color-border-subtle)",
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                      gap: "var(--space-3)",
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
+                        Assigned Subject
+                      </div>
+                      <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--color-primary)" }}>
+                        {enrollment.subjectName}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
+                        Batch
+                      </div>
+                      <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--color-primary)" }}>
+                        {enrollment.batchName}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
+                        Joined Academy
+                      </div>
+                      <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--color-primary)" }}>
+                        {student.joiningDate}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
+                        Subject Attendance
+                      </div>
+                      <div style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--color-accent)" }}>
+                        {attendanceRate !== null
+                          ? `${attendanceRate}% (${attendedSessions}/${subjectAttendance.length})`
+                          : "No sessions marked"}
+                      </div>
+                    </div>
+                  </div>
 
-              <div>
-                <label
-                  style={{
-                    fontSize: "var(--text-xs)",
-                    fontWeight: 600,
-                    display: "block",
-                    marginBottom: "4px",
-                  }}
-                >
-                  Collector Notes
-                </label>
-                <input
-                  type="text"
-                  value={notesInput}
-                  onChange={(e) => setNotesInput(e.target.value)}
-                  style={{
-                    width: "100%",
-                    padding: "8px 12px",
-                    borderRadius: "var(--radius-sm)",
-                    border: "1px solid var(--color-input-border)",
-                    fontSize: "var(--text-sm)",
-                  }}
-                />
-              </div>
+                  <div>
+                    <h4 style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "var(--color-primary)", margin: "0 0 var(--space-2)" }}>
+                      Recent Academic Assessments
+                    </h4>
+                    {studentScores.length === 0 ? (
+                      <div
+                        style={{
+                          padding: "var(--space-3)",
+                          borderRadius: "var(--radius-md)",
+                          border: "1px dashed var(--color-border)",
+                          fontSize: "var(--text-xs)",
+                          color: "var(--color-neutral-dark)",
+                        }}
+                      >
+                        No graded test records yet for {enrollment.subjectName}.
+                      </div>
+                    ) : (
+                      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
+                        {studentScores.map((entry) => (
+                          <div
+                            key={entry.id}
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              alignItems: "center",
+                              gap: "var(--space-2)",
+                              padding: "var(--space-2) var(--space-3)",
+                              borderRadius: "var(--radius-md)",
+                              border: "1px solid var(--color-border-subtle)",
+                              backgroundColor: "var(--color-surface)",
+                            }}
+                          >
+                            <div>
+                              <div style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--color-primary)" }}>
+                                {entry.title}
+                              </div>
+                              <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
+                                {entry.date}
+                                {entry.feedback ? ` - ${entry.feedback}` : ""}
+                              </div>
+                            </div>
+                            <Badge variant="accent" size="sm">
+                              {entry.status === "absent"
+                                ? "Absent"
+                                : entry.status === "pending"
+                                  ? "Pending"
+                                  : `${entry.marksObtained}/${entry.totalMarks}`}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
 
-              <div
-                style={{
-                  fontSize: "11px",
-                  color: "var(--color-neutral-dark)",
-                  backgroundColor: "var(--brand-sky-subtle)",
-                  padding: "6px 10px",
-                  borderRadius: "var(--radius-sm)",
-                }}
-              >
-                {isAuthenticated ? (
-                  <>
-                    Notice: Manual inputs must not be falsely marked as
-                    gateway-verified. This transaction will be logged with your
-                    collector identity:{" "}
-                    <strong>
-                      {activeRole === "academy-admin"
-                        ? "Academy Admin"
-                        : currentTeacher.name}
-                    </strong>
-                    .
-                  </>
-                ) : (
-                  <>
-                    Demo Simulation Notice: Recorded transactions in Guest
-                    Preview update local demonstration records only. Sign in
-                    with an authorized account to persist official entries.
-                  </>
-                )}
-              </div>
-
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "flex-end",
-                  gap: "var(--space-2)",
-                  marginTop: "var(--space-3)",
-                }}
-              >
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  type="button"
-                  onClick={() => setRecordingModal(null)}
-                >
-                  Cancel
-                </Button>
-                <Button variant="accent" size="sm" type="submit">
-                  Record Transaction
-                </Button>
-              </div>
-            </form>
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "flex-end",
+                      gap: "var(--space-2)",
+                      flexWrap: "wrap",
+                      marginTop: "var(--space-2)",
+                    }}
+                  >
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      type="button"
+                      onClick={() => {
+                        setSelectedTeacherStudentModal(null);
+                        setActiveTab("Attendance");
+                      }}
+                    >
+                      Open Attendance
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      type="button"
+                      onClick={() => {
+                        setSelectedTeacherStudentModal(null);
+                        setActiveTab("Test Series & Marks");
+                      }}
+                    >
+                      Open Test Series &amp; Marks
+                    </Button>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      type="button"
+                      onClick={() => setSelectedTeacherStudentModal(null)}
+                    >
+                      Close
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
           </div>
         </div>
       )}

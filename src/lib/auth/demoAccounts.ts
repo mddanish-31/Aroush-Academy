@@ -37,7 +37,7 @@ export const DEMO_ACCOUNTS: Partial<Record<UserRole, DemoAccountDefinition>> = {
       createdAt: "2026-03-01",
     },
     demoPassword: "teacher2026",
-    notes: "Lead Mathematics faculty with Class IX-XII batch rosters and cash collection ledger.",
+    notes: "Lead Mathematics faculty with Class IX-XII batch rosters, attendance, assessments, and study materials.",
   },
   "student": {
     user: {

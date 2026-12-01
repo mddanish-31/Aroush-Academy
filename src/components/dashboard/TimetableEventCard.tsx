@@ -16,7 +16,6 @@ export interface TimetableEventCardProps {
   onClick?: (slot: TimetableSlot) => void;
 }
 
-
 export function TimetableEventCard({
   slot,
   startMinutes,
@@ -31,33 +30,32 @@ export function TimetableEventCard({
   const isCancelled = slot.status === "cancelled";
   const isSpecificDate = slot.scheduleType === "specific_date";
 
-  
-  
   const { topPx, heightPx } = calculateSlotLayout(
     startMinutes,
     endMinutes,
     gridStartHour,
     gridEndHour,
-    30
+    30,
   );
 
-  
-  const isShortCard = heightPx < 50; 
-  const isMediumCard = heightPx >= 50 && heightPx < 70; 
-  const isTallCard = heightPx >= 70; 
+  const isShortCard = heightPx < 50;
+  const isMediumCard = heightPx >= 50 && heightPx < 70;
+  const isTallCard = heightPx >= 70;
 
-  
   const colWidthPercent = 100 / totalCols;
   const leftPercent = colIndex * colWidthPercent;
 
-  
   const displaySubject = slot.subject?.trim() || "Scheduled Class";
   const displayTime = slot.time?.trim() || "Scheduled Time";
   const displayTeacher = slot.teacherName?.trim() || "Faculty";
   const displayBatch = slot.batch?.trim() || "General Batch";
   const displayGrade = slot.classGrade?.trim() || "";
 
-  const visibleBadge = isCancelled ? "Cancelled" : isSpecificDate ? "Session" : "";
+  const visibleBadge = isCancelled
+    ? "Cancelled"
+    : isSpecificDate
+      ? "Session"
+      : "";
   const visibleLabelParts = [
     displaySubject,
     visibleBadge,
@@ -70,9 +68,15 @@ export function TimetableEventCard({
   const extraDetail = [
     isShortCard ? displayBatch : null,
     `Faculty: ${displayTeacher}`,
-    isCancelled && !visibleLabelParts.includes("Cancelled") ? "Cancelled" : null,
-  ].filter(Boolean).join(", ");
-  const cardAriaLabel = extraDetail ? `${visibleText}, ${extraDetail}` : visibleText;
+    isCancelled && !visibleLabelParts.includes("Cancelled")
+      ? "Cancelled"
+      : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const cardAriaLabel = extraDetail
+    ? `${visibleText}, ${extraDetail}`
+    : visibleText;
 
   return (
     <div
@@ -94,7 +98,9 @@ export function TimetableEventCard({
         height: `${heightPx}px`,
         left: `calc(${leftPercent}% + 2px)`,
         width: `calc(${colWidthPercent}% - 4px)`,
-        backgroundColor: isCancelled ? "var(--color-danger-bg)" : theme.bgSubtle,
+        backgroundColor: isCancelled
+          ? "var(--color-danger-bg)"
+          : theme.bgSubtle,
         borderLeft: `4px solid ${isCancelled ? "var(--color-danger)" : theme.primary}`,
         borderTop: `1px solid ${isCancelled ? "var(--color-danger-border)" : theme.border}`,
         borderRight: `1px solid ${isCancelled ? "var(--color-danger-border)" : theme.border}`,
@@ -129,7 +135,9 @@ export function TimetableEventCard({
             style={{
               fontSize: isShortCard ? "10.5px" : "11px",
               fontWeight: 700,
-              color: isCancelled ? "var(--color-danger)" : "var(--color-primary)",
+              color: isCancelled
+                ? "var(--color-danger)"
+                : "var(--color-primary)",
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -137,8 +145,7 @@ export function TimetableEventCard({
             }}
           >
             {displaySubject}
-          </span>
-          {" "}
+          </span>{" "}
           {isCancelled ? (
             <span
               style={{
@@ -172,8 +179,7 @@ export function TimetableEventCard({
               Session
             </span>
           ) : null}
-        </div>
-        {" "}
+        </div>{" "}
         <div
           style={{
             fontSize: isShortCard ? "9px" : "10px",
@@ -185,8 +191,7 @@ export function TimetableEventCard({
           }}
         >
           {displayTime}
-        </div>
-        {" "}
+        </div>{" "}
         {!isShortCard && (
           <div
             style={{
@@ -202,8 +207,7 @@ export function TimetableEventCard({
             {displayBatch}
           </div>
         )}
-      </div>
-      {" "}
+      </div>{" "}
       {isTallCard && (
         <div
           style={{
@@ -215,15 +219,45 @@ export function TimetableEventCard({
             display: "flex",
             justifyContent: "space-between",
             alignItems: "center",
+            gap: "3px",
             whiteSpace: "nowrap",
             overflow: "hidden",
           }}
         >
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", fontWeight: 500 }}>
-            <User size={12} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "2px" }} />{displayTeacher}
-          </span>
-          {" "}
-          <span style={{ fontSize: "8.5px", color: "var(--color-neutral-dark)", flexShrink: 0 }}>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "2px",
+              overflow: "hidden",
+              minWidth: "12px",
+              flex: "1 1 12px",
+              fontWeight: 500,
+            }}
+          >
+            {totalCols === 1 && (
+              <User size={11} style={{ flexShrink: 0 }} aria-hidden="true" />
+            )}
+            <span
+              style={{
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                minWidth: "10px",
+              }}
+            >
+              {displayTeacher}
+            </span>
+          </span>{" "}
+          <span
+            style={{
+              fontSize: "8.5px",
+              color: "var(--color-neutral-dark)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              minWidth: "12px",
+              flex: "0 1 auto",
+            }}
+          >
             {displayGrade}
           </span>
         </div>

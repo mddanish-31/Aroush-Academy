@@ -19,6 +19,16 @@ export async function verifyFees(pool, base, fixture) {
   };
   const enrollmentId = (await pool.query("SELECT e.id FROM enrollments e JOIN batches b ON e.batch_id=b.id WHERE e.student_id=$1 AND b.name='Browser Batch 1440'", [fixture.accounts.a.studentId])).rows[0].id;
   await request(teacher, "GET", null, 403);
+  await request(teacher, "GET", null, 403, `/api/fees?studentId=${fixture.accounts.a.studentId}`);
+  await request(teacher, "GET", null, 403, "/api/fees/qr");
+  await request(teacher, "POST", { action: "cash", obligationId: "00000000-0000-4000-8000-000000000001", amountPaise: 1000, collectedOn: fixture.today, requestKey: randomUUID() }, 403);
+  await request(teacher, "POST", { action: "obligation", enrollmentId, periodKey: "Blocked Teacher Fee", amountPaise: 1000, dueOn: fixture.today, requestKey: randomUUID() }, 403);
+  const teacherAssignmentsText = JSON.stringify(await request(teacher, "GET", null, 200, "/api/assignments"));
+  assert.equal(teacherAssignmentsText.includes("monthly_fee_paise"), false);
+  assert.equal(teacherAssignmentsText.includes("fee_paise"), false);
+  const teacherAcademicText = JSON.stringify(await request(teacher, "GET", null, 200, "/api/academic"));
+  assert.equal(teacherAcademicText.includes("monthly_fee_paise"), false);
+  assert.equal(teacherAcademicText.includes("fee_paise"), false);
   await request(stranger, "GET", null, 403, `/api/fees?studentId=${fixture.accounts.a.studentId}`);
   await request(student, "PUT", { name: "Synthetic Azhar Sir", adminPassword: fixture.password, version: null }, 403, "/api/fees/payee");
   const configured = await request(admin, "PUT", { name: "Synthetic Azhar Sir", adminPassword: fixture.password, version: null }, 200, "/api/fees/payee");

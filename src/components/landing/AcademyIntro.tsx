@@ -3,9 +3,13 @@ import Image from "next/image";
 import { Reveal } from "@/components/common/Reveal";
 import type { MediaCollection } from "@/content/media";
 import type { LandingContent } from "@/content/types";
+import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
 
 export function AcademyIntro({ landing, media }: { landing: LandingContent; media: MediaCollection }) {
   const campusImage = media.campus[0];
+  const aboutHeader = landing.sectionHeaders?.about ?? DEFAULT_SECTION_HEADERS.about;
+  const imageUrl = aboutHeader.campusMediaUrl || campusImage.url;
+  const isCustomSrc = !imageUrl.includes("images.unsplash.com");
 
   return (
     <section
@@ -32,20 +36,20 @@ export function AcademyIntro({ landing, media }: { landing: LandingContent; medi
                 marginBottom: "12px",
               }}
             >
-              Academic Ethos
+              {aboutHeader.eyebrow}
             </span>
             <h2
               style={{
                 fontFamily: "var(--font-display)",
                 fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
                 lineHeight: 1.08,
-                color: "var(--brand-navy)",
+                color: "var(--brand-ink)",
                 fontWeight: 700,
                 maxWidth: "24ch",
                 margin: 0,
               }}
             >
-              Mastering the underlying principle before tackling question papers.
+              {aboutHeader.heading}
             </h2>
           </div>
         </Reveal>
@@ -64,17 +68,18 @@ export function AcademyIntro({ landing, media }: { landing: LandingContent; medi
                 style={{
                   borderRadius: "var(--radius-lg)",
                   overflow: "hidden",
-                  backgroundColor: "var(--brand-sky)",
+                  backgroundColor: "var(--brand-limestone)",
                   border: "1px solid var(--color-border)",
                   aspectRatio: "4 / 3",
                   position: "relative",
                 }}
               >
                 <Image
-                  src={campusImage.url}
-                  alt={campusImage.alt}
+                  src={imageUrl}
+                  alt={aboutHeader.campusCaption || campusImage.alt}
                   width={campusImage.width}
                   height={campusImage.height}
+                  unoptimized={isCustomSrc}
                   sizes="(max-width: 768px) 100vw, 540px"
                   style={{
                     width: "100%",
@@ -92,7 +97,7 @@ export function AcademyIntro({ landing, media }: { landing: LandingContent; medi
                   lineHeight: 1.5,
                 }}
               >
-                In-person study environment at Park Circus center, equipped for focused batch instruction.
+                {aboutHeader.campusCaption}
               </p>
             </div>
           </Reveal>
@@ -115,7 +120,7 @@ export function AcademyIntro({ landing, media }: { landing: LandingContent; medi
                     style={{
                       fontFamily: "var(--font-display)",
                       fontSize: "18px",
-                      color: "var(--brand-teal)",
+                      color: "var(--brand-brick)",
                       fontWeight: 600,
                       lineHeight: 1.4,
                     }}
@@ -128,7 +133,7 @@ export function AcademyIntro({ landing, media }: { landing: LandingContent; medi
                         fontFamily: "var(--font-display)",
                         fontSize: "18px",
                         fontWeight: 600,
-                        color: "var(--brand-navy)",
+                        color: "var(--brand-ink)",
                         margin: "0 0 6px 0",
                         lineHeight: 1.3,
                       }}

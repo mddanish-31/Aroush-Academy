@@ -80,6 +80,12 @@ try {
         await visible("Could not load registration requests.");
         continue;
       }
+      if (role === "teacher") {
+        await visible(tab.startsWith("Overview")
+          ? "Attendance, timetable, study materials and academic records are currently unavailable."
+          : "This module is currently unavailable for your account.");
+        continue;
+      }
       await visible(tab.startsWith("Overview")
         ? "Attendance, fees, results and other academic records are currently unavailable."
         : "This module is currently unavailable for your account.");

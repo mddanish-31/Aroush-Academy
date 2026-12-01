@@ -1513,7 +1513,7 @@ export function ClassroomModule({
                         formProvider === "google-meet" ? "var(--color-accent)" : "var(--color-border)"
                       }`,
                       backgroundColor:
-                        formProvider === "google-meet" ? "var(--brand-sky-subtle)" : "var(--color-surface)",
+                        formProvider === "google-meet" ? "var(--brand-sage-light)" : "var(--color-surface)",
                       fontSize: "var(--text-xs)",
                       cursor: "pointer",
                     }}
@@ -1543,7 +1543,7 @@ export function ClassroomModule({
                         formProvider === "zoom" ? "var(--color-accent)" : "var(--color-border)"
                       }`,
                       backgroundColor:
-                        formProvider === "zoom" ? "var(--brand-sky-subtle)" : "var(--color-surface)",
+                        formProvider === "zoom" ? "var(--brand-sage-light)" : "var(--color-surface)",
                       fontSize: "var(--text-xs)",
                       cursor: "pointer",
                     }}
@@ -1573,7 +1573,7 @@ export function ClassroomModule({
                         formProvider === "other" ? "var(--color-accent)" : "var(--color-border)"
                       }`,
                       backgroundColor:
-                        formProvider === "other" ? "var(--brand-sky-subtle)" : "var(--color-surface)",
+                        formProvider === "other" ? "var(--brand-sage-light)" : "var(--color-surface)",
                       fontSize: "var(--text-xs)",
                       cursor: "pointer",
                     }}

@@ -17,13 +17,13 @@ export function Badge({
 }: BadgeProps) {
   const variantStyles: Record<string, React.CSSProperties> = {
     default: {
-      backgroundColor: "var(--brand-beige)",
-      color: "var(--brand-navy)",
+      backgroundColor: "var(--brand-limestone-muted)",
+      color: "var(--brand-ink)",
       borderColor: "var(--color-border)",
     },
     accent: {
-      backgroundColor: "var(--brand-sky-subtle)",
-      color: "var(--brand-navy)",
+      backgroundColor: "var(--brand-sage-light)",
+      color: "var(--brand-ink)",
       borderColor: "var(--color-accent-border)",
     },
     neutral: {

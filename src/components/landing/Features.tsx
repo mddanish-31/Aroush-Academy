@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Reveal } from "@/components/common/Reveal";
 import type { LandingContent } from "@/content/types";
+import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
 
 const ICON_MAP: Record<string, LucideIcon> = {
   BookOpen,
@@ -21,6 +22,7 @@ const ICON_MAP: Record<string, LucideIcon> = {
 };
 
 export function Features({ landing }: { landing: LandingContent }) {
+  const header = landing.sectionHeaders?.method ?? DEFAULT_SECTION_HEADERS.method;
   return (
     <section
       id="method"
@@ -45,20 +47,20 @@ export function Features({ landing }: { landing: LandingContent }) {
                 marginBottom: "12px",
               }}
             >
-              Academic Framework
+              {header.eyebrow}
             </span>
             <h2
               style={{
                 fontFamily: "var(--font-display)",
                 fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
                 lineHeight: 1.08,
-                color: "var(--brand-navy)",
+                color: "var(--brand-ink)",
                 fontWeight: 700,
                 maxWidth: "24ch",
                 margin: 0,
               }}
             >
-              Systematic teaching architecture designed for long-term retention.
+              {header.heading}
             </h2>
           </div>
         </Reveal>
@@ -91,14 +93,14 @@ export function Features({ landing }: { landing: LandingContent }) {
                       fontFamily: "var(--font-display)",
                       fontSize: "18px",
                       fontWeight: 600,
-                      color: "var(--brand-navy)",
+                      color: "var(--brand-ink)",
                       margin: 0,
                       display: "flex",
                       alignItems: "center",
                       gap: "10px",
                     }}
                   >
-                    <Icon size={18} strokeWidth={2} style={{ color: "var(--brand-teal)" }} />
+                    <Icon size={18} strokeWidth={2} style={{ color: "var(--brand-brick)" }} />
                     <span>{feat.title}</span>
                   </dt>
                   <dd

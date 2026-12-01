@@ -47,14 +47,12 @@ import {
 
 export interface FeesModuleProps {
   role: UserRole;
-  currentTeacherId?: string;
   studentId?: string;
   parentStudent?: StudentProfile | null;
 }
 
 export function FeesModule({
   role,
-  currentTeacherId = "tch-azhar",
   studentId = "std-101",
   parentStudent,
 }: FeesModuleProps) {
@@ -107,13 +105,6 @@ export function FeesModule({
     return sorted[sorted.length - 1] || "2026-10";
   }, [obligations]);
 
-  const prevBillingMonth = useMemo(() => {
-    if (!obligations || obligations.length === 0) return "2026-09";
-    const sorted = Array.from(new Set(obligations.map((o) => o.month))).sort();
-    return sorted.length > 1 ? sorted[sorted.length - 2] : "2026-09";
-  }, [obligations]);
-
-  
   const [adminTab, setAdminTab] = useState<
     "overview" | "review" | "ledgers" | "config" | "destinations" | "receipts"
   >("overview");
@@ -216,11 +207,6 @@ export function FeesModule({
   }, [effectiveStudent, enrollments]);
 
   
-  const teacherEnrollments = useMemo(() => {
-    return enrollments.filter((e) => e.teacherId === currentTeacherId);
-  }, [enrollments, currentTeacherId]);
-
-  
   const adminKPIs = useMemo(() => {
     let totalCharged = 0;
     let realizedCollections = 0;
@@ -248,33 +234,6 @@ export function FeesModule({
       overdueCount,
     };
   }, [obligations, payments, adjustments, submissions]);
-
-  const teacherKPIs = useMemo(() => {
-    let target = 0;
-    let realized = 0;
-    let balance = 0;
-    const studentSet = new Set<string>();
-
-    for (const enr of teacherEnrollments) {
-      studentSet.add(enr.studentId);
-      const currentOb = obligations.find(
-        (o) => o.enrollmentId === enr.id && o.month === currentBillingMonth
-      );
-      if (currentOb) {
-        const calc = calculateAccountBalance(currentOb, payments, adjustments);
-        target += calc.netCharge;
-        realized += calc.paidAmount;
-        balance += calc.balance;
-      }
-    }
-
-    return {
-      studentCount: studentSet.size,
-      target,
-      realized,
-      balance,
-    };
-  }, [teacherEnrollments, obligations, payments, adjustments, currentBillingMonth]);
 
   const studentKPIs = useMemo(() => {
     let target = 0;
@@ -910,8 +869,8 @@ export function FeesModule({
       paymentDate: "2026-10-04",
       paymentMethod: "cash" as const,
       referenceId: `CSH-${obligation.id.slice(-6)}`,
-      collectedByRole: "teacher" as const,
-      collectedByName: enrollment.teacherName,
+      collectedByRole: "academy-admin" as const,
+      collectedByName: "Academy Admin Office",
       isGatewayVerified: false,
       notes: "Tuition settlement",
     };
@@ -1039,6 +998,22 @@ export function FeesModule({
   
   
   
+  if (role !== "academy-admin" && role !== "student" && role !== "parent") {
+    return (
+      <Card padding="lg" style={{ textAlign: "center", margin: "var(--space-6) 0" }}>
+        <div style={{ marginBottom: "var(--space-2)" }}>
+          <AlertCircle size={36} style={{ margin: "0 auto var(--space-2)" }} />
+        </div>
+        <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 var(--space-2)" }}>
+          Access Restricted: Fee Records Belong to Administration
+        </h3>
+        <p style={{ fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)", maxWidth: "520px", margin: "0 auto", lineHeight: 1.5 }}>
+          Fee management, payment ledgers, and receipts are restricted to Academy Administrators and authorized student or parent accounts.
+        </p>
+      </Card>
+    );
+  }
+
   if (role === "parent" && !effectiveStudent) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
@@ -1073,8 +1048,6 @@ export function FeesModule({
               <h2 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: 0 }}>
                 {role === "academy-admin"
                   ? "Academy Financial Control & Subject-Wise Fee Management"
-                  : role === "teacher"
-                  ? "Faculty Subject Fee Tracking"
                   : role === "parent"
                   ? `Ward Fee Account & Receipts - ${effectiveStudent?.name || "Student"}`
                   : `My Enrolled Subject Fees & Receipts - ${effectiveStudent?.name || "Student"}`}
@@ -1086,8 +1059,6 @@ export function FeesModule({
             <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "4px 0 0" }}>
               {role === "academy-admin"
                 ? "Full administrative control: separate subject ledgers, manual transfer reconciliation, admin-only QR destinations, and audit logs."
-                : role === "teacher"
-                ? "Faculty view: Track subject collections for assigned students. Payment destinations and approvals are restricted to Administration."
                 : "Independent accounts for each subject. Payments remain Pending Verification until reconciled by the Admin Office."}
             </p>
           </div>
@@ -1186,56 +1157,6 @@ export function FeesModule({
               </div>
               <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
                 ₹{adminKPIs.pendingAmount.toLocaleString("en-IN")} awaiting review
-              </span>
-            </Card>
-          </>
-        ) : role === "teacher" ? (
-          <>
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Assigned Students
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, marginTop: "4px" }}>
-                {teacherKPIs.studentCount} Students
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                In assigned batches
-              </span>
-            </Card>
-
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Monthly Target (Oct)
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, marginTop: "4px" }}>
-                ₹{teacherKPIs.target.toLocaleString("en-IN")}
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                Assigned subject obligations
-              </span>
-            </Card>
-
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Realized Collection
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, color: "var(--color-success)", marginTop: "4px" }}>
-                ₹{teacherKPIs.realized.toLocaleString("en-IN")}
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-success)" }}>
-                Verified by Admin
-              </span>
-            </Card>
-
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Pending Balance
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, color: "var(--color-warning)", marginTop: "4px" }}>
-                ₹{teacherKPIs.balance.toLocaleString("en-IN")}
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                To be collected
               </span>
             </Card>
           </>
@@ -1796,7 +1717,7 @@ export function FeesModule({
               </div>
 
               {generationFeedback && (
-                <div style={{ padding: "8px 12px", backgroundColor: "var(--brand-sky-subtle)", borderRadius: "var(--radius-sm)", fontSize: "11px", color: "var(--color-primary)" }}>
+                <div style={{ padding: "8px 12px", backgroundColor: "var(--brand-limestone-soft)", borderRadius: "var(--radius-sm)", fontSize: "11px", color: "var(--color-primary)" }}>
                   {generationFeedback}
                 </div>
               )}
@@ -1853,7 +1774,7 @@ export function FeesModule({
               <div
                 style={{
                   borderLeft: "4px solid var(--color-accent)",
-                  backgroundColor: "var(--brand-sky-soft)",
+                  backgroundColor: "var(--brand-limestone-soft)",
                   padding: "var(--space-3) var(--space-4)",
                   borderRadius: "0 var(--radius-sm) var(--radius-sm) 0",
                   fontSize: "11px",
@@ -1994,71 +1915,6 @@ export function FeesModule({
               </div>
             </div>
           )}
-        </Card>
-      )}
-
-      {role === "teacher" && (
-        <Card padding="lg">
-          <div style={{ marginBottom: "var(--space-4)" }}>
-            <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
-              My Assigned Students - Subject Fee Ledger
-            </h3>
-            <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "2px 0 0" }}>
-              Read-only subject payment records for students enrolled in your faculty batches.
-            </p>
-          </div>
-
-          <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-              <thead>
-                <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                  <th style={{ padding: "8px 10px" }}>Student Name</th>
-                  <th style={{ padding: "8px 10px" }}>Class &amp; Batch</th>
-                  <th style={{ padding: "8px 10px" }}>Subject</th>
-                  <th style={{ padding: "8px 10px" }}>Monthly Rate</th>
-                  <th style={{ padding: "8px 10px" }}>Oct 2026 Status</th>
-                  <th style={{ padding: "8px 10px" }}>Oct Paid / Due</th>
-                  <th style={{ padding: "8px 10px" }}>Sep 2026 Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {teacherEnrollments.map((enr) => {
-                  const currentOb = obligations.find((o) => o.enrollmentId === enr.id && o.month === currentBillingMonth);
-                  const prevOb = obligations.find((o) => o.enrollmentId === enr.id && o.month === prevBillingMonth);
-
-                  const currentCalc = currentOb
-                    ? calculateAccountBalance(currentOb, payments, adjustments)
-                    : { paidAmount: 0, balance: 0, status: "unpaid" as FeePaymentStatus };
-
-                  const prevCalc = prevOb
-                    ? calculateAccountBalance(prevOb, payments, adjustments)
-                    : { status: "paid" as FeePaymentStatus };
-
-                  return (
-                    <tr key={enr.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                      <td style={{ padding: "10px", fontWeight: 700 }}>{enr.studentName}</td>
-                      <td style={{ padding: "10px" }}>
-                        <div>{enr.classGrade}</div>
-                        <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>{enr.batchName}</span>
-                      </td>
-                      <td style={{ padding: "10px", color: "var(--color-primary)", fontWeight: 600 }}>{enr.subjectName}</td>
-                      <td style={{ padding: "10px", fontWeight: 600 }}>₹{enr.monthlyFeeAmount.toLocaleString("en-IN")}</td>
-                      <td style={{ padding: "10px" }}>{renderStatusBadge(currentCalc.status)}</td>
-                      <td style={{ padding: "10px" }}>
-                        <span style={{ color: "var(--color-success)", fontWeight: 600 }}>₹{currentCalc.paidAmount}</span>
-                        {currentCalc.balance > 0 && (
-                          <span style={{ color: "var(--color-warning)", marginLeft: "6px" }}>
-                            (₹{currentCalc.balance} due)
-                          </span>
-                        )}
-                      </td>
-                      <td style={{ padding: "10px" }}>{renderStatusBadge(prevCalc.status)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
         </Card>
       )}
 
@@ -2577,7 +2433,7 @@ export function FeesModule({
                           padding: "10px 12px",
                           borderRadius: "var(--radius-md)",
                           border: payMethodInput === "upi" ? "2px solid var(--color-accent)" : "1px solid var(--color-border)",
-                          backgroundColor: payMethodInput === "upi" ? "var(--brand-sky-subtle)" : "var(--color-surface)",
+                          backgroundColor: payMethodInput === "upi" ? "var(--brand-limestone-soft)" : "var(--color-surface)",
                           cursor: "pointer",
                           textAlign: "left",
                           transition: "all 0.15s ease",
@@ -2605,7 +2461,7 @@ export function FeesModule({
                           padding: "10px 12px",
                           borderRadius: "var(--radius-md)",
                           border: payMethodInput === "bank_transfer" ? "2px solid var(--color-accent)" : "1px solid var(--color-border)",
-                          backgroundColor: payMethodInput === "bank_transfer" ? "var(--brand-sky-subtle)" : "var(--color-surface)",
+                          backgroundColor: payMethodInput === "bank_transfer" ? "var(--brand-limestone-soft)" : "var(--color-surface)",
                           cursor: "pointer",
                           textAlign: "left",
                           transition: "all 0.15s ease",
@@ -3271,7 +3127,7 @@ export function FeesModule({
               Reset Fee Demo Data?
             </h3>
             <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "0 0 var(--space-3)", lineHeight: 1.5 }}>
-              This restores standard demo records across student, parent, teacher, and admin fee accounts without altering attendance or timetable:
+              This restores standard demo records across student, parent, and admin fee accounts without altering attendance or timetable:
             </p>
 
             <div style={{ backgroundColor: "var(--color-surface-muted)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-sm)", padding: "10px 12px", margin: "0 0 var(--space-4)", fontSize: "11px", lineHeight: 1.6 }}>

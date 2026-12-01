@@ -48,41 +48,56 @@ function extractToken(varName: string): string {
 const bgHex = extractToken("--color-page-bg");
 const textHex = extractToken("--color-text");
 const secondaryTextHex = extractToken("--color-text-secondary");
-const accentHex = extractToken("--color-accent-blue");
-const skyHex = extractToken("--brand-sky");
+const accentHex = extractToken("--color-accent");
+const brickDarkHex = extractToken("--brand-brick-dark");
+const limestoneHex = extractToken("--brand-limestone");
 const inputBorderHex = extractToken("--color-input-border");
 const btnBgHex = extractToken("--btn-primary-bg");
 const btnTextHex = extractToken("--btn-primary-text");
 const btnSecBgHex = extractToken("--btn-secondary-bg");
 const surfaceHex = extractToken("--color-surface");
+const sidebarBgHex = extractToken("--sidebar-bg");
+const sidebarTextHex = extractToken("--sidebar-text");
+const sidebarMutedHex = extractToken("--sidebar-text-muted");
+const sidebarDangerHex = extractToken("--sidebar-danger");
 
 const cBg = parseHex(bgHex);
 const cText = parseHex(textHex);
 const cSecondaryText = parseHex(secondaryTextHex);
 const cAccent = parseHex(accentHex);
-const cSky = parseHex(skyHex);
+const cBrickDark = parseHex(brickDarkHex);
+const cLimestone = parseHex(limestoneHex);
 const cInputBorder = parseHex(inputBorderHex);
 const cBtnBg = parseHex(btnBgHex);
 const cBtnText = parseHex(btnTextHex);
 const cBtnSecBg = parseHex(btnSecBgHex);
 const cSurface = parseHex(surfaceHex);
+const cSidebarBg = parseHex(sidebarBgHex);
+const cSidebarText = parseHex(sidebarTextHex);
+const cSidebarMuted = parseHex(sidebarMutedHex);
+const cSidebarDanger = parseHex(sidebarDangerHex);
 
 const textPairs = [
-  { name: `Primary Navy text (${textHex}) on Beige background (${bgHex})`, fg: cText, bg: cBg, min: 4.5 },
-  { name: `Primary Navy text (${textHex}) on White surface (${surfaceHex})`, fg: cText, bg: cSurface, min: 4.5 },
-  { name: `Primary Navy text (${textHex}) on Sky Blue highlight (${skyHex})`, fg: cText, bg: cSky, min: 4.5 },
-  { name: `Button White text (${btnTextHex}) on Primary Navy button (${btnBgHex})`, fg: cBtnText, bg: cBtnBg, min: 4.5 },
-  { name: `Button White text (${btnTextHex}) on Secondary Teal button (${btnSecBgHex})`, fg: cBtnText, bg: cBtnSecBg, min: 4.5 },
-  { name: `Secondary text (${secondaryTextHex}) on Beige background (${bgHex})`, fg: cSecondaryText, bg: cBg, min: 4.5 },
-  { name: `Secondary text (${secondaryTextHex}) on White surface (${surfaceHex})`, fg: cSecondaryText, bg: cSurface, min: 4.5 },
-  { name: `Secondary text (${secondaryTextHex}) on Sky Blue highlight (${skyHex})`, fg: cSecondaryText, bg: cSky, min: 4.5 },
+  { name: `Primary Ink text (${textHex}) on Light Limestone background (${bgHex})`, fg: cText, bg: cBg, min: 4.5 },
+  { name: `Primary Ink text (${textHex}) on Warm Surface (${surfaceHex})`, fg: cText, bg: cSurface, min: 4.5 },
+  { name: `Primary Ink text (${textHex}) on Warm Limestone highlight (${limestoneHex})`, fg: cText, bg: cLimestone, min: 4.5 },
+  { name: `Button White text (${btnTextHex}) on Primary Brick Red button (${btnBgHex})`, fg: cBtnText, bg: cBtnBg, min: 4.5 },
+  { name: `Button White text (${btnTextHex}) on Secondary Deep Sage button (${btnSecBgHex})`, fg: cBtnText, bg: cBtnSecBg, min: 4.5 },
+  { name: `Brick link (${brickDarkHex}) on Light Limestone background (${bgHex})`, fg: cBrickDark, bg: cBg, min: 4.5 },
+  { name: `Brick link (${brickDarkHex}) on Warm Surface (${surfaceHex})`, fg: cBrickDark, bg: cSurface, min: 4.5 },
+  { name: `Sidebar White text (${sidebarTextHex}) on Deep Sage sidebar (${sidebarBgHex})`, fg: cSidebarText, bg: cSidebarBg, min: 4.5 },
+  { name: `Sidebar Limestone text (${sidebarMutedHex}) on Deep Sage sidebar (${sidebarBgHex})`, fg: cSidebarMuted, bg: cSidebarBg, min: 4.5 },
+  { name: `Sidebar Sign-out tint (${sidebarDangerHex}) on Deep Sage sidebar (${sidebarBgHex})`, fg: cSidebarDanger, bg: cSidebarBg, min: 4.5 },
+  { name: `Secondary text (${secondaryTextHex}) on Light Limestone background (${bgHex})`, fg: cSecondaryText, bg: cBg, min: 4.5 },
+  { name: `Secondary text (${secondaryTextHex}) on Warm Surface (${surfaceHex})`, fg: cSecondaryText, bg: cSurface, min: 4.5 },
+  { name: `Secondary text (${secondaryTextHex}) on Warm Limestone highlight (${limestoneHex})`, fg: cSecondaryText, bg: cLimestone, min: 4.5 },
 ];
 
 const nonTextPairs = [
-  { name: `Teal accent (${accentHex}) on White surface (${surfaceHex}) [non-text UI]`, fg: cAccent, bg: cSurface, min: 3.0 },
-  { name: `Teal accent (${accentHex}) on Beige background (${bgHex}) [non-text UI]`, fg: cAccent, bg: cBg, min: 3.0 },
-  { name: `Input border (${inputBorderHex}) on White surface (${surfaceHex}) [non-text UI]`, fg: cInputBorder, bg: cSurface, min: 3.0 },
-  { name: `Input border (${inputBorderHex}) on Beige background (${bgHex}) [non-text UI]`, fg: cInputBorder, bg: cBg, min: 3.0 },
+  { name: `Brick Red accent (${accentHex}) on Warm Surface (${surfaceHex}) [non-text UI]`, fg: cAccent, bg: cSurface, min: 3.0 },
+  { name: `Brick Red accent (${accentHex}) on Light Limestone background (${bgHex}) [non-text UI]`, fg: cAccent, bg: cBg, min: 3.0 },
+  { name: `Input border (${inputBorderHex}) on Warm Surface (${surfaceHex}) [non-text UI]`, fg: cInputBorder, bg: cSurface, min: 3.0 },
+  { name: `Input border (${inputBorderHex}) on Light Limestone background (${bgHex}) [non-text UI]`, fg: cInputBorder, bg: cBg, min: 3.0 },
 ];
 
 let failed = false;

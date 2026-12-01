@@ -252,7 +252,7 @@ export function HeroGallery({ items }: HeroGalleryProps) {
               height: `${cfg.height}px`,
               borderRadius: "16px",
               overflow: "hidden",
-              backgroundColor: "var(--brand-sky)",
+              backgroundColor: "var(--brand-limestone)",
               border: "1px solid var(--color-border)",
               position: "relative",
             }}
@@ -262,6 +262,7 @@ export function HeroGallery({ items }: HeroGalleryProps) {
               alt={isClone ? "" : item.alt}
               width={cfg.width}
               height={cfg.height}
+              unoptimized={!item.url.includes("images.unsplash.com")}
               preload={!isClone && index < 2}
               loading={!isClone && index < 2 ? "eager" : "lazy"}
               draggable={false}
@@ -321,7 +322,7 @@ export function HeroGallery({ items }: HeroGalleryProps) {
             borderRadius: "8px",
             border: "1px solid var(--color-input-border)",
             backgroundColor: "var(--color-surface)",
-            color: "var(--brand-navy)",
+            color: "var(--brand-ink)",
             display: "inline-flex",
             alignItems: "center",
             gap: "6px",
@@ -344,7 +345,7 @@ export function HeroGallery({ items }: HeroGalleryProps) {
             borderRadius: "8px",
             border: "1px solid var(--color-input-border)",
             backgroundColor: "var(--color-surface)",
-            color: "var(--brand-navy)",
+            color: "var(--brand-ink)",
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
@@ -364,7 +365,7 @@ export function HeroGallery({ items }: HeroGalleryProps) {
             borderRadius: "8px",
             border: "1px solid var(--color-input-border)",
             backgroundColor: "var(--color-surface)",
-            color: "var(--brand-navy)",
+            color: "var(--brand-ink)",
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",

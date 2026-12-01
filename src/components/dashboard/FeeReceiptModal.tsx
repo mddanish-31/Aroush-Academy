@@ -86,7 +86,7 @@ export function FeeReceiptModal({
       >
         <div
           style={{
-            backgroundColor: "var(--brand-navy)",
+            backgroundColor: "var(--brand-sage-deep)",
             color: "var(--brand-white)",
             padding: "var(--space-5) var(--space-6)",
             display: "flex",
@@ -117,7 +117,7 @@ export function FeeReceiptModal({
                 ArousH Academy
               </h2>
             </div>
-            <p style={{ fontSize: "11px", color: "var(--brand-sky)", margin: "4px 0 0" }}>
+            <p style={{ fontSize: "11px", color: "var(--brand-limestone)", margin: "4px 0 0" }}>
               Park Circus / CIT Road, Kolkata
             </p>
           </div>
@@ -127,7 +127,7 @@ export function FeeReceiptModal({
               style={{
                 display: "inline-block",
                 padding: "3px 8px",
-                backgroundColor: "rgba(200, 217, 230, 0.18)",
+                backgroundColor: "rgba(216, 204, 184, 0.22)",
                 borderRadius: "var(--radius-sm)",
                 fontSize: "10px",
                 fontWeight: 600,
@@ -138,7 +138,7 @@ export function FeeReceiptModal({
             >
               Fee Receipt Voucher
             </span>
-            <div style={{ fontSize: "11px", color: "var(--brand-sky)", marginTop: "4px" }}>
+            <div style={{ fontSize: "11px", color: "var(--brand-limestone)", marginTop: "4px" }}>
               Receipt No: <strong style={{ color: "var(--brand-white)" }}>{receipt?.receiptNumber || transaction.referenceId}</strong>
             </div>
           </div>
@@ -275,7 +275,7 @@ export function FeeReceiptModal({
             style={{
               borderLeft: "3px solid var(--color-accent)",
               padding: "6px 12px",
-              backgroundColor: "var(--brand-sky-soft)",
+              backgroundColor: "var(--brand-limestone-soft)",
               borderRadius: "0 var(--radius-sm) var(--radius-sm) 0",
               fontSize: "10px",
               color: "var(--color-neutral-dark)",

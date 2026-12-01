@@ -1,8 +1,10 @@
 import React from "react";
 import { Reveal } from "@/components/common/Reveal";
 import type { LandingContent } from "@/content/types";
+import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
 
 export function HowItWorks({ landing }: { landing: LandingContent }) {
+  const header = landing.sectionHeaders?.mockTests ?? DEFAULT_SECTION_HEADERS.mockTests;
   return (
     <section
       id="mock-tests"
@@ -27,20 +29,20 @@ export function HowItWorks({ landing }: { landing: LandingContent }) {
                 marginBottom: "12px",
               }}
             >
-              Academic Trajectory
+              {header.eyebrow}
             </span>
             <h2
               style={{
                 fontFamily: "var(--font-display)",
                 fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
                 lineHeight: 1.08,
-                color: "var(--brand-navy)",
+                color: "var(--brand-ink)",
                 fontWeight: 700,
                 maxWidth: "24ch",
                 margin: 0,
               }}
             >
-              A measured, four-stage progression from induction to examination.
+              {header.heading}
             </h2>
           </div>
         </Reveal>
@@ -73,7 +75,7 @@ export function HowItWorks({ landing }: { landing: LandingContent }) {
                     width: "9px",
                     height: "9px",
                     borderRadius: "50%",
-                    backgroundColor: "var(--brand-teal)",
+                    backgroundColor: "var(--brand-brick)",
                   }}
                 />
 
@@ -82,7 +84,7 @@ export function HowItWorks({ landing }: { landing: LandingContent }) {
                     fontFamily: "var(--font-display)",
                     fontSize: "28px",
                     fontWeight: 700,
-                    color: "var(--brand-navy)",
+                    color: "var(--brand-ink)",
                     lineHeight: 1,
                     marginBottom: "12px",
                   }}
@@ -95,7 +97,7 @@ export function HowItWorks({ landing }: { landing: LandingContent }) {
                     fontFamily: "var(--font-display)",
                     fontSize: "18px",
                     fontWeight: 600,
-                    color: "var(--brand-navy)",
+                    color: "var(--brand-ink)",
                     margin: "0 0 8px 0",
                     lineHeight: 1.25,
                   }}

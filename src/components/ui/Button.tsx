@@ -1,7 +1,13 @@
 import React from "react";
 import Link from "next/link";
 
-export type ButtonVariant = "primary" | "secondary" | "accent" | "outline" | "soft" | "ghost";
+export type ButtonVariant =
+  | "primary"
+  | "secondary"
+  | "accent"
+  | "outline"
+  | "soft"
+  | "ghost";
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
@@ -26,9 +32,13 @@ export function Button({
     alignItems: "center",
     justifyContent: "center",
     gap: "6px",
-    fontWeight: variant === "primary" || variant === "accent" || variant === "soft" ? 600 : 500,
+    fontWeight:
+      variant === "primary" || variant === "accent" || variant === "soft"
+        ? 600
+        : 500,
     borderRadius: "var(--radius-md)",
-    transition: "background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast), opacity var(--transition-fast)",
+    transition:
+      "background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast), opacity var(--transition-fast)",
     cursor: disabled ? "not-allowed" : "pointer",
     opacity: disabled ? 0.58 : 1,
     textDecoration: "none",
@@ -40,52 +50,55 @@ export function Button({
     sm: {
       padding: "6px 14px",
       fontSize: "var(--text-xs)",
-      height: "32px",
+      minHeight: "32px",
+      lineHeight: 1.25,
     },
     md: {
       padding: "9px 18px",
       fontSize: "var(--text-sm)",
-      height: "40px",
+      minHeight: "40px",
+      lineHeight: 1.25,
     },
     lg: {
       padding: "12px 26px",
       fontSize: "var(--text-base)",
-      height: "48px",
+      minHeight: "48px",
+      lineHeight: 1.25,
     },
   };
 
   const variantStyles: Record<ButtonVariant, React.CSSProperties> = {
     primary: {
-      backgroundColor: "var(--brand-navy)",
+      backgroundColor: "var(--brand-brick)",
       color: "var(--brand-white)",
-      borderColor: "var(--brand-navy)",
+      borderColor: "var(--brand-brick)",
       boxShadow: "var(--shadow-sm)",
     },
     accent: {
-      backgroundColor: "var(--brand-teal)",
+      backgroundColor: "var(--brand-sage-dark)",
       color: "var(--brand-white)",
-      borderColor: "var(--brand-teal)",
+      borderColor: "var(--brand-sage-dark)",
       boxShadow: "var(--shadow-sm)",
     },
     secondary: {
-      backgroundColor: "var(--brand-white)",
-      color: "var(--brand-navy)",
-      borderColor: "var(--brand-teal)",
+      backgroundColor: "var(--color-surface)",
+      color: "var(--brand-ink)",
+      borderColor: "var(--brand-sage-border)",
       boxShadow: "var(--shadow-sm)",
     },
     outline: {
       backgroundColor: "transparent",
-      color: "var(--brand-navy)",
-      borderColor: "var(--brand-navy)",
+      color: "var(--brand-brick-dark)",
+      borderColor: "var(--brand-brick)",
     },
     soft: {
-      backgroundColor: "var(--brand-sky)",
-      color: "var(--brand-navy)",
-      borderColor: "var(--brand-sky-strong)",
+      backgroundColor: "var(--brand-limestone-muted)",
+      color: "var(--brand-ink)",
+      borderColor: "var(--brand-limestone-strong)",
     },
     ghost: {
       backgroundColor: "transparent",
-      color: "var(--brand-navy)",
+      color: "var(--brand-ink)",
       borderColor: "transparent",
     },
   };
@@ -99,7 +112,11 @@ export function Button({
 
   if (href && !disabled) {
     return (
-      <Link href={href} style={combinedStyles} className={`btn-${variant} ${className}`.trim()}>
+      <Link
+        href={href}
+        style={combinedStyles}
+        className={`btn-${variant} ${className}`.trim()}
+      >
         {children}
       </Link>
     );

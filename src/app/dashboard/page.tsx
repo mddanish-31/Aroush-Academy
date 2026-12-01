@@ -1,7 +1,9 @@
 import React, { Suspense } from "react";
+import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { getCurrentUser } from "@/lib/auth/guard";
-import { redirect } from "next/navigation";
+import { isServerAuthMode } from "@/lib/auth/mode";
 
 export const metadata = {
   title: "Workspace - ArousH Academy",
@@ -10,7 +12,8 @@ export const metadata = {
 };
 
 async function ProtectedDashboard() {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE === "server" || process.env.NODE_ENV === "production") {
+  await connection();
+  if (isServerAuthMode()) {
     let user;
     try {
       user = await getCurrentUser();

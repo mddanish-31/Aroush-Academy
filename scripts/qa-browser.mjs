@@ -52,6 +52,7 @@ async function run() {
   try {
     browser = await chromium.launch({
       headless: true,
+      ...(process.env.QA_BROWSER_CHANNEL ? { channel: process.env.QA_BROWSER_CHANNEL } : {}),
     });
   } catch (err) {
     console.error(`Failed to launch Playwright chromium: ${err instanceof Error ? err.message : String(err)}`);
@@ -1090,7 +1091,7 @@ async function run() {
 
       for (const item of mediaItems) {
         const photoPage = await browser.newPage({ viewport: { width: 800, height: 600 } });
-        await photoPage.setContent(`<!DOCTYPE html><html><body style="margin:0;background:#2F4156;display:flex;align-items:center;justify-content:center;height:100vh;"><img src="${item.url}" style="max-width:100%;max-height:100vh;object-fit:contain;" /></body></html>`, { waitUntil: "domcontentloaded" });
+        await photoPage.setContent(`<!DOCTYPE html><html><body style="margin:0;background:#3E4337;display:flex;align-items:center;justify-content:center;height:100vh;"><img src="${item.url}" style="max-width:100%;max-height:100vh;object-fit:contain;" /></body></html>`, { waitUntil: "domcontentloaded" });
         await photoPage.waitForSelector("img");
         await photoPage.waitForTimeout(300);
 
@@ -1552,7 +1553,6 @@ async function run() {
           "Overview",
           "Online Classroom",
           "My Students",
-          "Subject Fee Tracking",
           "Attendance",
           "Timetable & Batches",
           "Test Series & Marks",
@@ -1640,6 +1640,22 @@ async function run() {
           }
 
           const modules = roleModules[role];
+          if (role === "teacher") {
+            const teacherNavAudit = await rolePage.evaluate(() => {
+              const text = (document.body.innerText || "").toLowerCase();
+              return {
+                hasSubjectFeeTab: text.includes("subject fee tracking"),
+                hasRecordCashBtn: text.includes("record cash"),
+                hasFeeCollectionTerm: text.includes("fee ledger") || text.includes("cash collected") || text.includes("outstanding fees"),
+              };
+            });
+            assert(
+              !teacherNavAudit.hasSubjectFeeTab &&
+                !teacherNavAudit.hasRecordCashBtn &&
+                !teacherNavAudit.hasFeeCollectionTerm,
+              `Teacher Portal @ ${vp.width}px excludes all fee tabs, cash collection controls, and fee ledger text`
+            );
+          }
           for (const mod of modules) {
             await selectDashboardTab(rolePage, mod, vp.width);
 

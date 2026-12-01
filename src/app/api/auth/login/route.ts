@@ -4,11 +4,12 @@ import { db } from "@/db";
 import { users } from "@/db/schema/identity";
 import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from "@/lib/auth/cookie";
 import { loginWithPassword } from "@/lib/auth/login";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { createSession } from "@/lib/auth/session";
 import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 
 export async function POST(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") {
+  if (!isServerAuthMode()) {
     return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404 });
   }
 

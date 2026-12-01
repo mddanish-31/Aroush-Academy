@@ -1,13 +1,17 @@
 import React from "react";
+import Image from "next/image";
 import { Reveal } from "@/components/common/Reveal";
 import type { LandingContent } from "@/content/types";
+import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
 
 export function Faculty({ landing }: { landing: LandingContent }) {
+  const header = landing.sectionHeaders?.faculty ?? DEFAULT_SECTION_HEADERS.faculty;
+  const visibleFaculty = landing.faculty.filter((m) => m.visible !== false);
   return (
     <section
       id="faculty"
       style={{
-        backgroundColor: "var(--brand-beige)",
+        backgroundColor: "var(--brand-limestone-light)",
         padding: "clamp(64px, 8vw, 112px) 0",
       }}
     >
@@ -25,20 +29,20 @@ export function Faculty({ landing }: { landing: LandingContent }) {
                 marginBottom: "12px",
               }}
             >
-              Academic Faculty
+              {header.eyebrow}
             </span>
             <h2
               style={{
                 fontFamily: "var(--font-display)",
                 fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
                 lineHeight: 1.08,
-                color: "var(--brand-navy)",
+                color: "var(--brand-ink)",
                 fontWeight: 700,
                 maxWidth: "24ch",
                 margin: 0,
               }}
             >
-              Dedicated mentors with separate specialists for each paper.
+              {header.heading}
             </h2>
           </div>
         </Reveal>
@@ -50,7 +54,7 @@ export function Faculty({ landing }: { landing: LandingContent }) {
             gap: "24px",
           }}
         >
-          {landing.faculty.map((member, idx) => (
+          {visibleFaculty.map((member, idx) => (
             <Reveal key={member.id} delay={idx * 60}>
               <div
                 style={{
@@ -72,32 +76,50 @@ export function Faculty({ landing }: { landing: LandingContent }) {
                     marginBottom: "16px",
                   }}
                 >
-                  <div
-                    style={{
-                      width: "48px",
-                      height: "48px",
-                      borderRadius: "50%",
-                      backgroundColor: "var(--brand-sky-subtle)",
-                      border: "1px solid var(--color-accent-border)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      fontFamily: "var(--font-display)",
-                      fontSize: "16px",
-                      fontWeight: 700,
-                      color: "var(--brand-navy)",
-                      flexShrink: 0,
-                    }}
-                  >
-                    {member.initials}
-                  </div>
+                  {member.photoUrl ? (
+                    <Image
+                      src={member.photoUrl}
+                      alt={member.name}
+                      width={48}
+                      height={48}
+                      unoptimized
+                      style={{
+                        width: "48px",
+                        height: "48px",
+                        borderRadius: "50%",
+                        objectFit: "cover",
+                        border: "1px solid var(--color-accent-border)",
+                        flexShrink: 0,
+                      }}
+                    />
+                  ) : (
+                    <div
+                      style={{
+                        width: "48px",
+                        height: "48px",
+                        borderRadius: "50%",
+                        backgroundColor: "var(--brand-sage-light)",
+                        border: "1px solid var(--color-accent-border)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontFamily: "var(--font-display)",
+                        fontSize: "16px",
+                        fontWeight: 700,
+                        color: "var(--brand-ink)",
+                        flexShrink: 0,
+                      }}
+                    >
+                      {member.initials}
+                    </div>
+                  )}
                   <div>
                     <h3
                       style={{
                         fontFamily: "var(--font-display)",
                         fontSize: "18px",
                         fontWeight: 700,
-                        color: "var(--brand-navy)",
+                        color: "var(--brand-ink)",
                         margin: "0 0 2px 0",
                         lineHeight: 1.2,
                       }}
@@ -120,7 +142,7 @@ export function Faculty({ landing }: { landing: LandingContent }) {
                   style={{
                     fontSize: "12px",
                     fontWeight: 600,
-                    color: "var(--brand-teal-dark)",
+                    color: "var(--brand-brick-dark)",
                     marginBottom: "8px",
                     paddingBottom: "8px",
                     borderBottom: "1px solid var(--color-border-subtle)",

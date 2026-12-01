@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useCallback } from "react";
+import React, { useState, useEffect, useRef, useCallback, useSyncExternalStore } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -18,6 +19,13 @@ import {
   ChevronDown,
   Menu,
   X,
+  FileText,
+  Clock,
+  Phone,
+  Mail,
+  Star,
+  Shield,
+  Layers,
   LucideIcon,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth/AuthContext";
@@ -50,12 +58,27 @@ const ICON_MAP: Record<string, LucideIcon> = {
   Send,
   MapPin,
   HelpCircle,
+  FileText,
+  Clock,
+  Phone,
+  Mail,
+  Star,
+  Shield,
+  Layers,
 };
+
+const emptySubscribe = () => () => {};
 
 export function Header({ settings = siteSettings }: { settings?: SiteSettings }) {
   const pathname = usePathname();
   const [prevPathname, setPrevPathname] = useState(pathname);
   const { user, isAuthenticated, logout } = useAuth();
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+  const showAuthenticatedUser = isHydrated && isAuthenticated ? user : null;
   const [activeDropdown, setActiveDropdown] = useState<string | null>(null);
   const [authDropdown, setAuthDropdown] = useState<"login" | "register" | null>(null);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -264,7 +287,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
         position: "sticky",
         top: 0,
         zIndex: 50,
-        backgroundColor: "rgba(255, 255, 255, 0.94)",
+        backgroundColor: "rgba(253, 251, 247, 0.94)",
         backdropFilter: "blur(20px)",
         WebkitBackdropFilter: "blur(20px)",
         borderBottom: "1px solid var(--color-border)",
@@ -286,34 +309,58 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
             alignItems: "center",
             gap: "12px",
             textDecoration: "none",
-            color: "var(--brand-navy)",
+            color: "var(--brand-ink)",
           }}
           onClick={closeDropdown}
         >
-          <div
-            aria-hidden="true"
-            style={{
-              width: "36px",
-              height: "36px",
-              borderRadius: "8px",
-              backgroundColor: "var(--brand-navy)",
-              color: "var(--brand-white)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              fontWeight: 700,
-              fontSize: "17px",
-              letterSpacing: "-0.04em",
-            }}
-          >
-            A
-          </div>
+          {settings.logoUrl ? (
+            <Image
+              src={settings.logoUrl}
+              alt=""
+              width={36}
+              height={36}
+              unoptimized
+              style={{
+                width: "36px",
+                height: "36px",
+                borderRadius: "8px",
+                objectFit: "cover",
+                border: "1px solid var(--color-border)",
+                flexShrink: 0,
+              }}
+            />
+          ) : (
+            <div
+              aria-hidden="true"
+              style={{
+                width: "36px",
+                height: "36px",
+                borderRadius: "8px",
+                backgroundColor: "var(--brand-brick)",
+                color: "var(--brand-white)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontWeight: 700,
+                fontSize: "17px",
+                letterSpacing: "-0.04em",
+              }}
+            >
+              {settings.logoMark || "A"}
+            </div>
+          )}
           <div style={{ display: "flex", flexDirection: "column", lineHeight: 1.15 }}>
             <span style={{ fontWeight: 700, fontSize: "17px", letterSpacing: "-0.02em" }}>
-              ArousH <span style={{ color: "var(--color-text-secondary)", fontWeight: 400 }}>Academy</span>
+              {settings.siteName === "ArousH Academy" ? (
+                <>
+                  ArousH <span style={{ color: "var(--color-text-secondary)", fontWeight: 400 }}>Academy</span>
+                </>
+              ) : (
+                settings.siteName
+              )}
             </span>
             <span style={{ fontSize: "11px", color: "var(--color-text-secondary)", fontWeight: 500 }}>
-              Azhar Sir - Park Circus
+              {settings.headerSubtitle ?? "Azhar Sir - Park Circus"}
             </span>
           </div>
         </Link>
@@ -355,9 +402,9 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                     padding: "8px 14px",
                     borderRadius: "8px",
                     border: "none",
-                    borderBottom: isOpen ? "2px solid var(--brand-teal)" : "2px solid transparent",
-                    backgroundColor: isOpen ? "var(--brand-sky-soft)" : "transparent",
-                    color: "var(--brand-navy)",
+                    borderBottom: isOpen ? "2px solid var(--brand-brick)" : "2px solid transparent",
+                    backgroundColor: isOpen ? "var(--brand-limestone-soft)" : "transparent",
+                    color: "var(--brand-ink)",
                     fontSize: "var(--text-sm)",
                     fontWeight: 500,
                     cursor: "pointer",
@@ -414,11 +461,11 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                           padding: "10px 12px",
                           borderRadius: "10px",
                           textDecoration: "none",
-                          color: "var(--brand-navy)",
+                          color: "var(--brand-ink)",
                           transition: "background-color 150ms ease-out",
                         }}
                         onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = "var(--brand-beige)";
+                          e.currentTarget.style.backgroundColor = "var(--brand-limestone-muted)";
                         }}
                         onMouseLeave={(e) => {
                           e.currentTarget.style.backgroundColor = "transparent";
@@ -429,8 +476,8 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                             width: "32px",
                             height: "32px",
                             borderRadius: "8px",
-                            backgroundColor: "var(--brand-sky-subtle)",
-                            color: "var(--brand-teal)",
+                            backgroundColor: "var(--brand-sage-light)",
+                            color: "var(--brand-brick-dark)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -441,7 +488,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                           <IconComponent size={16} strokeWidth={2} />
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                          <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--brand-navy)" }}>
+                          <span style={{ fontSize: "14px", fontWeight: 600, color: "var(--brand-ink)" }}>
                             {item.title}
                           </span>
                           <span style={{ fontSize: "12px", color: "var(--color-text-secondary)", lineHeight: 1.4 }}>
@@ -459,7 +506,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
 
         <div className="desktop-nav" style={{ display: "none", alignItems: "center", gap: "12px" }}>
           <MotionToggle />
-          {isAuthenticated && user ? (
+          {showAuthenticatedUser ? (
             <>
               <div
                 style={{
@@ -467,24 +514,33 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                   alignItems: "center",
                   gap: "6px",
                   padding: "6px 12px",
-                  backgroundColor: "var(--brand-beige)",
+                  backgroundColor: "var(--brand-limestone-muted)",
                   borderRadius: "8px",
                   border: "1px solid var(--color-border)",
                   fontSize: "var(--text-xs)",
                 }}
               >
-                <span style={{ fontWeight: 600, color: "var(--brand-navy)" }}>{user.name.split(" ")[0]}</span>
+                <span style={{ fontWeight: 600, color: "var(--brand-ink)" }}>{showAuthenticatedUser.name.split(" ")[0]}</span>
                 <span style={{ color: "var(--color-text-secondary)" }}>
-                  ({ROLE_DISPLAY_NAMES[user.role]})
+                  ({ROLE_DISPLAY_NAMES[showAuthenticatedUser.role]})
                 </span>
               </div>
               <Link
-                href={ROLE_DEFAULT_ROUTES[user.role]}
+                href={ROLE_DEFAULT_ROUTES[showAuthenticatedUser.role]}
                 className="btn-primary"
                 style={{ fontSize: "var(--text-xs)", height: "36px" }}
               >
                 Dashboard
               </Link>
+              {(showAuthenticatedUser.role === "academy-admin" || showAuthenticatedUser.role === "developer") && (
+                <Link
+                  href="/cms"
+                  className="btn-secondary"
+                  style={{ fontSize: "var(--text-xs)", height: "36px" }}
+                >
+                  Website CMS
+                </Link>
+              )}
               <button
                 type="button"
                 onClick={async () => {
@@ -581,11 +637,11 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                           padding: "8px 10px",
                           borderRadius: "8px",
                           textDecoration: "none",
-                          color: "var(--brand-navy)",
+                          color: "var(--brand-ink)",
                           transition: "background-color 150ms ease-out",
                         }}
                         onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = "var(--brand-beige)";
+                          e.currentTarget.style.backgroundColor = "var(--brand-limestone-muted)";
                         }}
                         onMouseLeave={(e) => {
                           e.currentTarget.style.backgroundColor = "transparent";
@@ -596,8 +652,8 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                             width: "28px",
                             height: "28px",
                             borderRadius: "6px",
-                            backgroundColor: "var(--brand-sky-subtle)",
-                            color: "var(--brand-teal)",
+                            backgroundColor: "var(--brand-sage-light)",
+                            color: "var(--brand-brick-dark)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -608,7 +664,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                           <IconComponent size={15} strokeWidth={2} />
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                          <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--brand-navy)" }}>
+                          <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--brand-ink)" }}>
                             {item.label}
                           </span>
                           <span style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.4 }}>
@@ -703,11 +759,11 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                           padding: "8px 10px",
                           borderRadius: "8px",
                           textDecoration: "none",
-                          color: "var(--brand-navy)",
+                          color: "var(--brand-ink)",
                           transition: "background-color 150ms ease-out",
                         }}
                         onMouseEnter={(e) => {
-                          e.currentTarget.style.backgroundColor = "var(--brand-beige)";
+                          e.currentTarget.style.backgroundColor = "var(--brand-limestone-muted)";
                         }}
                         onMouseLeave={(e) => {
                           e.currentTarget.style.backgroundColor = "transparent";
@@ -718,8 +774,8 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                             width: "28px",
                             height: "28px",
                             borderRadius: "6px",
-                            backgroundColor: "var(--brand-sky-subtle)",
-                            color: "var(--brand-teal)",
+                            backgroundColor: "var(--brand-sage-light)",
+                            color: "var(--brand-brick-dark)",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -730,7 +786,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                           <IconComponent size={15} strokeWidth={2} />
                         </div>
                         <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
-                          <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--brand-navy)" }}>
+                          <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--brand-ink)" }}>
                             {item.label}
                           </span>
                           <span style={{ fontSize: "11px", color: "var(--color-text-secondary)", lineHeight: 1.4 }}>
@@ -762,7 +818,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
             borderRadius: "8px",
             border: "1px solid var(--color-input-border)",
             backgroundColor: "var(--color-surface)",
-            color: "var(--brand-navy)",
+            color: "var(--brand-ink)",
             cursor: "pointer",
           }}
         >
@@ -820,7 +876,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                       padding: "8px 0",
                       background: "none",
                       border: "none",
-                      color: "var(--brand-navy)",
+                      color: "var(--brand-ink)",
                       fontSize: "var(--text-base)",
                       fontWeight: 600,
                       cursor: "pointer",
@@ -864,7 +920,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                             padding: "8px",
                             borderRadius: "8px",
                             textDecoration: "none",
-                            color: "var(--brand-navy)",
+                            color: "var(--brand-ink)",
                           }}
                         >
                           <div
@@ -872,8 +928,8 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                               width: "28px",
                               height: "28px",
                               borderRadius: "6px",
-                              backgroundColor: "var(--brand-sky-subtle)",
-                              color: "var(--brand-teal)",
+                              backgroundColor: "var(--brand-sage-light)",
+                              color: "var(--brand-brick-dark)",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
@@ -914,27 +970,37 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
               <MotionToggle />
             </div>
 
-            {isAuthenticated && user ? (
+            {showAuthenticatedUser ? (
               <>
                 <div
                   style={{
                     padding: "8px 12px",
                     borderRadius: "8px",
-                    backgroundColor: "var(--brand-beige)",
+                    backgroundColor: "var(--brand-limestone-muted)",
                     fontSize: "var(--text-xs)",
                     color: "var(--color-text-secondary)",
                   }}
                 >
-                  Signed in as <strong style={{ color: "var(--brand-navy)" }}>{user.name}</strong> ({ROLE_DISPLAY_NAMES[user.role]})
+                  Signed in as <strong style={{ color: "var(--brand-ink)" }}>{showAuthenticatedUser.name}</strong> ({ROLE_DISPLAY_NAMES[showAuthenticatedUser.role]})
                 </div>
                 <Link
-                  href={ROLE_DEFAULT_ROUTES[user.role]}
+                  href={ROLE_DEFAULT_ROUTES[showAuthenticatedUser.role]}
                   onClick={() => setMobileDrawerOpen(false)}
                   className="btn-primary"
                   style={{ width: "100%", textAlign: "center" }}
                 >
                   Open Dashboard
                 </Link>
+                {(showAuthenticatedUser.role === "academy-admin" || showAuthenticatedUser.role === "developer") && (
+                  <Link
+                    href="/cms"
+                    onClick={() => setMobileDrawerOpen(false)}
+                    className="btn-secondary"
+                    style={{ width: "100%", textAlign: "center" }}
+                  >
+                    Website CMS
+                  </Link>
+                )}
                 <button
                   type="button"
                   onClick={async () => {
@@ -964,9 +1030,9 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                       justifyContent: "space-between",
                       padding: "10px 14px",
                       borderRadius: "8px",
-                      border: "1px solid var(--brand-teal)",
+                      border: "1px solid var(--brand-sage-border)",
                       backgroundColor: "transparent",
-                      color: "var(--brand-navy)",
+                      color: "var(--brand-ink)",
                       fontSize: "14px",
                       fontWeight: 600,
                       cursor: "pointer",
@@ -1001,7 +1067,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                             padding: "8px 10px",
                             borderRadius: "8px",
                             textDecoration: "none",
-                            color: "var(--brand-navy)",
+                            color: "var(--brand-ink)",
                           }}
                         >
                           <div
@@ -1009,8 +1075,8 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                               width: "28px",
                               height: "28px",
                               borderRadius: "6px",
-                              backgroundColor: "var(--brand-sky-subtle)",
-                              color: "var(--brand-teal)",
+                              backgroundColor: "var(--brand-sage-light)",
+                              color: "var(--brand-brick-dark)",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",
@@ -1047,7 +1113,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                       justifyContent: "space-between",
                       padding: "10px 14px",
                       borderRadius: "8px",
-                      backgroundColor: "var(--brand-navy)",
+                      backgroundColor: "var(--brand-brick)",
                       color: "var(--brand-white)",
                       fontSize: "14px",
                       fontWeight: 600,
@@ -1084,7 +1150,7 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                             padding: "8px 10px",
                             borderRadius: "8px",
                             textDecoration: "none",
-                            color: "var(--brand-navy)",
+                            color: "var(--brand-ink)",
                           }}
                         >
                           <div
@@ -1092,8 +1158,8 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
                               width: "28px",
                               height: "28px",
                               borderRadius: "6px",
-                              backgroundColor: "var(--brand-sky-subtle)",
-                              color: "var(--brand-teal)",
+                              backgroundColor: "var(--brand-sage-light)",
+                              color: "var(--brand-brick-dark)",
                               display: "flex",
                               alignItems: "center",
                               justifyContent: "center",

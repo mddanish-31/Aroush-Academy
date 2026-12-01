@@ -1,0 +1,1045 @@
+"use client";
+
+import React, {
+  useCallback,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import Link from "next/link";
+import {
+  ArrowLeft,
+  Eye,
+  FileText,
+  Globe,
+  GraduationCap,
+  Inbox,
+  LayoutDashboard,
+  Palette,
+  Save,
+  Send,
+  UserCog,
+} from "lucide-react";
+import type { CmsPageData } from "@/content/types";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { isServerAuthMode } from "@/lib/auth/mode";
+import { initialCmsContent, type CmsContent } from "@/lib/cms/content";
+import {
+  addDemoMedia,
+  deleteDemoEnquiry,
+  deleteDemoMedia,
+  deleteDemoPage,
+  publishDemoCms,
+  readDemoCmsState,
+  readDemoEnquiries,
+  readDemoMedia,
+  readDemoPages,
+  rollbackDemoCms,
+  saveDemoCmsDraft,
+  updateDemoEnquiry,
+  updateDemoMedia,
+  upsertDemoPage,
+} from "@/lib/cms/demoClient";
+import type {
+  EnquiryCounts,
+  EnquiryRecord,
+  EnquiryStatus,
+} from "@/lib/cms/enquiryStatus";
+import type { MediaAssetSummary } from "@/lib/cms/mediaStore";
+import { CmsAccountTab } from "./sections/CmsAccountTab";
+import { CmsAcademyTab } from "./sections/CmsAcademyTab";
+import { CmsDashboardTab } from "./sections/CmsDashboardTab";
+import { CmsDesignTab } from "./sections/CmsDesignTab";
+import { CmsEnquiriesTab } from "./sections/CmsEnquiriesTab";
+import {
+  CmsSeoSettingsTab,
+  type CmsRevisionRow,
+} from "./sections/CmsSeoSettingsTab";
+import { CmsWebsiteTab } from "./sections/CmsWebsiteTab";
+
+type GroupId =
+  | "dashboard"
+  | "website"
+  | "academy"
+  | "enquiries"
+  | "design"
+  | "seo"
+  | "account";
+
+interface SidebarGroup {
+  id: GroupId;
+  label: string;
+  icon: React.ComponentType<{ size?: number }>;
+  subs?: { id: string; label: string }[];
+}
+
+const SIDEBAR_GROUPS: SidebarGroup[] = [
+  { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
+  {
+    id: "website",
+    label: "Website Content",
+    icon: Globe,
+    subs: [
+      { id: "homepage", label: "Homepage" },
+      { id: "pages", label: "Pages" },
+      { id: "navigation", label: "Navigation & Footer" },
+    ],
+  },
+  {
+    id: "academy",
+    label: "Academy",
+    icon: GraduationCap,
+    subs: [
+      { id: "classes", label: "Classes" },
+      { id: "teachers", label: "Teachers" },
+      { id: "gallery", label: "Gallery" },
+      { id: "reviews", label: "Reviews" },
+      { id: "faqs", label: "FAQs" },
+      { id: "hours", label: "Opening Hours" },
+    ],
+  },
+  {
+    id: "enquiries",
+    label: "Enquiries & Forms",
+    icon: Inbox,
+    subs: [
+      { id: "inbox", label: "Enquiries" },
+      { id: "settings", label: "Form Settings" },
+    ],
+  },
+  {
+    id: "design",
+    label: "Design",
+    icon: Palette,
+    subs: [
+      { id: "theme", label: "Colours & Fonts" },
+      { id: "branding", label: "Branding" },
+      { id: "media", label: "Media Library" },
+    ],
+  },
+  {
+    id: "seo",
+    label: "SEO & Settings",
+    icon: FileText,
+    subs: [
+      { id: "seo", label: "SEO" },
+      { id: "contact", label: "Contact Details" },
+      { id: "general", label: "General Settings" },
+    ],
+  },
+  {
+    id: "account",
+    label: "Account",
+    icon: UserCog,
+    subs: [{ id: "profile", label: "Profile & Security" }],
+  },
+];
+
+const DEFAULT_SUB: Record<GroupId, string> = {
+  dashboard: "overview",
+  website: "homepage",
+  academy: "classes",
+  enquiries: "inbox",
+  design: "theme",
+  seo: "seo",
+  account: "profile",
+};
+
+const emptySubscribe = () => () => {};
+
+export function CmsWorkspace() {
+  const { user, isAuthenticated } = useAuth();
+  const serverMode = isServerAuthMode();
+  const isHydrated = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
+
+  const isAdmin = user?.role === "academy-admin";
+  const isAuthorizedRole =
+    user?.role === "academy-admin" || user?.role === "developer";
+  const visibleGroups =
+    user?.role === "developer"
+      ? SIDEBAR_GROUPS.filter((g) => g.id !== "enquiries")
+      : SIDEBAR_GROUPS;
+
+  const [group, setGroup] = useState<GroupId>("dashboard");
+  const [sub, setSub] = useState<string>("overview");
+  const [draft, setDraft] = useState<CmsContent>(initialCmsContent);
+  const [version, setVersion] = useState(1);
+  const [publishedVersion, setPublishedVersion] = useState(1);
+  const [history, setHistory] = useState<CmsRevisionRow[]>([]);
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [statusMessage, setStatusMessage] = useState("");
+
+  const [pages, setPages] = useState<CmsPageData[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<MediaAssetSummary[]>([]);
+  const [enquiries, setEnquiries] = useState<EnquiryRecord[]>([]);
+  const [enquiryCounts, setEnquiryCounts] = useState<EnquiryCounts>({
+    total: 0,
+    newCount: 0,
+    contactedCount: 0,
+    followUpCount: 0,
+    enrolledCount: 0,
+    closedCount: 0,
+  });
+
+  const loadAllData = useCallback(async () => {
+    if (!serverMode && (!isAuthenticated || !user || !isAuthorizedRole)) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    if (!serverMode) {
+      const cmsState = readDemoCmsState();
+      const enqState = readDemoEnquiries();
+      setDraft(cmsState.draft);
+      setVersion(cmsState.version);
+      setPublishedVersion(cmsState.publishedVersion);
+      setHistory(
+        cmsState.history.map((h) => ({
+          id: h.id,
+          version: h.version,
+          action: h.action,
+          createdAt: h.createdAt,
+        })),
+      );
+      setPages(readDemoPages());
+      setMediaAssets(readDemoMedia());
+      setEnquiries(enqState.items);
+      setEnquiryCounts(enqState.counts);
+      setDirty(false);
+      setLoading(false);
+      setStatusMessage(
+        cmsState.version === cmsState.publishedVersion
+          ? "Live site matches draft"
+          : "Unpublished draft ready",
+      );
+      return;
+    }
+
+    try {
+      const [cmsRes, pagesRes, mediaRes, enqRes] = await Promise.all([
+        fetch("/api/cms", { cache: "no-store" }),
+        fetch("/api/cms/pages", { cache: "no-store" }),
+        fetch("/api/cms/media", { cache: "no-store" }),
+        isAdmin
+          ? fetch("/api/admin/enquiries", { cache: "no-store" })
+          : Promise.resolve(null),
+      ]);
+      if (cmsRes.ok) {
+        const cmsData = await cmsRes.json();
+        setDraft(cmsData.draft);
+        setVersion(cmsData.version ?? 1);
+        setPublishedVersion(cmsData.publishedVersion ?? 1);
+        setHistory(Array.isArray(cmsData.history) ? cmsData.history : []);
+        setStatusMessage(
+          cmsData.version === cmsData.publishedVersion
+            ? "Published and synced"
+            : "Unpublished draft saved",
+        );
+      }
+      if (pagesRes.ok) {
+        const pData = await pagesRes.json();
+        setPages(Array.isArray(pData.pages) ? pData.pages : []);
+      }
+      if (mediaRes.ok) {
+        const mData = await mediaRes.json();
+        setMediaAssets(Array.isArray(mData.assets) ? mData.assets : []);
+      }
+      if (enqRes && enqRes.ok) {
+        const eData = await enqRes.json();
+        setEnquiries(Array.isArray(eData.items) ? eData.items : []);
+        if (eData.counts) setEnquiryCounts(eData.counts);
+      }
+      setDirty(false);
+    } catch {
+      setStatusMessage("Some CMS data could not be loaded. Refresh to retry.");
+    } finally {
+      setLoading(false);
+    }
+  }, [serverMode, isAuthenticated, user, isAuthorizedRole, isAdmin]);
+
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      if (active) void loadAllData();
+    }, 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [loadAllData]);
+
+  function navigate(nextGroup: string, nextSub?: string) {
+    const g = (
+      visibleGroups.some((s) => s.id === nextGroup) ? nextGroup : "dashboard"
+    ) as GroupId;
+    setGroup(g);
+    setSub(nextSub ?? DEFAULT_SUB[g]);
+  }
+
+  function handleDraftChange(next: CmsContent) {
+    setDraft(next);
+    setDirty(true);
+    setStatusMessage("Unsaved edits in workspace");
+  }
+
+  async function saveDraftNow(): Promise<{
+    ok: boolean;
+    savedVersion: number;
+  }> {
+    setBusy(true);
+    if (!serverMode) {
+      const next = saveDemoCmsDraft(draft);
+      setVersion(next.version);
+      setPublishedVersion(next.publishedVersion);
+      setHistory(
+        next.history.map((h) => ({
+          id: h.id,
+          version: h.version,
+          action: h.action,
+          createdAt: h.createdAt,
+        })),
+      );
+      setDirty(false);
+      setStatusMessage("Draft saved in browser storage.");
+      setBusy(false);
+      return { ok: true, savedVersion: next.version };
+    }
+    try {
+      const res = await fetch("/api/cms", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "save", version, draft }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        setStatusMessage(
+          res.status === 409
+            ? "Another update changed the draft version. Reloading..."
+            : "Invalid fields prevented saving draft.",
+        );
+        setBusy(false);
+        return { ok: false, savedVersion: version };
+      }
+      setVersion(data.version);
+      setPublishedVersion(data.publishedVersion);
+      setDirty(false);
+      setStatusMessage("Draft saved.");
+      await loadAllData();
+      setBusy(false);
+      return { ok: true, savedVersion: data.version };
+    } catch {
+      setStatusMessage("Could not save draft.");
+      setBusy(false);
+      return { ok: false, savedVersion: version };
+    }
+  }
+
+  async function publishLive() {
+    setBusy(true);
+    if (!serverMode) {
+      const next = publishDemoCms(draft);
+      setVersion(next.version);
+      setPublishedVersion(next.publishedVersion);
+      setHistory(
+        next.history.map((h) => ({
+          id: h.id,
+          version: h.version,
+          action: h.action,
+          createdAt: h.createdAt,
+        })),
+      );
+      setDirty(false);
+      setStatusMessage("Published to live preview.");
+      setBusy(false);
+      return;
+    }
+    try {
+      let currentVersion = version;
+      if (dirty || currentVersion === 0) {
+        const saveRes = await fetch("/api/cms", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            action: "save",
+            version: currentVersion,
+            draft,
+          }),
+        });
+        const saveData = await saveRes.json();
+        if (!saveRes.ok || !saveData?.ok) {
+          setStatusMessage("Could not save pending changes before publishing.");
+          setBusy(false);
+          return;
+        }
+        currentVersion = saveData.version;
+      }
+
+      const pubRes = await fetch("/api/cms", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "publish", version: currentVersion }),
+      });
+      const pubData = await pubRes.json();
+      if (!pubRes.ok || !pubData?.ok) {
+        setStatusMessage("Publish could not be completed.");
+      } else {
+        setDirty(false);
+        setStatusMessage("Published live to website.");
+        await loadAllData();
+      }
+    } catch {
+      setStatusMessage("Publish request failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRollback(revisionId: string) {
+    setBusy(true);
+    if (!serverMode) {
+      const next = rollbackDemoCms(revisionId);
+      setDraft(next.draft);
+      setVersion(next.version);
+      setPublishedVersion(next.publishedVersion);
+      setHistory(
+        next.history.map((h) => ({
+          id: h.id,
+          version: h.version,
+          action: h.action,
+          createdAt: h.createdAt,
+        })),
+      );
+      setDirty(false);
+      setStatusMessage("Restored revision and published.");
+      setBusy(false);
+      return;
+    }
+    try {
+      const res = await fetch("/api/cms", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "rollback", version, revisionId }),
+      });
+      const data = await res.json();
+      if (res.ok && data?.ok) {
+        setStatusMessage("Version restored and published.");
+        await loadAllData();
+      } else {
+        setStatusMessage("Could not restore selected version.");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSavePage(page: CmsPageData): Promise<boolean> {
+    if (!serverMode) {
+      setPages(upsertDemoPage(page));
+      return true;
+    }
+    const res = await fetch("/api/cms/pages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(page),
+    });
+    const data = await res.json();
+    if (!res.ok || !data?.ok) return false;
+    await loadAllData();
+    return true;
+  }
+
+  async function handleDeletePage(slug: string): Promise<boolean> {
+    if (!serverMode) {
+      setPages(deleteDemoPage(slug));
+      return true;
+    }
+    const res = await fetch(`/api/cms/pages?slug=${encodeURIComponent(slug)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) return false;
+    await loadAllData();
+    return true;
+  }
+
+  async function handleUploadMedia(
+    file: File,
+    folder: string,
+    alt?: string,
+    caption?: string,
+  ): Promise<MediaAssetSummary | null> {
+    if (file.size > 2 * 1024 * 1024) return null;
+    if (!serverMode) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const dataUrl =
+            typeof reader.result === "string" ? reader.result : "";
+          if (!dataUrl) {
+            resolve(null);
+            return;
+          }
+          const item: MediaAssetSummary = {
+            id: crypto.randomUUID(),
+            filename: file.name,
+            url: dataUrl,
+            alt: alt || file.name,
+            caption: caption || "",
+            mimeType: file.type || "image/png",
+            byteSize: file.size,
+            width: 1200,
+            height: 800,
+            folder,
+            createdAt: new Date().toISOString(),
+          };
+          setMediaAssets(addDemoMedia(item));
+          resolve(item);
+        };
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const fd = new FormData();
+    fd.append("file", file);
+    fd.append("folder", folder);
+    if (alt) fd.append("alt", alt);
+    if (caption) fd.append("caption", caption);
+
+    const res = await fetch("/api/cms/media", { method: "POST", body: fd });
+    const data = await res.json();
+    if (!res.ok || !data?.ok || !data.asset) return null;
+    setMediaAssets((prev) => [data.asset, ...prev]);
+    return data.asset as MediaAssetSummary;
+  }
+
+  async function handleUpdateMediaMeta(
+    id: string,
+    patch: { alt?: string; caption?: string; folder?: string },
+  ): Promise<boolean> {
+    if (!serverMode) {
+      setMediaAssets(updateDemoMedia(id, patch));
+      return true;
+    }
+    const res = await fetch("/api/cms/media", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...patch }),
+    });
+    if (!res.ok) return false;
+    await loadAllData();
+    return true;
+  }
+
+  async function handleDeleteMedia(id: string): Promise<boolean> {
+    if (!serverMode) {
+      setMediaAssets(deleteDemoMedia(id));
+      return true;
+    }
+    const res = await fetch(`/api/cms/media?id=${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    });
+    if (!res.ok) return false;
+    setMediaAssets((prev) => prev.filter((a) => a.id !== id));
+    return true;
+  }
+
+  async function handleUpdateEnquiry(
+    id: string,
+    patch: { status?: EnquiryStatus; internalNotes?: string },
+  ) {
+    if (!serverMode) {
+      const next = updateDemoEnquiry(id, patch);
+      setEnquiries(next.items);
+      setEnquiryCounts(next.counts);
+      return;
+    }
+    const res = await fetch("/api/admin/enquiries", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, ...patch }),
+    });
+    if (res.ok) await loadAllData();
+  }
+
+  async function handleDeleteEnquiry(id: string) {
+    if (!serverMode) {
+      const next = deleteDemoEnquiry(id);
+      setEnquiries(next.items);
+      setEnquiryCounts(next.counts);
+      return;
+    }
+    const res = await fetch(
+      `/api/admin/enquiries?id=${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    );
+    if (res.ok) await loadAllData();
+  }
+
+  if (!serverMode && !isHydrated) {
+    return (
+      <div role="status" style={{ padding: "var(--space-8)" }}>
+        Loading CMS workspace...
+      </div>
+    );
+  }
+
+  if (!serverMode && (!isAuthenticated || !user || !isAuthorizedRole)) {
+    return (
+      <div style={{ maxWidth: 640, margin: "64px auto", padding: 24 }}>
+        <div
+          role="alert"
+          style={{
+            padding: 24,
+            borderRadius: "var(--radius-lg)",
+            backgroundColor: "var(--color-surface)",
+            border: "1px solid var(--color-border)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "12px",
+            alignItems: "flex-start",
+          }}
+        >
+          <h1 style={{ margin: 0 }}>
+            {isAuthenticated
+              ? "Access restricted"
+              : "Administrator sign-in required"}
+          </h1>
+          <p style={{ margin: 0 }}>
+            Only an authorized Academy Administrator or Developer account can
+            access website management.
+          </p>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap" }}>
+            {!isAuthenticated ? (
+              <Link href="/login" className="btn-primary">
+                Sign In
+              </Link>
+            ) : (
+              <Link href="/dashboard" className="btn-primary">
+                Return to Workspace
+              </Link>
+            )}
+            <Link href="/" className="btn-secondary">
+              Public Website
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const activeGroup =
+    visibleGroups.find((g) => g.id === group) ?? visibleGroups[0];
+  const hasUnpublished = dirty || version > publishedVersion;
+
+  return (
+    <div className="cms-shell">
+      <aside className="cms-sidebar" aria-label="CMS Sidebar Navigation">
+        <div
+          style={{
+            marginBottom: "var(--space-5)",
+            paddingBottom: "var(--space-4)",
+            borderBottom: "1px solid var(--sidebar-border)",
+          }}
+        >
+          <div
+            style={{
+              fontSize: "11px",
+              textTransform: "uppercase",
+              letterSpacing: "0.08em",
+              color: "var(--sidebar-text-muted)",
+              fontWeight: 600,
+            }}
+          >
+            Website Manager
+          </div>
+          <div
+            style={{
+              fontFamily: "var(--font-display)",
+              fontSize: "1.25rem",
+              fontWeight: 700,
+              color: "var(--sidebar-text)",
+              marginTop: "2px",
+            }}
+          >
+            {draft.site.siteName}
+          </div>
+          <div
+            style={{
+              fontSize: "12px",
+              color: "var(--sidebar-text-muted)",
+              marginTop: "4px",
+            }}
+          >
+            {user?.name ?? "Academy Admin"}
+          </div>
+        </div>
+
+        <nav style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
+          {visibleGroups.map((item) => {
+            const Icon = item.icon;
+            const isActive = group === item.id;
+            return (
+              <div key={item.id}>
+                <button
+                  type="button"
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => navigate(item.id)}
+                  style={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "10px",
+                    padding: "10px 12px",
+                    borderRadius: "var(--radius-md)",
+                    border: "none",
+                    backgroundColor: isActive
+                      ? "var(--sidebar-active-bg)"
+                      : "transparent",
+                    color: isActive
+                      ? "var(--sidebar-active-text)"
+                      : "var(--sidebar-text)",
+                    fontWeight: isActive ? 700 : 500,
+                    fontSize: "var(--text-sm)",
+                    cursor: "pointer",
+                    textAlign: "left",
+                  }}
+                >
+                  <Icon size={16} />
+                  <span>{item.label}</span>
+                  {item.id === "enquiries" && enquiryCounts.newCount > 0 && (
+                    <span
+                      style={{
+                        marginLeft: "auto",
+                        padding: "1px 6px",
+                        borderRadius: "var(--radius-sm)",
+                        backgroundColor: "var(--brand-brick)",
+                        color: "var(--brand-white)",
+                        fontSize: "11px",
+                        fontWeight: 700,
+                      }}
+                    >
+                      {enquiryCounts.newCount}
+                    </span>
+                  )}
+                </button>
+                {isActive && item.subs && item.subs.length > 1 && (
+                  <div
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "2px",
+                      marginTop: "4px",
+                      paddingLeft: "26px",
+                    }}
+                  >
+                    {item.subs.map((subItem) => {
+                      const subSelected = sub === subItem.id;
+                      return (
+                        <button
+                          key={subItem.id}
+                          type="button"
+                          onClick={() => setSub(subItem.id)}
+                          style={{
+                            textAlign: "left",
+                            padding: "6px 10px",
+                            borderRadius: "var(--radius-sm)",
+                            border: "none",
+                            backgroundColor: subSelected
+                              ? "var(--sidebar-hover-bg)"
+                              : "transparent",
+                            color: subSelected
+                              ? "var(--sidebar-text)"
+                              : "var(--sidebar-text-muted)",
+                            fontWeight: subSelected ? 700 : 500,
+                            fontSize: "13px",
+                            cursor: "pointer",
+                          }}
+                        >
+                          {subItem.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </nav>
+
+        <div
+          style={{
+            marginTop: "var(--space-6)",
+            paddingTop: "var(--space-4)",
+            borderTop: "1px solid var(--sidebar-border)",
+            display: "flex",
+            flexDirection: "column",
+            gap: "8px",
+          }}
+        >
+          <Link
+            href="/dashboard"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              color: "var(--sidebar-text-muted)",
+              fontSize: "13px",
+              textDecoration: "none",
+              padding: "6px 4px",
+            }}
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Academy Portal</span>
+          </Link>
+        </div>
+      </aside>
+
+      <div className="cms-main">
+        <header
+          style={{
+            backgroundColor: "var(--color-surface)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "var(--radius-lg)",
+            padding: "var(--space-4) var(--space-5)",
+            marginBottom: "var(--space-6)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "var(--space-4)",
+            flexWrap: "wrap",
+          }}
+        >
+          <div>
+            <h1
+              style={{
+                fontFamily: "var(--font-display)",
+                fontSize: "var(--text-2xl)",
+                color: "var(--brand-ink)",
+                margin: 0,
+              }}
+            >
+              {activeGroup.label}
+            </h1>
+            <p
+              role="status"
+              style={{
+                margin: "2px 0 0 0",
+                fontSize: "13px",
+                color: hasUnpublished
+                  ? "var(--brand-brick-dark)"
+                  : "var(--color-text-secondary)",
+                fontWeight: hasUnpublished ? 600 : 400,
+              }}
+            >
+              {loading ? "Loading CMS workspace..." : statusMessage}
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: "flex",
+              gap: "var(--space-2)",
+              flexWrap: "wrap",
+              alignItems: "center",
+            }}
+          >
+            <a
+              href={serverMode ? "/developer/preview" : "/"}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary"
+              style={{
+                fontSize: "var(--text-xs)",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "6px",
+              }}
+            >
+              <Eye size={14} />
+              <span>{serverMode ? "Preview Draft" : "View Website"}</span>
+            </a>
+            <button
+              type="button"
+              className="btn-soft"
+              disabled={busy || loading}
+              onClick={() => {
+                void saveDraftNow();
+              }}
+              style={{ fontSize: "var(--text-xs)" }}
+            >
+              <Save size={14} />
+              <span>Save Draft</span>
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={busy || loading}
+              onClick={() => {
+                void publishLive();
+              }}
+              style={{ fontSize: "var(--text-xs)" }}
+            >
+              <Send size={14} />
+              <span>{busy ? "Publishing..." : "Publish Live"}</span>
+            </button>
+          </div>
+        </header>
+
+        {activeGroup.subs && activeGroup.subs.length > 1 && (
+          <div
+            style={{
+              display: "flex",
+              gap: "8px",
+              flexWrap: "wrap",
+              marginBottom: "var(--space-5)",
+            }}
+          >
+            {activeGroup.subs.map((subItem) => (
+              <button
+                key={subItem.id}
+                type="button"
+                onClick={() => setSub(subItem.id)}
+                className={sub === subItem.id ? "btn-accent" : "btn-secondary"}
+                style={{ fontSize: "var(--text-xs)", padding: "7px 14px" }}
+              >
+                {subItem.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {group === "dashboard" && (
+          <CmsDashboardTab
+            draft={draft}
+            hasUnpublishedChanges={hasUnpublished}
+            version={version}
+            publishedVersion={publishedVersion}
+            enquiryCounts={enquiryCounts}
+            recentEnquiries={enquiries.slice(0, 5)}
+            pagesCount={pages.length}
+            pages={pages}
+            mediaCount={mediaAssets.length}
+            onNavigate={navigate}
+            onQuickStatusChange={async (id, nextStatus) => {
+              await handleUpdateEnquiry(id, { status: nextStatus });
+            }}
+            onPublish={publishLive}
+            busy={busy}
+            canManageEnquiries={!serverMode || isAdmin}
+          />
+        )}
+
+        {group === "website" && (
+          <CmsWebsiteTab
+            subTab={(sub as "homepage" | "pages" | "navigation") || "homepage"}
+            draft={draft}
+            onUpdateDraft={handleDraftChange}
+            pages={pages}
+            onSavePage={handleSavePage}
+            onDeletePage={handleDeletePage}
+            mediaAssets={mediaAssets}
+            onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+            onJumpSection={navigate}
+          />
+        )}
+
+        {group === "academy" && (
+          <CmsAcademyTab
+            subTab={
+              (sub as
+                | "classes"
+                | "teachers"
+                | "gallery"
+                | "reviews"
+                | "faqs"
+                | "hours") || "classes"
+            }
+            draft={draft}
+            onUpdateDraft={handleDraftChange}
+            mediaAssets={mediaAssets}
+            onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+          />
+        )}
+
+        {group === "enquiries" && (!serverMode || isAdmin) && (
+          <CmsEnquiriesTab
+            subTab={(sub as "inbox" | "settings") || "inbox"}
+            draft={draft}
+            onUpdateDraft={handleDraftChange}
+            enquiries={enquiries}
+            onUpdateEnquiry={handleUpdateEnquiry}
+            onDeleteEnquiry={handleDeleteEnquiry}
+            isServerMode={serverMode}
+          />
+        )}
+
+        {group === "design" && (
+          <CmsDesignTab
+            subTab={(sub as "theme" | "branding" | "media") || "theme"}
+            draft={draft}
+            onUpdateDraft={handleDraftChange}
+            mediaAssets={mediaAssets}
+            onUploadFile={handleUploadMedia}
+            onUpdateMediaMeta={handleUpdateMediaMeta}
+            onDeleteMedia={handleDeleteMedia}
+          />
+        )}
+
+        {group === "seo" && (
+          <CmsSeoSettingsTab
+            subTab={(sub as "seo" | "contact" | "general") || "seo"}
+            draft={draft}
+            onUpdateDraft={handleDraftChange}
+            mediaAssets={mediaAssets}
+            onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+            history={history}
+            onRollback={handleRollback}
+            busy={busy}
+          />
+        )}
+
+        {group === "account" && <CmsAccountTab isServerMode={serverMode} />}
+      </div>
+
+      <style jsx>{`
+        .cms-shell {
+          display: flex;
+          min-height: calc(100vh - 72px);
+          background: var(--color-bg);
+        }
+        .cms-sidebar {
+          width: 268px;
+          flex-shrink: 0;
+          padding: var(--space-5);
+          background: var(--sidebar-bg);
+          color: var(--sidebar-text);
+          border-right: 1px solid var(--sidebar-border);
+        }
+        .cms-main {
+          flex: 1;
+          min-width: 0;
+          padding: var(--space-6);
+        }
+        @media (max-width: 900px) {
+          .cms-shell {
+            flex-direction: column;
+          }
+          .cms-sidebar {
+            width: 100%;
+            border-right: 0;
+            border-bottom: 1px solid var(--sidebar-border);
+          }
+          .cms-main {
+            padding: var(--space-4);
+          }
+        }
+      `}</style>
+    </div>
+  );
+}

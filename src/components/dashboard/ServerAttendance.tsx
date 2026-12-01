@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { AttendanceReadRecord } from "@/lib/attendance/attendanceTypes";
 import { Button } from "../ui/Button";
@@ -47,7 +48,7 @@ export function ServerAttendance({ studentId }: { studentId: string }) {
       <Button type="submit">Apply dates</Button>
     </form>
     {!page && status === "loading" && <p role="status">Loading attendance...</p>}
-    {status === "expired" && <p role="alert">Session expired. <a href="/login">Sign in again</a>.</p>}
+    {status === "expired" && <p role="alert">Session expired. <Link href="/login">Sign in again</Link>.</p>}
     {status === "setup" && <p role="alert">Your account setup is incomplete. Contact the academy.</p>}
     {status === "error" && <p role="alert">Attendance could not be loaded. Try again.</p>}
     {page && <>

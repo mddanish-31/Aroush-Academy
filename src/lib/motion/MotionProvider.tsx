@@ -117,7 +117,7 @@ export function MotionToggle({ className }: { className?: string }) {
           alignItems: "center",
           width: "32px",
           height: "18px",
-          backgroundColor: isMotionOn ? "var(--brand-teal)" : "var(--brand-sky)",
+          backgroundColor: isMotionOn ? "var(--brand-brick)" : "var(--brand-sage-muted)",
           borderRadius: "9px",
           position: "relative",
           transition: "background-color 150ms ease-out",
@@ -132,7 +132,7 @@ export function MotionToggle({ className }: { className?: string }) {
             height: "14px",
             borderRadius: "50%",
             backgroundColor: "var(--brand-white)",
-            boxShadow: "0 1px 2px rgba(47, 65, 86, 0.25)",
+            boxShadow: "var(--shadow-sm)",
             transition: "left 150ms ease-out",
           }}
         />

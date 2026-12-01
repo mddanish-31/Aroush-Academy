@@ -199,7 +199,7 @@ export function AuditLogsModule({ role = "academy-admin" }: AuditLogsModuleProps
         );
       case "UPDATE":
         return (
-          <span style={{ fontSize: "10px", padding: "2px 6px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--brand-sky-subtle)", color: "var(--color-primary)", fontWeight: 700 }}>
+          <span style={{ fontSize: "10px", padding: "2px 6px", borderRadius: "var(--radius-sm)", backgroundColor: "var(--brand-limestone-subtle)", color: "var(--color-primary)", fontWeight: 700 }}>
             UPDATE
           </span>
         );
@@ -238,7 +238,7 @@ export function AuditLogsModule({ role = "academy-admin" }: AuditLogsModuleProps
       <div
         style={{
           padding: "10px 16px",
-          backgroundColor: "var(--brand-sky-subtle)",
+          backgroundColor: "var(--brand-sage-light)",
           border: "1px solid var(--color-border)",
           borderRadius: "var(--radius-md)",
           fontSize: "var(--text-xs)",

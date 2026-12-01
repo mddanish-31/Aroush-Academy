@@ -2,13 +2,16 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import type { LandingContent } from "@/content/types";
+import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
 
 export function WhatWeTeach({ landing }: { landing: LandingContent }) {
+  const header = landing.sectionHeaders?.whatWeTeach ?? DEFAULT_SECTION_HEADERS.whatWeTeach;
+  const visibleCourses = landing.courses.filter((c) => c.visible !== false);
   return (
     <section
       id="what-we-teach"
       style={{
-        backgroundColor: "var(--brand-beige)",
+        backgroundColor: "var(--brand-limestone-light)",
         padding: "clamp(48px, 6vw, 84px) 0 clamp(40px, 5vw, 64px)",
         borderBottom: "1px solid var(--color-border)",
       }}
@@ -26,30 +29,30 @@ export function WhatWeTeach({ landing }: { landing: LandingContent }) {
               marginBottom: "12px",
             }}
           >
-            Subject Directory
+            {header.eyebrow}
           </span>
           <h2
             style={{
               fontFamily: "var(--font-display)",
               fontSize: "clamp(2rem, 4.2vw, 3.25rem)",
               lineHeight: 1.08,
-              color: "var(--brand-navy)",
+              color: "var(--brand-ink)",
               fontWeight: 700,
               maxWidth: "24ch",
               margin: 0,
             }}
           >
-            What We Teach
+            {header.heading}
           </h2>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "clamp(36px, 5vw, 56px)" }}>
-          {landing.courses.map((course) => (
+          {visibleCourses.map((course) => (
             <div key={course.id}>
               <div
                 style={{
                   paddingBottom: "12px",
-                  borderBottom: "1px solid var(--brand-navy)",
+                  borderBottom: "1px solid var(--brand-ink)",
                   marginBottom: "4px",
                   display: "flex",
                   alignItems: "baseline",
@@ -64,7 +67,7 @@ export function WhatWeTeach({ landing }: { landing: LandingContent }) {
                     fontWeight: 600,
                     textTransform: "uppercase",
                     letterSpacing: "0.06em",
-                    color: "var(--brand-navy)",
+                    color: "var(--brand-ink)",
                     margin: 0,
                   }}
                 >
@@ -104,17 +107,17 @@ export function WhatWeTeach({ landing }: { landing: LandingContent }) {
                           style={{
                             fontSize: "15px",
                             fontWeight: 600,
-                            color: "var(--brand-navy)",
+                            color: "var(--brand-ink)",
                             textDecoration: "underline",
-                            textDecorationColor: "var(--brand-teal)",
+                            textDecorationColor: "var(--brand-brick)",
                             textUnderlineOffset: "3px",
                             display: "inline-flex",
                             alignItems: "center",
                             gap: "6px",
                           }}
                         >
-                          <span>Ask us about this class</span>
-                          <ArrowRight size={16} style={{ color: "var(--brand-teal)" }} />
+                          <span>{header.emptySubjectLinkLabel || "Ask us about this class"}</span>
+                          <ArrowRight size={16} style={{ color: "var(--brand-brick)" }} />
                         </a>
                       </div>
                     );
@@ -141,7 +144,7 @@ export function WhatWeTeach({ landing }: { landing: LandingContent }) {
                           fontFamily: "var(--font-display)",
                           fontSize: "clamp(24px, 3.2vw, 42px)",
                           fontWeight: 600,
-                          color: "var(--brand-navy)",
+                          color: "var(--brand-ink)",
                           lineHeight: 1.15,
                         }}
                       >
@@ -169,7 +172,7 @@ export function WhatWeTeach({ landing }: { landing: LandingContent }) {
                           size={18}
                           className="what-we-teach-arrow"
                           style={{
-                            color: "var(--brand-teal)",
+                            color: "var(--brand-brick)",
                             transition: "transform 200ms ease-out, opacity 200ms ease-out",
                           }}
                         />

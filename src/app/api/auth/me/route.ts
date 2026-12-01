@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { getCurrentIdentity } from "@/lib/auth/profile";
 
 const headers = { "Cache-Control": "private, no-store" };
 
 export async function GET(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") {
+  if (!isServerAuthMode()) {
     return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404, headers });
   }
 

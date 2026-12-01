@@ -326,7 +326,7 @@ export function RegistrationApprovalsModule() {
               transition: "all var(--transition-fast)",
             }}
           >
-            <div style={{ fontSize: "11px", color: activeTab === "all" ? "var(--brand-sky)" : "var(--color-neutral-dark)", fontWeight: 500 }}>
+            <div style={{ fontSize: "11px", color: activeTab === "all" ? "var(--brand-limestone)" : "var(--color-neutral-dark)", fontWeight: 500 }}>
               Total Applications
             </div>
             <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, marginTop: "2px" }}>

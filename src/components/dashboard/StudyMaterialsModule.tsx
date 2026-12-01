@@ -1701,7 +1701,7 @@ export function StudyMaterialsModule({
                   padding: "10px 12px",
                   borderRadius: "var(--radius-sm)",
                   border: "1px solid var(--color-border-subtle)",
-                  backgroundColor: "var(--brand-sky-soft)",
+                  backgroundColor: "var(--brand-limestone-soft)",
                   fontSize: "11px",
                   color: "var(--color-primary)",
                   marginBottom: "var(--space-4)",
@@ -1827,7 +1827,7 @@ export function StudyMaterialsModule({
                     textAlign: "center",
                     cursor: "pointer",
                     backgroundColor: selectedFile
-                      ? "var(--brand-sky-soft)"
+                      ? "var(--brand-sage-light)"
                       : "var(--color-surface-muted)",
                     transition: "border-color var(--transition-fast)",
                   }}
@@ -2164,7 +2164,7 @@ export function StudyMaterialsModule({
 
               <div
                 style={{
-                  backgroundColor: "var(--brand-sky-subtle)",
+                  backgroundColor: "var(--brand-sage-light)",
                   border: "1px solid var(--color-border)",
                   borderRadius: "var(--radius-sm)",
                   padding: "8px 12px",
@@ -2301,7 +2301,7 @@ export function StudyMaterialsModule({
                       fontWeight: 600,
                       padding: "2px 6px",
                       borderRadius: "var(--radius-sm)",
-                      backgroundColor: "var(--brand-sky-subtle)",
+                      backgroundColor: "var(--brand-limestone-subtle)",
                       border: "1px solid var(--color-border)",
                     }}
                   >

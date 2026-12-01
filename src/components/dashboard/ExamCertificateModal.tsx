@@ -72,8 +72,8 @@ export function ExamCertificateModal({
           padding: "var(--space-8)",
           boxShadow: "var(--shadow-lg)",
           position: "relative",
-          border: "8px solid var(--brand-beige)",
-          outline: isIssued ? "2px solid var(--color-success)" : "2px solid var(--brand-teal)",
+          border: "8px solid var(--brand-limestone-muted)",
+          outline: isIssued ? "2px solid var(--color-success)" : "2px solid var(--brand-brick)",
           outlineOffset: "-4px",
         }}
       >
@@ -100,15 +100,15 @@ export function ExamCertificateModal({
               width: "56px",
               height: "56px",
               borderRadius: "50%",
-              backgroundColor: "var(--brand-sky-subtle)",
-              color: "var(--brand-navy)",
+              backgroundColor: "var(--brand-limestone-subtle)",
+              color: "var(--brand-ink)",
               fontSize: "22px",
               fontWeight: 800,
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
               margin: "0 auto var(--space-2)",
-              border: "2px solid var(--brand-teal)",
+              border: "2px solid var(--brand-brick)",
             }}
           >
             AA
@@ -142,7 +142,7 @@ export function ExamCertificateModal({
           >
             {certificate.title}
           </h1>
-          <div style={{ width: "80px", height: "3px", backgroundColor: "var(--brand-teal)", margin: "8px auto 0" }} />
+          <div style={{ width: "80px", height: "3px", backgroundColor: "var(--brand-brick)", margin: "8px auto 0" }} />
         </div>
 
         <div style={{ textAlign: "center", marginBottom: "var(--space-6)", lineHeight: 1.8 }}>
@@ -154,7 +154,7 @@ export function ExamCertificateModal({
             style={{
               fontSize: "var(--text-xl)",
               fontWeight: 800,
-              color: "var(--brand-teal)",
+              color: "var(--brand-brick)",
               margin: "var(--space-2) 0",
               fontFamily: "var(--font-sans)",
             }}

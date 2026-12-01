@@ -1338,7 +1338,7 @@ export function AssessmentsModule({
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
         <div
           style={{
-            backgroundColor: "var(--brand-navy)",
+            backgroundColor: "var(--brand-sage-deep)",
             color: "var(--brand-white)",
             borderRadius: "var(--radius-lg)",
             padding: "var(--space-4) var(--space-6)",
@@ -1350,7 +1350,7 @@ export function AssessmentsModule({
           }}
         >
           <div>
-            <div style={{ fontSize: "11px", color: "var(--brand-sky)", textTransform: "uppercase" }}>
+            <div style={{ fontSize: "11px", color: "var(--brand-limestone)", textTransform: "uppercase" }}>
               {selectedExam.subject} &bull; {selectedExam.classGrade}
             </div>
             <div style={{ fontSize: "var(--text-base)", fontWeight: 700 }}>
@@ -1361,8 +1361,8 @@ export function AssessmentsModule({
           <div style={{ display: "flex", alignItems: "center", gap: "var(--space-4)" }}>
             <div
               style={{
-                backgroundColor: isTimerCritical ? "var(--color-danger)" : "var(--brand-navy-hover)",
-                border: "1px solid var(--brand-teal)",
+                backgroundColor: isTimerCritical ? "var(--color-danger)" : "var(--brand-ink)",
+                border: "1px solid var(--brand-limestone)",
                 padding: "6px 14px",
                 borderRadius: "var(--radius-md)",
                 fontSize: "var(--text-lg)",
@@ -1412,8 +1412,8 @@ export function AssessmentsModule({
                       style={{
                         padding: "12px 16px",
                         borderRadius: "var(--radius-md)",
-                        border: isSelected ? "2px solid var(--brand-teal)" : "1px solid var(--color-border)",
-                        backgroundColor: isSelected ? "var(--brand-sky-subtle)" : "var(--color-surface)",
+                        border: isSelected ? "2px solid var(--brand-brick)" : "1px solid var(--color-border)",
+                        backgroundColor: isSelected ? "var(--brand-limestone-subtle)" : "var(--color-surface)",
                         textAlign: "left",
                         cursor: "pointer",
                         display: "flex",
@@ -1430,7 +1430,7 @@ export function AssessmentsModule({
                           display: "flex",
                           alignItems: "center",
                           justifyContent: "center",
-                          backgroundColor: isSelected ? "var(--brand-navy)" : "var(--color-surface-muted)",
+                          backgroundColor: isSelected ? "var(--brand-brick)" : "var(--color-surface-muted)",
                           color: isSelected ? "var(--brand-white)" : "var(--color-primary)",
                           fontWeight: 700,
                           fontSize: "12px",
@@ -1511,7 +1511,7 @@ export function AssessmentsModule({
                   bg = "var(--color-success)";
                   color = "var(--brand-white)";
                 } else if (isMrk) {
-                  bg = "var(--brand-teal)";
+                  bg = "var(--brand-brick)";
                   color = "var(--brand-white)";
                 }
 
@@ -1525,7 +1525,7 @@ export function AssessmentsModule({
                       borderRadius: "var(--radius-sm)",
                       backgroundColor: bg,
                       color,
-                      border: isCurrent ? "2px solid var(--brand-navy)" : "1px solid var(--color-border)",
+                      border: isCurrent ? "2px solid var(--brand-ink)" : "1px solid var(--color-border)",
                       fontWeight: 700,
                       cursor: "pointer",
                       fontSize: "12px",
@@ -1543,7 +1543,7 @@ export function AssessmentsModule({
                 <span>Answered ({answeredCount})</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                <span style={{ width: "10px", height: "10px", borderRadius: "2px", backgroundColor: "var(--brand-teal)" }} />
+                <span style={{ width: "10px", height: "10px", borderRadius: "2px", backgroundColor: "var(--brand-brick)" }} />
                 <span>Marked for Review ({markedCount})</span>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
@@ -1709,7 +1709,7 @@ export function AssessmentsModule({
         <div
           role="status"
           style={{
-            backgroundColor: "var(--brand-navy)",
+            backgroundColor: "var(--brand-sage-deep)",
             color: "var(--brand-white)",
             padding: "10px 16px",
             borderRadius: "var(--radius-md)",
@@ -2021,7 +2021,7 @@ export function AssessmentsModule({
           </div>
 
           {role === "academy-admin" && (
-            <Card padding="sm" style={{ borderLeft: "4px solid var(--brand-teal)" }}>
+            <Card padding="sm" style={{ borderLeft: "4px solid var(--brand-brick)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
                 <div>
                   <strong style={{ fontSize: "var(--text-xs)" }}>Faculty Certificate Policy Authorization:</strong>
@@ -2402,7 +2402,7 @@ export function AssessmentsModule({
           </Card>
         ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-          <Card padding="lg" style={{ borderLeft: "4px solid var(--brand-teal)" }}>
+          <Card padding="lg" style={{ borderLeft: "4px solid var(--brand-brick)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-3)", marginBottom: "var(--space-4)" }}>
               <div>
                 <div style={{ display: "flex", alignItems: "center", gap: "8px", marginBottom: "4px" }}>
@@ -2452,7 +2452,7 @@ export function AssessmentsModule({
               {Object.keys(resultsSummary.subjectStats).map((subj) => {
                 const item = resultsSummary.subjectStats[subj];
                 return (
-                  <div key={subj} style={{ backgroundColor: "var(--brand-sky-subtle)", border: "1px solid var(--color-border)", padding: "12px", borderRadius: "var(--radius-md)", textAlign: "center" }}>
+                  <div key={subj} style={{ backgroundColor: "var(--brand-limestone-subtle)", border: "1px solid var(--color-border)", padding: "12px", borderRadius: "var(--radius-md)", textAlign: "center" }}>
                     <div style={{ fontSize: "10px", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>{subj}</div>
                     <div style={{ fontSize: "var(--text-base)", fontWeight: 700, color: "var(--color-primary)" }}>
                       {item.obtained}/{item.max} ({item.pct}%)
@@ -3051,7 +3051,7 @@ export function AssessmentsModule({
                     checked={formCertEnabled}
                     disabled={!canTeacherConfigureCert}
                     onChange={(e) => setFormCertEnabled(e.target.checked)}
-                    style={{ width: "16px", height: "16px", accentColor: "var(--brand-navy)", cursor: "pointer" }}
+                    style={{ width: "16px", height: "16px", accentColor: "var(--brand-brick)", cursor: "pointer" }}
                   />
                   <label htmlFor="formCertEnabled" style={{ fontSize: "var(--text-xs)", fontWeight: 700, cursor: "pointer" }}>
                     Enable Certificate Issuance Policy for this Assessment
@@ -3562,7 +3562,7 @@ export function AssessmentsModule({
                               );
                             }}
                             title="Mark as correct answer"
-                            style={{ accentColor: "var(--brand-navy)" }}
+                            style={{ accentColor: "var(--brand-brick)" }}
                           />
                           <input
                             type="text"

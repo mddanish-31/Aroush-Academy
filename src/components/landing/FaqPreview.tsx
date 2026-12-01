@@ -3,12 +3,15 @@ import Link from "next/link";
 import { ArrowRight, ChevronDown } from "lucide-react";
 import { Reveal } from "@/components/common/Reveal";
 import type { LandingContent } from "@/content/types";
+import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
 
 export function FaqPreview({ landing }: { landing: LandingContent }) {
+  const header = landing.sectionHeaders?.faqPreview ?? DEFAULT_SECTION_HEADERS.faqPreview;
+  const previewFaqs = landing.faqs.filter((f) => f.visible !== false && f.showOnHomepage !== false);
   return (
     <section
       style={{
-        backgroundColor: "var(--brand-beige)",
+        backgroundColor: "var(--brand-limestone-light)",
         padding: "clamp(64px, 8vw, 112px) 0",
       }}
     >
@@ -26,19 +29,19 @@ export function FaqPreview({ landing }: { landing: LandingContent }) {
                 marginBottom: "12px",
               }}
             >
-              Academic Questions
+              {header.eyebrow}
             </span>
             <h2
               style={{
                 fontFamily: "var(--font-display)",
                 fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
                 lineHeight: 1.08,
-                color: "var(--brand-navy)",
+                color: "var(--brand-ink)",
                 fontWeight: 700,
                 margin: "0 0 16px 0",
               }}
             >
-              Frequently Asked Questions
+              {header.heading}
             </h2>
             <p
               style={{
@@ -49,14 +52,14 @@ export function FaqPreview({ landing }: { landing: LandingContent }) {
                 margin: "0 auto",
               }}
             >
-              Essential information on batch allocations, dual-faculty routines, and campus visits.
+              {header.subtitle}
             </p>
           </div>
         </Reveal>
 
         <Reveal delay={60}>
           <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginBottom: "36px" }}>
-            {landing.faqs.map((faq) => (
+            {previewFaqs.map((faq) => (
               <details
                 key={faq.id}
                 className="faq-item"
@@ -71,7 +74,7 @@ export function FaqPreview({ landing }: { landing: LandingContent }) {
                   style={{
                     fontWeight: 600,
                     fontSize: "16px",
-                    color: "var(--brand-navy)",
+                    color: "var(--brand-ink)",
                     cursor: "pointer",
                     display: "flex",
                     justifyContent: "space-between",
@@ -81,7 +84,7 @@ export function FaqPreview({ landing }: { landing: LandingContent }) {
                   }}
                 >
                   <span>{faq.question}</span>
-                  <ChevronDown size={18} style={{ color: "var(--brand-teal)", flexShrink: 0 }} />
+                  <ChevronDown size={18} style={{ color: "var(--brand-brick)", flexShrink: 0 }} />
                 </summary>
                 <div
                   className="faq-answer"
@@ -108,7 +111,7 @@ export function FaqPreview({ landing }: { landing: LandingContent }) {
 
           <div style={{ textAlign: "center" }}>
             <Link
-              href="/faq"
+              href={header.ctaHref || "/faq"}
               className="faq-preview-all-link"
               style={{
                 display: "inline-flex",
@@ -116,16 +119,16 @@ export function FaqPreview({ landing }: { landing: LandingContent }) {
                 gap: "8px",
                 fontSize: "15px",
                 fontWeight: 600,
-                color: "var(--brand-navy)",
+                color: "var(--brand-ink)",
                 textDecoration: "none",
                 padding: "10px 18px",
                 borderRadius: "var(--radius-md)",
-                border: "1px solid var(--brand-teal)",
+                border: "1px solid var(--brand-sage-border)",
                 backgroundColor: "var(--color-surface)",
               }}
             >
-              <span>View full knowledge base and FAQ</span>
-              <ArrowRight size={16} style={{ color: "var(--brand-teal)" }} />
+              <span>{header.ctaLabel}</span>
+              <ArrowRight size={16} style={{ color: "var(--brand-brick)" }} />
             </Link>
           </div>
         </Reveal>

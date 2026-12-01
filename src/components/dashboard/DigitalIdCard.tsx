@@ -80,7 +80,7 @@ export function DigitalIdCard({
         padding: 0,
         width: 68,
         height: 68,
-        color: "#2F4156",
+        color: "#2C241E",
         background: "#FFFFFF",
         ecl: "M",
       });
@@ -130,18 +130,18 @@ export function DigitalIdCard({
   
   const SmartChipIcon = () => (
     <svg width="24" height="20" viewBox="0 0 24 20" fill="none" style={{ flexShrink: 0 }}>
-      <rect x="0.5" y="0.5" width="23" height="19" rx="3.5" fill="url(#chipGoldGrad)" stroke="#567B8D" strokeWidth="0.8" />
-      <line x1="1" y1="7" x2="8" y2="7" stroke="#2F4156" strokeWidth="0.8" />
-      <line x1="1" y1="13" x2="8" y2="13" stroke="#2F4156" strokeWidth="0.8" />
-      <line x1="16" y1="7" x2="23" y2="7" stroke="#2F4156" strokeWidth="0.8" />
-      <line x1="16" y1="13" x2="23" y2="13" stroke="#2F4156" strokeWidth="0.8" />
-      <rect x="8" y="4" width="8" height="12" rx="2" fill="none" stroke="#2F4156" strokeWidth="0.8" />
-      <line x1="12" y1="4" x2="12" y2="16" stroke="#2F4156" strokeWidth="0.8" />
+      <rect x="0.5" y="0.5" width="23" height="19" rx="3.5" fill="url(#chipGoldGrad)" stroke="#595E4F" strokeWidth="0.8" />
+      <line x1="1" y1="7" x2="8" y2="7" stroke="#2C241E" strokeWidth="0.8" />
+      <line x1="1" y1="13" x2="8" y2="13" stroke="#2C241E" strokeWidth="0.8" />
+      <line x1="16" y1="7" x2="23" y2="7" stroke="#2C241E" strokeWidth="0.8" />
+      <line x1="16" y1="13" x2="23" y2="13" stroke="#2C241E" strokeWidth="0.8" />
+      <rect x="8" y="4" width="8" height="12" rx="2" fill="none" stroke="#2C241E" strokeWidth="0.8" />
+      <line x1="12" y1="4" x2="12" y2="16" stroke="#2C241E" strokeWidth="0.8" />
       <defs>
         <linearGradient id="chipGoldGrad" x1="0" y1="0" x2="24" y2="20" gradientUnits="userSpaceOnUse">
-          <stop stopColor="#F5F0EB" />
-          <stop offset="0.5" stopColor="#C8D9E6" />
-          <stop offset="1" stopColor="#8FA6B8" />
+          <stop stopColor="#F6F2EA" />
+          <stop offset="0.5" stopColor="#D8CCB8" />
+          <stop offset="1" stopColor="#8E9382" />
         </linearGradient>
       </defs>
     </svg>
@@ -155,12 +155,12 @@ export function DigitalIdCard({
         gap: "4px",
         padding: "2px 6px",
         borderRadius: "4px",
-        background: "var(--brand-sky-subtle)",
-        border: "1px solid var(--brand-sky)",
+        background: "var(--brand-ink)",
+        border: "1px solid var(--brand-limestone)",
         backdropFilter: "blur(4px)",
       }}
     >
-      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--brand-sky)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+      <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="var(--brand-limestone)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
       </svg>
       <span style={{ fontSize: "8px", fontWeight: 700, letterSpacing: "0.08em", color: "var(--brand-white)", textTransform: "uppercase" }}>
@@ -169,7 +169,7 @@ export function DigitalIdCard({
     </div>
   );
 
-  const BarcodeGraphic = () => (
+  const BarcodeGraphic = ({ lightBars = false }: { lightBars?: boolean }) => (
     <div style={{ textAlign: "center", marginTop: "12px" }}>
       <svg width="220" height="34" viewBox="0 0 220 34" style={{ display: "inline-block", maxWidth: "100%" }}>
         {[
@@ -191,14 +191,14 @@ export function DigitalIdCard({
                 y="2"
                 width={w * 1.6}
                 height="30"
-                fill="var(--brand-navy)"
+                fill={lightBars ? "var(--brand-limestone)" : "var(--brand-ink)"}
               />
             );
           }
           return null;
         })}
       </svg>
-      <div style={{ fontSize: "8.5px", letterSpacing: "0.15em", color: "var(--color-text-secondary)", fontFamily: "monospace", marginTop: "2px" }}>
+      <div style={{ fontSize: "8.5px", letterSpacing: "0.15em", color: lightBars ? "var(--brand-limestone)" : "var(--color-text-secondary)", fontFamily: "monospace", marginTop: "2px" }}>
         *{studentFormattedId}*
       </div>
     </div>
@@ -217,8 +217,8 @@ export function DigitalIdCard({
         borderRadius: "16px",
         background: isPrintVersion
           ? "var(--brand-white)"
-          : "var(--brand-navy)",
-        border: isPrintVersion ? "1.5px solid var(--brand-navy)" : "1px solid var(--brand-teal)",
+          : "var(--brand-sage-deep)",
+        border: isPrintVersion ? "1.5px solid var(--brand-ink)" : "1px solid var(--brand-sage)",
         boxShadow: isPrintVersion
           ? "var(--shadow-lg)"
           : "var(--shadow-lg)",
@@ -229,7 +229,7 @@ export function DigitalIdCard({
         justifyContent: "space-between",
         boxSizing: "border-box",
         overflow: "hidden",
-        color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)",
+        color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)",
       }}
     >
       {!isPrintVersion && (
@@ -255,8 +255,8 @@ export function DigitalIdCard({
           width: "42px",
           height: "9px",
           borderRadius: "5px",
-          backgroundColor: isPrintVersion ? "var(--brand-beige)" : "var(--brand-navy-active)",
-          border: isPrintVersion ? "1px solid var(--brand-teal)" : "1px solid var(--brand-sky)",
+          backgroundColor: isPrintVersion ? "var(--brand-limestone-muted)" : "var(--brand-ink)",
+          border: isPrintVersion ? "1px solid var(--brand-sage-border)" : "1px solid var(--brand-limestone)",
           boxShadow: "none",
           margin: "0 auto 12px",
           flexShrink: 0,
@@ -270,8 +270,8 @@ export function DigitalIdCard({
           justifyContent: "space-between",
           paddingBottom: "10px",
           borderBottom: isPrintVersion
-            ? "2px solid var(--brand-teal)"
-            : "1px solid var(--brand-teal)",
+            ? "2px solid var(--brand-brick)"
+            : "1px solid var(--brand-sage)",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
@@ -280,7 +280,7 @@ export function DigitalIdCard({
               width: "32px",
               height: "32px",
               borderRadius: "8px",
-              background: "var(--brand-navy)",
+              background: "var(--brand-brick)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
@@ -299,7 +299,7 @@ export function DigitalIdCard({
                 fontSize: "13px",
                 fontWeight: 800,
                 letterSpacing: "0.12em",
-                color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)",
+                color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)",
                 margin: 0,
                 textTransform: "uppercase",
                 lineHeight: 1.2,
@@ -310,7 +310,7 @@ export function DigitalIdCard({
             <p
               style={{
                 fontSize: "8px",
-                color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)",
+                color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)",
                 margin: "1px 0 0",
                 letterSpacing: "0.06em",
                 fontWeight: 500,
@@ -329,9 +329,9 @@ export function DigitalIdCard({
             style={{
               fontSize: "8.5px",
               fontWeight: 700,
-              color: "var(--brand-navy)",
-              border: "1px solid var(--brand-teal)",
-              backgroundColor: "var(--brand-sky-subtle)",
+              color: "var(--brand-brick-dark)",
+              border: "1px solid var(--brand-brick)",
+              backgroundColor: "var(--brand-limestone-muted)",
               padding: "2px 6px",
               borderRadius: "4px",
             }}
@@ -348,9 +348,9 @@ export function DigitalIdCard({
             height: "98px",
             borderRadius: "10px",
             background: isPrintVersion
-              ? "var(--brand-beige)"
-              : "var(--brand-navy-hover)",
-            border: isPrintVersion ? "1.5px solid var(--brand-teal)" : "1.5px solid var(--brand-sky)",
+              ? "var(--brand-limestone-muted)"
+              : "var(--brand-ink)",
+            border: isPrintVersion ? "1.5px solid var(--brand-sage-border)" : "1.5px solid var(--brand-limestone)",
             boxShadow: "none",
             display: "flex",
             flexDirection: "column",
@@ -380,16 +380,16 @@ export function DigitalIdCard({
                 borderRadius: "50%",
                 background: isPrintVersion
                   ? "var(--brand-white)"
-                  : "var(--brand-navy)",
+                  : "var(--brand-sage-deep)",
                 border: isPrintVersion
                   ? "1px solid var(--color-border)"
-                  : "1px solid var(--brand-sky)",
+                  : "1px solid var(--brand-limestone)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
                 fontWeight: 800,
                 fontSize: "17px",
-                color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-sky)",
+                color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-limestone)",
                 letterSpacing: "0.05em",
               }}
             >
@@ -403,7 +403,7 @@ export function DigitalIdCard({
               bottom: 0,
               left: 0,
               right: 0,
-              backgroundColor: isPrintVersion ? "var(--brand-navy)" : "var(--brand-teal)",
+              backgroundColor: "var(--brand-brick)",
               color: "var(--brand-white)",
               fontSize: "7.5px",
               fontWeight: 700,
@@ -430,7 +430,7 @@ export function DigitalIdCard({
                     : cardStatus === "pending-approval"
                     ? "var(--color-warning)"
                     : cardStatus === "draft"
-                    ? "var(--brand-teal)"
+                    ? "var(--brand-brick)"
                     : "var(--color-danger)",
                 display: "inline-block",
               }}
@@ -439,16 +439,7 @@ export function DigitalIdCard({
               style={{
                 fontSize: "8.5px",
                 fontWeight: 700,
-                color:
-                  isPrintVersion
-                    ? "var(--brand-navy)"
-                    : cardStatus === "approved"
-                    ? "var(--brand-sky)"
-                    : cardStatus === "pending-approval"
-                    ? "var(--brand-beige)"
-                    : cardStatus === "draft"
-                    ? "var(--brand-sky)"
-                    : "var(--brand-beige)",
+                color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-limestone)",
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
               }}
@@ -469,7 +460,7 @@ export function DigitalIdCard({
             style={{
               fontSize: "16px",
               fontWeight: 700,
-              color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)",
+              color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)",
               margin: "0 0 3px",
               letterSpacing: "-0.01em",
               lineHeight: 1.25,
@@ -484,7 +475,7 @@ export function DigitalIdCard({
               display: "inline-block",
               fontSize: "11px",
               fontWeight: 700,
-              color: isPrintVersion ? "var(--brand-teal)" : "var(--brand-sky)",
+              color: isPrintVersion ? "var(--brand-brick-dark)" : "var(--brand-limestone)",
               letterSpacing: "0.04em",
               fontFamily: "monospace",
             }}
@@ -495,33 +486,33 @@ export function DigitalIdCard({
           <div
             style={{
               fontSize: "11px",
-              color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)",
+              color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)",
               marginTop: "4px",
               fontWeight: 500,
             }}
           >
-            <strong style={{ color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)" }}>{student.classGrade}</strong> ·{" "}
-            <span style={{ color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)" }}>{student.board}</span>
+            <strong style={{ color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)" }}>{student.classGrade}</strong> ·{" "}
+            <span style={{ color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)" }}>{student.board}</span>
           </div>
 
           <div
             style={{
               fontSize: "9.5px",
-              color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)",
+              color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)",
               marginTop: "2px",
             }}
           >
-            Session: <span style={{ fontWeight: 600, color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)" }}>{academicSession}</span>
+            Session: <span style={{ fontWeight: 600, color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)" }}>{academicSession}</span>
           </div>
         </div>
       </div>
 
       <div
         style={{
-          background: isPrintVersion ? "var(--brand-beige)" : "var(--brand-navy-hover)",
+          background: isPrintVersion ? "var(--brand-limestone-muted)" : "var(--brand-ink)",
           borderRadius: "8px",
           padding: "7px 10px",
-          border: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-teal)",
+          border: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-sage-dark)",
           margin: "4px 0 12px",
         }}
       >
@@ -530,7 +521,7 @@ export function DigitalIdCard({
             fontSize: "8px",
             textTransform: "uppercase",
             letterSpacing: "0.08em",
-            color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)",
+            color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)",
             fontWeight: 700,
             marginBottom: "3px",
           }}
@@ -540,7 +531,7 @@ export function DigitalIdCard({
         <div
           style={{
             fontSize: "10px",
-            color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)",
+            color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)",
             lineHeight: 1.35,
             whiteSpace: "normal",
             overflow: "hidden",
@@ -559,8 +550,8 @@ export function DigitalIdCard({
           gap: "12px",
           padding: "8px 10px",
           borderRadius: "10px",
-          background: isPrintVersion ? "var(--brand-sky-soft)" : "var(--brand-navy-hover)",
-          border: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-teal)",
+          background: isPrintVersion ? "var(--brand-sage-light)" : "var(--brand-ink)",
+          border: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-sage-dark)",
         }}
       >
         <div
@@ -575,7 +566,7 @@ export function DigitalIdCard({
             justifyContent: "center",
             flexShrink: 0,
             boxShadow: "none",
-            border: "1px solid var(--brand-navy)",
+            border: "1px solid var(--brand-ink)",
             overflow: "hidden",
           }}
           dangerouslySetInnerHTML={{ __html: qrSvgMarkup }}
@@ -587,7 +578,7 @@ export function DigitalIdCard({
               style={{
                 fontSize: "8.5px",
                 fontWeight: 700,
-                color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)",
+                color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)",
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
               }}
@@ -600,7 +591,7 @@ export function DigitalIdCard({
           <div
             style={{
               fontSize: "8px",
-              color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)",
+              color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)",
               lineHeight: 1.3,
             }}
           >
@@ -611,7 +602,7 @@ export function DigitalIdCard({
             style={{
               fontSize: "8.5px",
               fontWeight: 600,
-              color: isPrintVersion ? "var(--brand-teal)" : "var(--brand-sky)",
+              color: isPrintVersion ? "var(--brand-brick-dark)" : "var(--brand-limestone)",
               marginTop: "4px",
               letterSpacing: "0.02em",
             }}
@@ -625,7 +616,7 @@ export function DigitalIdCard({
         style={{
           marginTop: "10px",
           paddingTop: "6px",
-          borderTop: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-teal)",
+          borderTop: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-sage-dark)",
           textAlign: "center",
         }}
       >
@@ -633,7 +624,7 @@ export function DigitalIdCard({
           style={{
             fontSize: "7.5px",
             letterSpacing: "0.08em",
-            color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)",
+            color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)",
             textTransform: "uppercase",
             fontWeight: 600,
           }}
@@ -657,8 +648,8 @@ export function DigitalIdCard({
         borderRadius: "16px",
         background: isPrintVersion
           ? "var(--brand-white)"
-          : "var(--brand-navy)",
-        border: isPrintVersion ? "1.5px solid var(--brand-navy)" : "1px solid var(--brand-teal)",
+          : "var(--brand-sage-deep)",
+        border: isPrintVersion ? "1.5px solid var(--brand-ink)" : "1px solid var(--brand-sage)",
         boxShadow: "var(--shadow-lg)",
         position: "relative",
         padding: "16px 20px 18px",
@@ -667,7 +658,7 @@ export function DigitalIdCard({
         justifyContent: "space-between",
         boxSizing: "border-box",
         overflow: "hidden",
-        color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)",
+        color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)",
       }}
     >
       <div
@@ -677,8 +668,8 @@ export function DigitalIdCard({
           width: "42px",
           height: "9px",
           borderRadius: "5px",
-          backgroundColor: isPrintVersion ? "var(--brand-beige)" : "var(--brand-navy-active)",
-          border: isPrintVersion ? "1px solid var(--brand-teal)" : "1px solid var(--brand-sky)",
+          backgroundColor: isPrintVersion ? "var(--brand-limestone-muted)" : "var(--brand-ink)",
+          border: isPrintVersion ? "1px solid var(--brand-sage-border)" : "1px solid var(--brand-limestone)",
           boxShadow: "none",
           margin: "0 auto 8px",
           flexShrink: 0,
@@ -688,27 +679,27 @@ export function DigitalIdCard({
       <div
         style={{
           height: "32px",
-          backgroundColor: "var(--brand-navy)",
+          backgroundColor: "var(--brand-ink)",
           margin: "0 -20px 12px",
-          borderTop: "1px solid var(--brand-teal)",
-          borderBottom: "1px solid var(--brand-teal)",
+          borderTop: "1px solid var(--brand-sage-dark)",
+          borderBottom: "1px solid var(--brand-sage-dark)",
           display: "flex",
           alignItems: "center",
           justifyContent: "flex-end",
           padding: "0 16px",
         }}
       >
-        <span style={{ fontSize: "7px", letterSpacing: "0.15em", color: "var(--brand-sky)", fontFamily: "monospace" }}>
+        <span style={{ fontSize: "7px", letterSpacing: "0.15em", color: "var(--brand-limestone)", fontFamily: "monospace" }}>
           ISO/IEC 7810 ID-1 COMPATIBLE
         </span>
       </div>
 
       <div
         style={{
-          background: isPrintVersion ? "var(--brand-beige)" : "var(--brand-navy-hover)",
+          background: isPrintVersion ? "var(--brand-limestone-muted)" : "var(--brand-ink)",
           borderRadius: "8px",
           padding: "10px 12px",
-          border: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-teal)",
+          border: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-sage-dark)",
           marginBottom: "10px",
         }}
       >
@@ -717,25 +708,25 @@ export function DigitalIdCard({
             fontSize: "8.5px",
             fontWeight: 700,
             letterSpacing: "0.08em",
-            color: isPrintVersion ? "var(--brand-teal)" : "var(--brand-sky)",
+            color: isPrintVersion ? "var(--brand-brick-dark)" : "var(--brand-limestone)",
             textTransform: "uppercase",
             marginBottom: "6px",
           }}
         >
           Guardian &amp; Emergency Contact
         </div>
-        <div style={{ fontSize: "11px", color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)", fontWeight: 600 }}>
+        <div style={{ fontSize: "11px", color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)", fontWeight: 600 }}>
           {cardRecord?.guardianName || student.guardianName}
         </div>
-        <div style={{ fontSize: "10px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)", marginTop: "2px" }}>
-          Phone: <strong style={{ color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)" }}>{cardRecord?.guardianPhone || student.guardianPhone}</strong>
+        <div style={{ fontSize: "10px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)", marginTop: "2px" }}>
+          Phone: <strong style={{ color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)" }}>{cardRecord?.guardianPhone || student.guardianPhone}</strong>
         </div>
         {cardRecord?.emergencyContact && cardRecord.emergencyContact !== (cardRecord.guardianPhone || student.guardianPhone) && (
-          <div style={{ fontSize: "9.5px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)", marginTop: "2px" }}>
-            Emergency: <strong style={{ color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)" }}>{cardRecord.emergencyContact}</strong>
+          <div style={{ fontSize: "9.5px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)", marginTop: "2px" }}>
+            Emergency: <strong style={{ color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)" }}>{cardRecord.emergencyContact}</strong>
           </div>
         )}
-        <div style={{ fontSize: "9px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)", marginTop: "4px" }}>
+        <div style={{ fontSize: "9px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)", marginTop: "4px" }}>
           Admitted: {student.joiningDate} · ID: {studentFormattedId}
         </div>
       </div>
@@ -746,14 +737,14 @@ export function DigitalIdCard({
             fontSize: "8.5px",
             fontWeight: 700,
             letterSpacing: "0.08em",
-            color: isPrintVersion ? "var(--brand-navy)" : "var(--brand-white)",
+            color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)",
             textTransform: "uppercase",
             marginBottom: "3px",
           }}
         >
           Campus &amp; Registry Office
         </div>
-        <div style={{ fontSize: "9px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)", lineHeight: 1.4 }}>
+        <div style={{ fontSize: "9px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)", lineHeight: 1.4 }}>
           {cardRecord?.campusName || "AROUSH Academy"} · Park Circus Center<br />
           {cardRecord?.campusAddress || "48/2 Circus Avenue, Park Circus, Kolkata, West Bengal 700017"}<br />
           Helpline: {cardRecord?.campusPhone || "+91 98830 11221"} · {cardRecord?.campusEmail || "contact@aroush.academy"}
@@ -763,9 +754,9 @@ export function DigitalIdCard({
       <div
         style={{
           fontSize: "7.8px",
-          color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)",
+          color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)",
           lineHeight: 1.35,
-          borderTop: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-teal)",
+          borderTop: isPrintVersion ? "1px solid var(--color-border)" : "1px solid var(--brand-sage-dark)",
           paddingTop: "6px",
         }}
       >
@@ -790,10 +781,10 @@ export function DigitalIdCard({
         }}
       >
         <div>
-          <div style={{ fontSize: "7px", color: "var(--color-text-secondary)", textTransform: "uppercase" }}>
+          <div style={{ fontSize: "7px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)", textTransform: "uppercase" }}>
             Security Seal
           </div>
-          <div style={{ fontSize: "8px", fontWeight: 700, color: "var(--brand-navy)" }}>
+          <div style={{ fontSize: "8px", fontWeight: 700, color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)" }}>
             VERIFIED CREDENTIAL
           </div>
         </div>
@@ -803,7 +794,7 @@ export function DigitalIdCard({
             style={{
               fontFamily: "cursive, sans-serif",
               fontSize: "12px",
-              color: isPrintVersion ? "var(--brand-teal)" : "var(--brand-sky)",
+              color: isPrintVersion ? "var(--brand-brick-dark)" : "var(--brand-limestone)",
               lineHeight: 1,
               letterSpacing: "0.05em",
             }}
@@ -813,8 +804,8 @@ export function DigitalIdCard({
           <div
             style={{
               fontSize: "7.5px",
-              color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-sky)",
-              borderTop: isPrintVersion ? "1px solid var(--color-input-border)" : "1px solid var(--brand-teal)",
+              color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)",
+              borderTop: isPrintVersion ? "1px solid var(--color-input-border)" : "1px solid var(--brand-sage-border)",
               paddingTop: "2px",
               marginTop: "2px",
               textTransform: "uppercase",
@@ -826,7 +817,7 @@ export function DigitalIdCard({
         </div>
       </div>
 
-      <BarcodeGraphic />
+      <BarcodeGraphic lightBars={!isPrintVersion} />
     </div>
   );
 
@@ -859,9 +850,9 @@ export function DigitalIdCard({
           style={{
             width: "32px",
             height: "54px",
-            background: "var(--brand-navy)",
-            borderLeft: "1px dashed var(--brand-sky)",
-            borderRight: "1px dashed var(--brand-sky)",
+            background: "var(--brand-sage-deep)",
+            borderLeft: "1px dashed var(--brand-limestone)",
+            borderRight: "1px dashed var(--brand-limestone)",
             boxShadow: "var(--shadow-md)",
             position: "relative",
             display: "flex",
@@ -875,9 +866,9 @@ export function DigitalIdCard({
             width: "36px",
             height: "10px",
             borderRadius: "2px",
-            background: "var(--brand-sky)",
+            background: "var(--brand-limestone)",
             boxShadow: "var(--shadow-sm)",
-            border: "0.5px solid var(--brand-teal)",
+            border: "0.5px solid var(--brand-sage-dark)",
             position: "relative",
             display: "flex",
             alignItems: "center",
@@ -889,7 +880,7 @@ export function DigitalIdCard({
               width: "4px",
               height: "4px",
               borderRadius: "50%",
-              backgroundColor: "var(--brand-navy)",
+              backgroundColor: "var(--brand-brick)",
             }}
           />
         </div>
@@ -898,7 +889,7 @@ export function DigitalIdCard({
           style={{
             width: "14px",
             height: "18px",
-            border: "3px solid var(--brand-teal)",
+            border: "3px solid var(--brand-sage-dark)",
             borderTop: "none",
             borderRadius: "0 0 7px 7px",
             background: "transparent",
@@ -919,7 +910,7 @@ export function DigitalIdCard({
               cardStatus === "pending-approval"
                 ? "var(--color-warning-bg)"
                 : cardStatus === "draft"
-                ? "var(--brand-sky-subtle)"
+                ? "var(--brand-limestone-muted)"
                 : "var(--color-danger-bg)",
             border: `1px solid ${
               cardStatus === "pending-approval"
@@ -932,7 +923,7 @@ export function DigitalIdCard({
               cardStatus === "pending-approval"
                 ? "var(--color-warning)"
                 : cardStatus === "draft"
-                ? "var(--brand-navy)"
+                ? "var(--brand-ink)"
                 : "var(--color-danger)",
             fontSize: "11px",
             fontWeight: 700,

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from "@/lib/auth/cookie";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { deleteSession } from "@/lib/auth/session";
 import { sameOrigin } from "@/lib/auth/requestSafety";
 
 export async function POST(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") {
+  if (!isServerAuthMode()) {
     return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404 });
   }
 

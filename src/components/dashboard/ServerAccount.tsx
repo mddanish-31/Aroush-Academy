@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -72,6 +73,6 @@ export function ServerAccount({ admin }: { admin: boolean }) {
       </Card>
     </>}
     {message && <p role="status">{message}</p>}
-    {handoff && <p style={{ overflowWrap: "anywhere" }}>One-time code: <strong>{handoff}</strong>. Enter at <a href="/activate">Set up password</a>. This code will not be shown again.</p>}
+    {handoff && <p style={{ overflowWrap: "anywhere" }}>One-time code: <strong>{handoff}</strong>. Enter at <Link href="/activate">Set up password</Link>. This code will not be shown again.</p>}
   </div>;
 }

@@ -4,13 +4,16 @@ import { ArrowRight } from "lucide-react";
 import { Reveal } from "@/components/common/Reveal";
 import type { MediaCollection } from "@/content/media";
 import type { LandingContent } from "@/content/types";
+import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
 
 export function Courses({ landing, media }: { landing: LandingContent; media: MediaCollection }) {
+  const header = landing.sectionHeaders?.courses ?? DEFAULT_SECTION_HEADERS.courses;
+  const visibleCourses = landing.courses.filter((c) => c.visible !== false);
   return (
     <section
       id="courses"
       style={{
-        backgroundColor: "var(--brand-beige)",
+        backgroundColor: "var(--brand-limestone-light)",
         padding: "clamp(64px, 8vw, 112px) 0",
       }}
     >
@@ -28,20 +31,20 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
                 marginBottom: "12px",
               }}
             >
-              Academic Divisions
+              {header.eyebrow}
             </span>
             <h2
               style={{
                 fontFamily: "var(--font-display)",
                 fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
                 lineHeight: 1.08,
-                color: "var(--brand-navy)",
+                color: "var(--brand-ink)",
                 fontWeight: 700,
                 maxWidth: "24ch",
                 margin: 0,
               }}
             >
-              Structured divisions tailored to official board standards.
+              {header.heading}
             </h2>
           </div>
         </Reveal>
@@ -56,8 +59,10 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
             overscrollBehaviorX: "contain",
           }}
         >
-          {landing.courses.map((course, idx) => {
-            const mediaItem = media.courses[course.mediaKey];
+          {visibleCourses.map((course, idx) => {
+            const fallbackMedia = media.courses[course.mediaKey] ?? media.campus[0];
+            const imgUrl = course.mediaUrl || fallbackMedia.url;
+            const imgAlt = course.mediaAlt || fallbackMedia.alt;
             const isReversed = idx % 2 === 1;
 
             return (
@@ -82,16 +87,17 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
                       width: "35%",
                       minHeight: "280px",
                       position: "relative",
-                      backgroundColor: "var(--brand-sky)",
+                      backgroundColor: "var(--brand-limestone)",
                       overflow: "hidden",
                       flexShrink: 0,
                     }}
                   >
                     <Image
-                      src={mediaItem.url}
-                      alt={mediaItem.alt}
-                      width={mediaItem.width}
-                      height={mediaItem.height}
+                      src={imgUrl}
+                      alt={imgAlt}
+                      width={fallbackMedia.width}
+                      height={fallbackMedia.height}
+                      unoptimized={!imgUrl.includes("images.unsplash.com")}
                       sizes="(max-width: 768px) 100vw, 420px"
                       style={{
                         width: "100%",
@@ -148,7 +154,7 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
                               fontFamily: "var(--font-display)",
                               fontSize: "clamp(1.2rem, 2vw, 1.6rem)",
                               fontWeight: 600,
-                              color: "var(--brand-navy)",
+                              color: "var(--brand-ink)",
                               lineHeight: 1.2,
                               margin: "0 0 14px 0",
                             }}
@@ -159,9 +165,9 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
                             <a
                               href="#enquiry"
                               style={{
-                                color: "var(--brand-navy)",
+                                color: "var(--brand-ink)",
                                 textDecoration: "underline",
-                                textDecorationColor: "var(--brand-teal)",
+                                textDecorationColor: "var(--brand-brick)",
                                 textUnderlineOffset: "3px",
                               }}
                             >
@@ -176,7 +182,7 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
                             fontFamily: "var(--font-display)",
                             fontSize: "clamp(1.5rem, 2.5vw, 2.15rem)",
                             fontWeight: 700,
-                            color: "var(--brand-navy)",
+                            color: "var(--brand-ink)",
                             lineHeight: 1.2,
                             margin: "0 0 14px 0",
                           }}
@@ -199,22 +205,22 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
 
                     <div>
                       <a
-                        href="#enquiry"
+                        href={course.ctaHref || "#enquiry"}
                         className="course-enquiry-link"
                         style={{
                           display: "inline-flex",
                           alignItems: "center",
                           gap: "8px",
-                          color: "var(--brand-navy)",
+                          color: "var(--brand-ink)",
                           fontSize: "14px",
                           fontWeight: 600,
                           textDecoration: "underline",
-                          textDecorationColor: "var(--brand-teal)",
+                          textDecorationColor: "var(--brand-brick)",
                           textUnderlineOffset: "3px",
                         }}
                       >
                         <span>{course.ctaLabel}</span>
-                        <ArrowRight size={16} style={{ color: "var(--brand-teal)" }} />
+                        <ArrowRight size={16} style={{ color: "var(--brand-brick)" }} />
                       </a>
                     </div>
                   </div>

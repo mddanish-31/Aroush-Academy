@@ -58,8 +58,8 @@ export function getProviderBadgeStyle(provider?: MeetingProvider): {
       };
     case "zoom":
       return {
-        bg: "var(--brand-sky-subtle)",
-        color: "var(--brand-navy)",
+        bg: "var(--brand-sage-light)",
+        color: "var(--brand-ink)",
         border: "var(--color-accent-border)",
         label: "Zoom Meeting",
         icon: "Video",
@@ -67,8 +67,8 @@ export function getProviderBadgeStyle(provider?: MeetingProvider): {
     case "other":
     default:
       return {
-        bg: "var(--brand-beige)",
-        color: "var(--brand-navy)",
+        bg: "var(--brand-limestone-muted)",
+        color: "var(--brand-ink)",
         border: "var(--color-border)",
         label: "External Video Link",
         icon: "Link",

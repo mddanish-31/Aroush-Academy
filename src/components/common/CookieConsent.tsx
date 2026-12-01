@@ -148,7 +148,7 @@ export function CookieConsent() {
       >
           <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: "var(--space-2)" }}>
-              <h3 style={{ fontSize: "var(--text-base)", fontWeight: 600, color: "var(--brand-navy)" }}>
+              <h3 style={{ fontSize: "var(--text-base)", fontWeight: 600, color: "var(--brand-ink)" }}>
                 Cookie and Privacy Preferences
               </h3>
               <span style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>
@@ -240,7 +240,7 @@ export function CookieConsent() {
           >
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <h2 id="cookie-preferences-title" style={{ fontSize: "var(--text-xl)", fontWeight: 600, color: "var(--brand-navy)" }}>
+                <h2 id="cookie-preferences-title" style={{ fontSize: "var(--text-xl)", fontWeight: 600, color: "var(--brand-ink)" }}>
                   Cookie Settings
                 </h2>
                 <button
@@ -256,7 +256,7 @@ export function CookieConsent() {
                     borderRadius: "8px",
                     border: "none",
                     background: "transparent",
-                    color: "var(--brand-navy)",
+                    color: "var(--brand-ink)",
                     cursor: "pointer",
                   }}
                 >
@@ -274,12 +274,12 @@ export function CookieConsent() {
                   padding: "var(--space-3) var(--space-4)",
                   border: "1px solid var(--color-border)",
                   borderRadius: "10px",
-                  backgroundColor: "var(--brand-beige)",
+                  backgroundColor: "var(--brand-limestone-muted)",
                 }}
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div>
-                    <strong style={{ fontSize: "var(--text-sm)", color: "var(--brand-navy)" }}>Strictly Necessary Cookies</strong>
+                    <strong style={{ fontSize: "var(--text-sm)", color: "var(--brand-ink)" }}>Strictly Necessary Cookies</strong>
                     <p style={{ fontSize: "var(--text-xs)", color: "var(--color-text-secondary)", margin: "4px 0 0", lineHeight: 1.5 }}>
                       Essential for authentication, secure portal access, and session integrity. Cannot be disabled.
                     </p>
@@ -300,7 +300,7 @@ export function CookieConsent() {
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ paddingRight: "var(--space-3)" }}>
-                    <label htmlFor="pref-functional" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--brand-navy)", cursor: "pointer" }}>
+                    <label htmlFor="pref-functional" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--brand-ink)", cursor: "pointer" }}>
                       Functional Preferences
                     </label>
                     <p style={{ fontSize: "var(--text-xs)", color: "var(--color-text-secondary)", margin: "4px 0 0", lineHeight: 1.5 }}>
@@ -312,7 +312,7 @@ export function CookieConsent() {
                     type="checkbox"
                     checked={draftPreferences.functional}
                     onChange={(e) => setDraftPreferences({ ...draftPreferences, functional: e.target.checked })}
-                    style={{ width: "18px", height: "18px", accentColor: "var(--brand-navy)", cursor: "pointer" }}
+                    style={{ width: "18px", height: "18px", accentColor: "var(--brand-brick)", cursor: "pointer" }}
                   />
                 </div>
               </div>
@@ -327,7 +327,7 @@ export function CookieConsent() {
               >
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ paddingRight: "var(--space-3)" }}>
-                    <label htmlFor="pref-analytics" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--brand-navy)", cursor: "pointer" }}>
+                    <label htmlFor="pref-analytics" style={{ fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--brand-ink)", cursor: "pointer" }}>
                       Performance and Reliability
                     </label>
                     <p style={{ fontSize: "var(--text-xs)", color: "var(--color-text-secondary)", margin: "4px 0 0", lineHeight: 1.5 }}>
@@ -339,7 +339,7 @@ export function CookieConsent() {
                     type="checkbox"
                     checked={draftPreferences.analytics}
                     onChange={(e) => setDraftPreferences({ ...draftPreferences, analytics: e.target.checked })}
-                    style={{ width: "18px", height: "18px", accentColor: "var(--brand-navy)", cursor: "pointer" }}
+                    style={{ width: "18px", height: "18px", accentColor: "var(--brand-brick)", cursor: "pointer" }}
                   />
                 </div>
               </div>

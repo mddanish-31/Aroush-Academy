@@ -95,7 +95,6 @@ function scanFiles(dir: string): string[] {
 
 let dashEmojiClean = true;
 let replaceMeClean = true;
-const legalFile = path.resolve(process.cwd(), "src/content/legal.ts");
 
 for (const dir of scanDirs) {
   const files = scanFiles(dir);
@@ -117,8 +116,8 @@ for (const dir of scanDirs) {
         error(`Emoji found in ${relative}:${idx + 1} -> ${line.trim()}`);
         dashEmojiClean = false;
       }
-      if (line.includes("REPLACE_ME") && path.resolve(file) !== legalFile) {
-        error(`REPLACE_ME found outside src/content/legal.ts in ${relative}:${idx + 1}`);
+      if (line.includes("REPLACE_ME")) {
+        error(`REPLACE_ME found in ${relative}:${idx + 1}`);
         replaceMeClean = false;
       }
     });
@@ -129,12 +128,8 @@ if (dashEmojiClean) {
   success("Zero em dash, zero en dash, zero emojis across src/content, src/components/landing, src/components/common, and src/app.");
 }
 
-const legalContent = fs.readFileSync(legalFile, "utf8");
-const replaceMeMatches = (legalContent.match(/REPLACE_ME/g) || []).length;
-if (replaceMeMatches > 0 && replaceMeClean) {
-  success(`Found ${replaceMeMatches} documented REPLACE_ME occurrences in src/content/legal.ts, and zero outside.`);
-} else if (replaceMeMatches === 0) {
-  error("Expected REPLACE_ME occurrences in src/content/legal.ts, but found none.");
+if (replaceMeClean) {
+  success("Zero REPLACE_ME placeholders found across scanned content and app files.");
 }
 
 if (failed) {

@@ -11,18 +11,19 @@ interface HeroProps {
 export function Hero({ hero, landing }: HeroProps) {
   const verifiedSubjects = Array.from(
     new Set(
-      landing.courses.flatMap((c) =>
-        c.subjects.filter((s) => s.verified).map((s) => s.name)
-      )
+      landing.courses
+        .filter((c) => c.visible !== false)
+        .flatMap((c) => c.subjects.filter((s) => s.verified).map((s) => s.name))
     )
   ).join(", ");
+  const showSubjectSummary = hero.showSubjectSummary !== false && verifiedSubjects.length > 0;
   return (
     <section
       style={{
         position: "relative",
         paddingTop: "clamp(24px, 3.5vw, 36px)",
         paddingBottom: "clamp(24px, 3vw, 36px)",
-        backgroundColor: "var(--brand-beige)",
+        backgroundColor: "var(--brand-limestone-light)",
         overflow: "hidden",
       }}
     >
@@ -36,9 +37,9 @@ export function Hero({ hero, landing }: HeroProps) {
           bottom: 0,
           pointerEvents: "none",
           backgroundImage: `
-            radial-gradient(circle, rgba(47, 65, 86, 0.10) 1.5px, transparent 1.5px),
-            linear-gradient(to right, rgba(86, 123, 141, 0.08) 1px, transparent 1px),
-            linear-gradient(to bottom, rgba(86, 123, 141, 0.08) 1px, transparent 1px)
+            radial-gradient(circle, rgba(160, 82, 61, 0.12) 1.5px, transparent 1.5px),
+            linear-gradient(to right, rgba(142, 147, 130, 0.12) 1px, transparent 1px),
+            linear-gradient(to bottom, rgba(142, 147, 130, 0.12) 1px, transparent 1px)
           `,
           backgroundSize: "48px 48px, 48px 48px, 48px 48px",
           backgroundPosition: "-0.5px -0.5px, 0 0, 0 0",
@@ -65,7 +66,7 @@ export function Hero({ hero, landing }: HeroProps) {
             lineHeight: 1.06,
             letterSpacing: "-0.015em",
             maxWidth: "24ch",
-            color: "var(--brand-navy)",
+            color: "var(--brand-ink)",
             margin: "0 auto 14px",
           }}
         >
@@ -111,7 +112,7 @@ export function Hero({ hero, landing }: HeroProps) {
           <a
             href={hero.secondaryCta.href}
             style={{
-              color: "var(--brand-navy)",
+              color: "var(--brand-ink)",
               display: "inline-flex",
               alignItems: "center",
               gap: "6px",
@@ -122,22 +123,24 @@ export function Hero({ hero, landing }: HeroProps) {
             }}
           >
             <span>{hero.secondaryCta.label}</span>
-            <ArrowRight size={18} style={{ color: "var(--brand-teal)" }} />
+            <ArrowRight size={18} style={{ color: "var(--brand-brick)" }} />
           </a>
         </div>
 
-        <p
-          className="hero-enter-subjects"
-          style={{
-            marginTop: "16px",
-            fontSize: "13px",
-            color: "var(--color-text-secondary)",
-            letterSpacing: "0.01em",
-            marginBottom: "0",
-          }}
-        >
-          {verifiedSubjects}
-        </p>
+        {showSubjectSummary && (
+          <p
+            className="hero-enter-subjects"
+            style={{
+              marginTop: "16px",
+              fontSize: "13px",
+              color: "var(--color-text-secondary)",
+              letterSpacing: "0.01em",
+              marginBottom: "0",
+            }}
+          >
+            {verifiedSubjects}
+          </p>
+        )}
       </div>
 
       <HeroGallery items={hero.gallery} />

@@ -252,7 +252,7 @@ export function NoticesModule({ role }: NoticesModuleProps) {
                   fontSize: "10px",
                   padding: "1px 6px",
                   borderRadius: "var(--radius-sm)",
-                  backgroundColor: isActive ? "var(--color-surface-muted)" : "var(--brand-sky-soft)",
+                  backgroundColor: isActive ? "var(--color-surface-muted)" : "var(--brand-limestone-soft)",
                   color: isActive ? "var(--color-primary)" : "var(--color-neutral-dark)",
                   fontWeight: 600,
                 }}

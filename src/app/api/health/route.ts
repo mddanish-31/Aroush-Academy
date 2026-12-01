@@ -1,8 +1,10 @@
 import { sql } from "drizzle-orm";
 import { NextResponse } from "next/server";
 
+import { isServerAuthMode } from "@/lib/auth/mode";
+
 export async function GET() {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server" || !process.env.DATABASE_URL) {
+  if (!isServerAuthMode() || !process.env.DATABASE_URL) {
     return NextResponse.json({ ok: false }, { status: 503, headers: { "Cache-Control": "no-store" } });
   }
   try {

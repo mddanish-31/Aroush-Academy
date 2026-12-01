@@ -277,13 +277,13 @@ export function LoginForm() {
               {resetMessage && (
                 <div
                   style={{
-                    backgroundColor: "var(--brand-sky-subtle)",
+                    backgroundColor: "var(--brand-limestone-subtle)",
                     border: "1px solid var(--color-accent-border)",
                     borderRadius: "var(--radius-md)",
                     padding: "var(--space-3)",
                     marginBottom: "var(--space-4)",
                     fontSize: "var(--text-xs)",
-                    color: "var(--brand-navy)",
+                    color: "var(--brand-ink)",
                     lineHeight: 1.5,
                   }}
                   role="status"
@@ -331,11 +331,11 @@ export function LoginForm() {
                   marginBottom: "var(--space-3)",
                   padding: "6px 10px",
                   borderRadius: "var(--radius-md)",
-                  backgroundColor: "var(--brand-beige)",
+                  backgroundColor: "var(--brand-limestone-muted)",
                   border: "1px solid var(--color-border)",
                 }}
               >
-                <span style={{ fontSize: "var(--text-xs)", color: "var(--brand-navy)" }}>
+                <span style={{ fontSize: "var(--text-xs)", color: "var(--brand-ink)" }}>
                   Role: <strong data-testid="selected-role-name">{ROLE_DISPLAY_NAMES[selectedRole]}</strong>
                 </span>
                 <button
@@ -344,9 +344,9 @@ export function LoginForm() {
                   style={{
                     fontSize: "11px",
                     fontWeight: 600,
-                    color: "var(--brand-navy)",
+                    color: "var(--brand-ink)",
                     textDecoration: "underline",
-                    textDecorationColor: "var(--brand-teal)",
+                    textDecorationColor: "var(--brand-brick)",
                     textUnderlineOffset: "2px",
                     cursor: "pointer",
                   }}
@@ -381,9 +381,9 @@ export function LoginForm() {
                         style={{
                           padding: "8px 10px",
                           borderRadius: "var(--radius-md)",
-                          border: `1px solid ${isSelected ? "var(--brand-navy)" : "var(--color-border)"}`,
-                          backgroundColor: isSelected ? "var(--brand-navy)" : "var(--brand-beige)",
-                          color: isSelected ? "var(--brand-white)" : "var(--brand-navy)",
+                          border: `1px solid ${isSelected ? "var(--brand-brick)" : "var(--color-border)"}`,
+                          backgroundColor: isSelected ? "var(--brand-brick)" : "var(--brand-limestone-muted)",
+                          color: isSelected ? "var(--brand-white)" : "var(--brand-ink)",
                           fontSize: "var(--text-xs)",
                           fontWeight: isSelected ? 600 : 500,
                           textAlign: "left",
@@ -393,7 +393,7 @@ export function LoginForm() {
                           justifyContent: "space-between",
                         }}
                       >
-                        <span style={{ color: isSelected ? "var(--brand-white)" : "var(--brand-navy)" }}>
+                        <span style={{ color: isSelected ? "var(--brand-white)" : "var(--brand-ink)" }}>
                           {ROLE_DISPLAY_NAMES[r]}
                         </span>
                         {isSelected && <Check size={14} aria-hidden="true" style={{ color: "var(--brand-white)" }} />}
@@ -463,9 +463,9 @@ export function LoginForm() {
                     onClick={() => setIsForgotPasswordView(true)}
                     style={{
                       fontSize: "11px",
-                      color: "var(--brand-navy)",
+                      color: "var(--brand-ink)",
                       textDecoration: "underline",
-                      textDecorationColor: "var(--brand-teal)",
+                      textDecorationColor: "var(--brand-brick)",
                       background: "none",
                       border: "none",
                       cursor: "pointer",
@@ -553,7 +553,7 @@ export function LoginForm() {
                     marginBottom: "var(--space-4)",
                     padding: "10px 12px",
                     borderRadius: "var(--radius-md)",
-                    backgroundColor: "var(--brand-beige)",
+                    backgroundColor: "var(--brand-limestone-muted)",
                     border: "1px solid var(--color-border)",
                   }}
                 >
@@ -562,7 +562,7 @@ export function LoginForm() {
                       cursor: "pointer",
                       fontSize: "12px",
                       fontWeight: 600,
-                      color: "var(--brand-navy)",
+                      color: "var(--brand-ink)",
                     }}
                   >
                     Demo Accounts & Quick Sign In
@@ -607,7 +607,7 @@ export function LoginForm() {
                               gap: "2px",
                             }}
                           >
-                            <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--brand-navy)" }}>
+                            <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--brand-ink)" }}>
                               {demo.user.name}
                             </span>
                             <span style={{ fontSize: "10px", color: "var(--color-text-secondary)", overflowWrap: "anywhere" }}>
@@ -647,9 +647,9 @@ export function LoginForm() {
                 href="/register"
                 style={{
                   fontWeight: 600,
-                  color: "var(--brand-navy)",
+                  color: "var(--brand-ink)",
                   textDecoration: "underline",
-                  textDecorationColor: "var(--brand-teal)",
+                  textDecorationColor: "var(--brand-brick)",
                   textUnderlineOffset: "3px",
                 }}
               >

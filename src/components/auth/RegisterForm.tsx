@@ -225,7 +225,7 @@ function ServerRegisterForm() {
                   width: "56px",
                   height: "56px",
                   borderRadius: "var(--radius-md)",
-                  backgroundColor: "var(--brand-sky-subtle)",
+                  backgroundColor: "var(--brand-sage-light)",
                   border: "1px solid var(--color-accent-border)",
                   display: "flex",
                   alignItems: "center",
@@ -234,7 +234,7 @@ function ServerRegisterForm() {
                 }}
                 aria-hidden="true"
               >
-                <Clock size={28} style={{ color: "var(--brand-teal)" }} />
+                <Clock size={28} style={{ color: "var(--brand-brick)" }} />
               </div>
 
               <h1
@@ -614,9 +614,9 @@ function ServerRegisterForm() {
                 href="/login"
                 style={{
                   fontWeight: 600,
-                  color: "var(--brand-navy)",
+                  color: "var(--brand-ink)",
                   textDecoration: "underline",
-                  textDecorationColor: "var(--brand-teal)",
+                  textDecorationColor: "var(--brand-brick)",
                   textUnderlineOffset: "3px",
                 }}
               >
@@ -734,7 +734,7 @@ function DemoRegisterForm() {
                   width: "56px",
                   height: "56px",
                   borderRadius: "50%",
-                  backgroundColor: "var(--brand-sky-subtle)",
+                  backgroundColor: "var(--brand-sage-light)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
@@ -742,7 +742,7 @@ function DemoRegisterForm() {
                 }}
                 aria-hidden="true"
               >
-                <Clock size={28} style={{ color: "var(--brand-teal)" }} />
+                <Clock size={28} style={{ color: "var(--brand-brick)" }} />
               </div>
 
               <h1
@@ -886,7 +886,7 @@ function DemoRegisterForm() {
                     backgroundColor: "var(--color-surface-muted)",
                   }}
                 >
-                  <span style={{ fontSize: "var(--text-xs)", color: "var(--brand-navy)" }}>
+                  <span style={{ fontSize: "var(--text-xs)", color: "var(--brand-ink)" }}>
                     Account Type: <strong data-testid="selected-reg-role">{selectedRole === "parent" ? "Parent / Guardian" : "Student"}</strong>
                   </span>
                   <button
@@ -895,9 +895,9 @@ function DemoRegisterForm() {
                     style={{
                       fontSize: "11px",
                       fontWeight: 600,
-                      color: "var(--brand-navy)",
+                      color: "var(--brand-ink)",
                       textDecoration: "underline",
-                      textDecorationColor: "var(--brand-teal)",
+                      textDecorationColor: "var(--brand-brick)",
                       textUnderlineOffset: "2px",
                       cursor: "pointer",
                     }}
@@ -936,8 +936,8 @@ function DemoRegisterForm() {
                           style={{
                             padding: "8px 10px",
                             borderRadius: "var(--radius-md)",
-                            border: `1px solid ${isSelected ? "var(--brand-navy)" : "var(--color-border)"}`,
-                            backgroundColor: isSelected ? "var(--brand-navy)" : "var(--color-surface-muted)",
+                            border: `1px solid ${isSelected ? "var(--brand-brick)" : "var(--color-border)"}`,
+                            backgroundColor: isSelected ? "var(--brand-brick)" : "var(--color-surface-muted)",
                             color: isSelected ? "var(--brand-white)" : "var(--color-primary)",
                             fontSize: "var(--text-xs)",
                             textAlign: "left",
@@ -945,10 +945,10 @@ function DemoRegisterForm() {
                           }}
                         >
                           <div style={{ fontWeight: 600, display: "flex", justifyContent: "space-between" }}>
-                            <span style={{ color: isSelected ? "var(--brand-white)" : "var(--brand-navy)" }}>{item.label}</span>
+                            <span style={{ color: isSelected ? "var(--brand-white)" : "var(--brand-ink)" }}>{item.label}</span>
                             {isSelected && <Check size={14} aria-hidden="true" style={{ color: "var(--brand-white)" }} />}
                           </div>
-                          <div style={{ fontSize: "10px", color: isSelected ? "var(--brand-sky)" : "var(--color-neutral-dark)", marginTop: "2px" }}>
+                          <div style={{ fontSize: "10px", color: isSelected ? "var(--brand-limestone)" : "var(--color-neutral-dark)", marginTop: "2px" }}>
                             {item.desc}
                           </div>
                         </button>
@@ -1250,9 +1250,9 @@ function DemoRegisterForm() {
                 href="/login"
                 style={{
                   fontWeight: 600,
-                  color: "var(--brand-navy)",
+                  color: "var(--brand-ink)",
                   textDecoration: "underline",
-                  textDecorationColor: "var(--brand-teal)",
+                  textDecorationColor: "var(--brand-brick)",
                   textUnderlineOffset: "3px",
                 }}
               >

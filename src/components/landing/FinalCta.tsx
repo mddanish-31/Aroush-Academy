@@ -1,11 +1,14 @@
 import React from "react";
 import { Reveal } from "@/components/common/Reveal";
+import type { LandingContent } from "@/content/types";
+import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
 
-export function FinalCta() {
+export function FinalCta({ landing }: { landing?: LandingContent }) {
+  const header = landing?.sectionHeaders?.finalCta ?? DEFAULT_SECTION_HEADERS.finalCta;
   return (
     <section
       style={{
-        backgroundColor: "var(--brand-sky-subtle)",
+        backgroundColor: "var(--brand-sage-light)",
         padding: "clamp(64px, 8vw, 104px) 0",
         borderTop: "1px solid var(--color-border)",
       }}
@@ -17,12 +20,12 @@ export function FinalCta() {
               fontFamily: "var(--font-display)",
               fontSize: "clamp(2rem, 4vw, 3rem)",
               lineHeight: 1.1,
-              color: "var(--brand-navy)",
+              color: "var(--brand-ink)",
               fontWeight: 700,
               margin: "0 0 16px 0",
             }}
           >
-            Start with conceptual clarity this academic year.
+            {header.heading}
           </h2>
 
           <p
@@ -34,11 +37,11 @@ export function FinalCta() {
               margin: "0 auto 32px auto",
             }}
           >
-            Schedule a consultation at our Park Circus campus and observe a lecture before enrolling.
+            {header.description}
           </p>
 
           <a
-            href="#enquiry"
+            href={header.ctaHref || "#enquiry"}
             className="btn-primary"
             style={{
               padding: "14px 28px",
@@ -48,7 +51,7 @@ export function FinalCta() {
               display: "inline-flex",
             }}
           >
-            Inquire for admissions
+            {header.ctaLabel}
           </a>
         </Reveal>
       </div>

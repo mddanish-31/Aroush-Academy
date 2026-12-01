@@ -1065,7 +1065,7 @@ export function DirectoryModule({
                 ? "var(--color-success-bg)"
                 : actionAlert.type === "warning"
                   ? "var(--color-warning-bg)"
-                  : "var(--brand-sky-subtle)",
+                  : "var(--brand-limestone-subtle)",
             border: `1px solid ${
               actionAlert.type === "success"
                 ? "var(--color-success)"
@@ -4305,7 +4305,7 @@ export function DirectoryModule({
                           borderRadius: "var(--radius-md)",
                           border: `1px solid ${isChecked ? "var(--color-accent)" : "var(--color-border)"}`,
                           backgroundColor: isChecked
-                            ? "var(--brand-sky-soft)"
+                            ? "var(--brand-sage-light)"
                             : "var(--color-surface)",
                           display: "flex",
                           flexDirection: "column",
@@ -5863,7 +5863,7 @@ export function DirectoryModule({
               <div
                 style={{
                   padding: "8px 12px",
-                  backgroundColor: "var(--brand-sky-subtle)",
+                  backgroundColor: "var(--brand-sage-light)",
                   border: "1px solid var(--color-border)",
                   borderRadius: "var(--radius-md)",
                   fontSize: "11px",

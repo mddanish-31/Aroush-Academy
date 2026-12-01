@@ -50,7 +50,7 @@ export function ServerDashboardShell({ navigation }: { navigation: Record<UserRo
   }
 
   const { user } = serverAuth;
-  const tabs = [...navigation[user.role].filter((item) => user.role !== "teacher" || item !== "Subject Fee Tracking"), ...(user.role === "teacher" || user.role === "student" || user.role === "parent" ? ["Student remarks"] : []), "Account"];
+  const tabs = [...navigation[user.role].filter((item) => user.role !== "teacher" || !item.toLowerCase().includes("fee")), ...(user.role === "teacher" || user.role === "student" || user.role === "parent" ? ["Student remarks"] : []), "Account"];
   const tab = activeTab && tabs.includes(activeTab) ? activeTab : tabs[0];
   const child = user.children.find((profile) => profile.id === selectedChildId) ?? user.children[0];
   const profile = user.role === "parent" ? child : user.profile;
@@ -58,7 +58,7 @@ export function ServerDashboardShell({ navigation }: { navigation: Record<UserRo
   return (
     <div className="server-workspace">
       <aside className="server-navigation" aria-label="Workspace navigation">
-        <p style={{ fontWeight: 600, marginBottom: "var(--space-4)" }}>{ROLE_DISPLAY_NAMES[user.role]}</p>
+        <p style={{ fontWeight: 600, marginBottom: "var(--space-4)", color: "var(--sidebar-text)" }}>{ROLE_DISPLAY_NAMES[user.role]}</p>
         <nav style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
           {tabs.map((item) => (
             <button
@@ -68,8 +68,9 @@ export function ServerDashboardShell({ navigation }: { navigation: Record<UserRo
               onClick={() => setActiveTab(item)}
               style={{
                 textAlign: "left", padding: "var(--space-3)", borderRadius: "var(--radius-md)",
-                backgroundColor: tab === item ? "var(--color-primary)" : "transparent",
-                color: tab === item ? "var(--color-surface)" : "var(--color-primary)",
+                backgroundColor: tab === item ? "var(--sidebar-active-bg)" : "transparent",
+                color: tab === item ? "var(--sidebar-active-text)" : "var(--sidebar-text-muted)",
+                fontWeight: tab === item ? 600 : 500,
                 cursor: "pointer",
               }}
             >{item}</button>
@@ -98,7 +99,7 @@ export function ServerDashboardShell({ navigation }: { navigation: Record<UserRo
           </div>
         )}
         {tab === "Account" ? <ServerAccount admin={user.role === "academy-admin"} />
-          : user.role === "academy-admin" && tab === "Website Content" ? <Card><h2>Website content</h2><p>Edit drafts, preview changes and publish the public website.</p><Button href="/developer">Open content editor</Button></Card>
+          : user.role === "academy-admin" && (tab === "Website Content" || tab === "Website CMS") ? <Card><h2>Website CMS</h2><p>Manage website sections, pages, classes, faculty, enquiries, media library, SEO, and design settings.</p><Button href="/cms">Open Website CMS</Button></Card>
           : user.role === "academy-admin" && tab === "Overview & Fee Ledger" ? <ServerFees role="academy-admin" />
           : user.role === "student" && tab === "Fee Receipts & History" && profile ? <ServerFees role="student" studentId={profile.id} />
           : user.role === "parent" && tab === "Fee Receipts & Ledger" && profile ? <ServerFees key={profile.id} role="parent" studentId={profile.id} />
@@ -123,18 +124,20 @@ export function ServerDashboardShell({ navigation }: { navigation: Record<UserRo
               </div>
             )}
             <p role="status">{tab.startsWith("Overview")
-              ? "Attendance, fees, results and other academic records are currently unavailable."
+              ? (user.role === "teacher"
+                ? "Attendance, timetable, study materials and academic records are currently unavailable."
+                : "Attendance, fees, results and other academic records are currently unavailable.")
               : "This module is currently unavailable for your account."}</p>
           </Card>
         )}
       </div>
       <style jsx>{`
-        .server-workspace { display: flex; min-height: calc(100vh - 68px); }
-        .server-navigation { width: 260px; flex-shrink: 0; padding: var(--space-6); border-right: 1px solid var(--color-border); background: var(--color-surface); }
-        .server-content { flex: 1; min-width: 0; padding: var(--space-8); }
+        .server-workspace { display: flex; min-height: calc(100vh - 68px); background: var(--color-bg); }
+        .server-navigation { width: 260px; flex-shrink: 0; padding: var(--space-6); border-right: 1px solid var(--sidebar-border); background: var(--sidebar-bg); color: var(--sidebar-text); }
+        .server-content { flex: 1; min-width: 0; padding: var(--space-8); background: var(--color-bg); }
         @media (max-width: 768px) {
           .server-workspace { flex-direction: column; }
-          .server-navigation { width: 100%; border-right: 0; border-bottom: 1px solid var(--color-border); padding: var(--space-4); }
+          .server-navigation { width: 100%; border-right: 0; border-bottom: 1px solid var(--sidebar-border); padding: var(--space-4); }
           .server-navigation nav { flex-direction: row !important; overflow-x: auto; }
           .server-navigation button { white-space: nowrap; }
           .server-content { padding: var(--space-4); }

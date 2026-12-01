@@ -949,7 +949,7 @@ export function TimetableModule({
                       style={{
                         padding: "10px 8px",
                         textAlign: "center",
-                        backgroundColor: dayInfo.isToday ? "var(--brand-sky-subtle)" : "var(--color-surface-muted)",
+                        backgroundColor: dayInfo.isToday ? "var(--brand-limestone-subtle)" : "var(--color-surface-muted)",
                         borderBottom: "1px solid var(--color-border)",
                         borderRight: dayInfo.dayOfWeek === "Sunday" ? "none" : "1px solid var(--color-border)",
                       }}
@@ -1051,7 +1051,7 @@ export function TimetableModule({
                         height: `${totalGridHeightPx}px`,
                         borderRight: dayInfo.dayOfWeek === "Sunday" ? "none" : "1px solid var(--color-border)",
                         backgroundColor: dayInfo.isToday
-                          ? "var(--brand-sky-soft)"
+                          ? "var(--brand-limestone-soft)"
                           : dayInfo.dayOfWeek === "Sunday"
                           ? "var(--color-surface-muted)"
                           : "var(--color-surface)",

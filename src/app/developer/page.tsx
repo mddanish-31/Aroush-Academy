@@ -1,18 +1,30 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
+import { CmsWorkspace } from "@/components/cms/CmsWorkspace";
 import { getCurrentUser } from "@/lib/auth/guard";
-import { CmsEditor } from "@/components/cms/CmsEditor";
+import { isServerAuthMode } from "@/lib/auth/mode";
 
-export const metadata = { title: "Website content", robots: { index: false, follow: false } };
+export const metadata = {
+  title: "Website CMS",
+  robots: { index: false, follow: false },
+};
 
 async function Editor() {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return <main>Content management is unavailable.</main>;
-  const user = await getCurrentUser();
-  if (!user) redirect("/login");
-  if (user.role !== "developer" && user.role !== "academy-admin") return <main role="alert">Access denied.</main>;
-  return <CmsEditor admin={user.role === "academy-admin"} />;
+  await connection();
+  if (isServerAuthMode()) {
+    const user = await getCurrentUser().catch(() => null);
+    if (!user) redirect("/login");
+    if (user.role !== "developer" && user.role !== "academy-admin")
+      return <main role="alert">Access denied.</main>;
+  }
+  return <CmsWorkspace />;
 }
 
 export default function DeveloperPage() {
-  return <Suspense fallback={<main role="status">Loading content editor...</main>}><Editor /></Suspense>;
+  return (
+    <Suspense fallback={<main role="status">Loading website CMS...</main>}>
+      <Editor />
+    </Suspense>
+  );
 }
