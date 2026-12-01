@@ -10,9 +10,19 @@ import { siteSettings } from "@/content/site";
 import { MEDIA } from "@/content/media";
 import type { MediaCollection } from "@/content/media";
 import type { SiteSettings } from "@/content/types";
-import { DEFAULT_COPYRIGHT_TEXT, DEFAULT_FOOTER_COLUMNS, DEFAULT_FOOTER_DESCRIPTION } from "@/lib/cms/defaults";
+import {
+  DEFAULT_COPYRIGHT_TEXT,
+  DEFAULT_FOOTER_COLUMNS,
+  DEFAULT_FOOTER_DESCRIPTION,
+} from "@/lib/cms/defaults";
 
-export function Footer({ settings = siteSettings, media = MEDIA }: { settings?: SiteSettings; media?: MediaCollection }) {
+export function Footer({
+  settings = siteSettings,
+  media = MEDIA,
+}: {
+  settings?: SiteSettings;
+  media?: MediaCollection;
+}) {
   const photoCredits = useMemo(() => {
     const list: string[] = [];
     media.heroGallery.forEach((m) => m.credit && list.push(m.credit));
@@ -23,121 +33,190 @@ export function Footer({ settings = siteSettings, media = MEDIA }: { settings?: 
   }, [media]);
 
   const columns =
-    settings.footerColumns && settings.footerColumns.length > 0 ? settings.footerColumns : DEFAULT_FOOTER_COLUMNS;
+    settings.footerColumns && settings.footerColumns.length > 0
+      ? settings.footerColumns
+      : DEFAULT_FOOTER_COLUMNS;
   const footerDesc = settings.footerDescription || DEFAULT_FOOTER_DESCRIPTION;
   const copyrightText = settings.copyrightText || DEFAULT_COPYRIGHT_TEXT;
-  const activeSocials = (settings.socialLinks ?? []).filter((s) => s.enabled === true && s.url.trim() !== "");
+  const activeSocials = (settings.socialLinks ?? []).filter(
+    (s) => s.enabled === true && s.url.trim() !== "",
+  );
   const showCredits = settings.showPhotoCredits !== false && photoCredits.length > 0;
 
   return (
     <footer
       role="contentinfo"
       style={{
-        backgroundColor: "var(--color-surface)",
+        backgroundColor: "var(--brand-limestone-light)",
         borderTop: "1px solid var(--color-border)",
-        marginTop: "var(--space-16)",
-        paddingTop: "var(--space-16)",
-        paddingBottom: "var(--space-12)",
+        color: "var(--brand-ink)",
       }}
     >
-      <div className="container">
+      <div
+        style={{
+          maxWidth: "1200px",
+          margin: "0 auto",
+          padding: "clamp(48px, 6vw, 72px) 24px 32px",
+        }}
+      >
         <div
+          className="footer-editorial-grid"
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-            gap: "var(--space-8)",
-            marginBottom: "var(--space-12)",
+            paddingBottom: "40px",
+            borderBottom: "1px solid var(--color-border)",
           }}
         >
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", marginBottom: "var(--space-3)" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
               {settings.logoUrl ? (
                 <Image
                   src={settings.logoUrl}
-                  alt=""
-                  width={28}
-                  height={28}
+                  alt={settings.siteName}
+                  width={38}
+                  height={38}
                   unoptimized
                   style={{
-                    width: "28px",
-                    height: "28px",
-                    borderRadius: "6px",
-                    objectFit: "cover",
+                    width: "38px",
+                    height: "38px",
+                    borderRadius: "var(--radius-md)",
+                    objectFit: "contain",
+                    backgroundColor: "var(--color-surface)",
                     border: "1px solid var(--color-border)",
-                    flexShrink: 0,
                   }}
                 />
               ) : (
                 <span
+                  aria-hidden="true"
                   style={{
-                    width: "28px",
-                    height: "28px",
-                    borderRadius: "6px",
+                    width: "36px",
+                    height: "36px",
+                    borderRadius: "4px",
                     backgroundColor: "var(--brand-brick)",
-                    color: "var(--brand-white)",
-                    display: "flex",
+                    color: "#FDFBF7",
+                    fontFamily: "var(--font-display)",
+                    fontSize: "20px",
+                    fontWeight: 700,
+                    display: "inline-flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    fontWeight: 700,
-                    fontSize: "14px",
                   }}
                 >
                   {settings.logoMark || "A"}
                 </span>
               )}
-              <strong style={{ fontSize: "var(--text-base)", color: "var(--brand-ink)" }}>
-                {settings.siteName}
-              </strong>
+              <div>
+                <div
+                  style={{
+                    fontFamily: "var(--font-display)",
+                    fontSize: "19px",
+                    fontWeight: 700,
+                    color: "var(--brand-ink)",
+                    lineHeight: 1.2,
+                  }}
+                >
+                  {settings.siteName}
+                </div>
+                {settings.headerSubtitle && (
+                  <div
+                    style={{
+                      fontSize: "12px",
+                      color: "var(--color-text-secondary)",
+                      fontWeight: 500,
+                    }}
+                  >
+                    {settings.headerSubtitle}
+                  </div>
+                )}
+              </div>
             </div>
-            <p style={{ fontSize: "var(--text-sm)", color: "var(--color-text-secondary)", lineHeight: 1.6, marginBottom: "var(--space-4)" }}>
+
+            <p
+              style={{
+                fontSize: "0.84375rem",
+                lineHeight: 1.62,
+                color: "var(--color-text-secondary)",
+                margin: 0,
+                maxWidth: "34ch",
+              }}
+            >
               {footerDesc}
             </p>
+
             <div
               style={{
                 display: "flex",
                 alignItems: "flex-start",
                 gap: "8px",
-                fontSize: "12px",
-                color: "var(--color-text-secondary)",
+                fontSize: "0.8125rem",
                 lineHeight: 1.5,
+                color: "var(--color-text-secondary)",
+                paddingTop: "4px",
               }}
             >
-              <MapPin size={16} strokeWidth={2} style={{ color: "var(--brand-brick)", flexShrink: 0, marginTop: "2px" }} />
+              <MapPin
+                size={15}
+                aria-hidden="true"
+                style={{ color: "var(--brand-brick-dark)", flexShrink: 0, marginTop: "2px" }}
+              />
               <div>
-                <span>{settings.address}</span>
+                <div>{settings.address}</div>
                 {settings.googleMapsUrl && (
                   <a
                     href={settings.googleMapsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
                       color: "var(--brand-brick-dark)",
                       fontWeight: 600,
-                      marginTop: "4px",
                       textDecoration: "underline",
+                      fontSize: "12.5px",
+                      marginTop: "3px",
+                      display: "inline-block",
                     }}
                   >
-                    <span>Map Directions</span>
-                    <ExternalLink size={12} />
+                    View on Google Maps
                   </a>
                 )}
               </div>
             </div>
           </div>
 
-          {columns.map((col) => (
+          {columns.slice(0, 2).map((col) => (
             <div key={col.id}>
-              <h3 style={{ fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--brand-ink)", fontWeight: 600, marginBottom: "var(--space-3)" }}>
+              <h3
+                style={{
+                  fontSize: "0.71875rem",
+                  fontWeight: 700,
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  color: "var(--brand-ink)",
+                  margin: "0 0 14px 0",
+                }}
+              >
                 {col.title}
               </h3>
-              <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-                {col.links.map((link) => (
-                  <li key={link.id}>
-                    <Link href={link.href} className="nav-link" style={{ fontSize: "var(--text-sm)", color: "var(--color-text-secondary)" }}>
-                      {link.label}
+              <ul
+                style={{
+                  listStyle: "none",
+                  margin: 0,
+                  padding: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                }}
+              >
+                {col.links.map((ln) => (
+                  <li key={ln.id}>
+                    <Link
+                      href={ln.href}
+                      className="nav-link"
+                      style={{
+                        fontSize: "0.84375rem",
+                        color: "var(--color-text-secondary)",
+                        textDecoration: "none",
+                      }}
+                    >
+                      {ln.label}
                     </Link>
                   </li>
                 ))}
@@ -145,128 +224,215 @@ export function Footer({ settings = siteSettings, media = MEDIA }: { settings?: 
             </div>
           ))}
 
-          <div>
-            <h3 style={{ fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--brand-ink)", fontWeight: 600, marginBottom: "var(--space-3)" }}>
-              Legal and Contact
-            </h3>
-            <ul style={{ listStyle: "none", display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              <li>
-                <Link href="/privacy" className="nav-link" style={{ fontSize: "var(--text-sm)", color: "var(--color-text-secondary)" }}>
-                  Privacy Policy
-                </Link>
-              </li>
-              <li>
-                <Link href="/terms" className="nav-link" style={{ fontSize: "var(--text-sm)", color: "var(--color-text-secondary)" }}>
-                  Terms of Use and Conditions
-                </Link>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={openCookiePreferences}
-                  style={{
-                    fontSize: "var(--text-sm)",
-                    color: "var(--color-text-secondary)",
-                    padding: 0,
-                    textAlign: "left",
-                    cursor: "pointer",
-                    background: "none",
-                    border: "none",
-                    transition: "color 200ms ease-out",
-                  }}
-                  onMouseEnter={(e) => (e.currentTarget.style.color = "var(--brand-ink)")}
-                  onMouseLeave={(e) => (e.currentTarget.style.color = "var(--color-text-secondary)")}
-                >
-                  Cookie Settings
-                </button>
-              </li>
-              <li style={{ marginTop: "var(--space-2)" }}>
-                <a
-                  href={`tel:${settings.phone.replace(/\s+/g, "")}`}
-                  style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "var(--text-sm)", color: "var(--brand-ink)", textDecoration: "none" }}
-                >
-                  <Phone size={14} style={{ color: "var(--brand-brick)" }} />
-                  <span>{settings.phone}</span>
-                </a>
-              </li>
-              {settings.phoneSecondary && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
+            <div>
+              <h3
+                style={{
+                  fontSize: "11.5px",
+                  fontWeight: 700,
+                  letterSpacing: "0.08em",
+                  textTransform: "uppercase",
+                  color: "var(--brand-ink)",
+                  margin: "0 0 12px 0",
+                }}
+              >
+                Admissions Desk
+              </h3>
+              <ul
+                style={{
+                  listStyle: "none",
+                  margin: 0,
+                  padding: 0,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "10px",
+                  fontSize: "13.5px",
+                }}
+              >
                 <li>
                   <a
-                    href={`tel:${settings.phoneSecondary.replace(/\s+/g, "")}`}
-                    style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "var(--text-sm)", color: "var(--brand-ink)", textDecoration: "none" }}
+                    href={`tel:${settings.phone.replace(/\s+/g, "")}`}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      color: "var(--brand-ink)",
+                      fontWeight: 600,
+                      textDecoration: "none",
+                    }}
                   >
-                    <Phone size={14} style={{ color: "var(--brand-brick)" }} />
-                    <span>{settings.phoneSecondary}</span>
+                    <Phone size={14} aria-hidden="true" style={{ color: "var(--brand-brick-dark)" }} />
+                    <span>{settings.phone}</span>
                   </a>
                 </li>
-              )}
-              {settings.whatsappNumber && (
+                {settings.phoneSecondary && (
+                  <li>
+                    <a
+                      href={`tel:${settings.phoneSecondary.replace(/\s+/g, "")}`}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        color: "var(--brand-ink)",
+                        fontWeight: 600,
+                        textDecoration: "none",
+                      }}
+                    >
+                      <Phone size={14} aria-hidden="true" style={{ color: "var(--brand-brick-dark)" }} />
+                      <span>{settings.phoneSecondary}</span>
+                    </a>
+                  </li>
+                )}
+                {settings.whatsappNumber && (
+                  <li>
+                    <a
+                      href={`https://wa.me/${settings.whatsappNumber.replace(/\D/g, "")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        color: "var(--brand-brick-dark)",
+                        fontWeight: 600,
+                        textDecoration: "none",
+                      }}
+                    >
+                      <Phone size={14} aria-hidden="true" />
+                      <span>WhatsApp: {settings.whatsappNumber}</span>
+                    </a>
+                  </li>
+                )}
                 <li>
                   <a
-                    href={`https://wa.me/${settings.whatsappNumber.replace(/\D/g, "")}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "var(--text-sm)", color: "var(--brand-ink)", textDecoration: "none" }}
+                    href={`mailto:${settings.email}`}
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "8px",
+                      color: "var(--brand-brick-dark)",
+                      fontWeight: 600,
+                      textDecoration: "underline",
+                      textUnderlineOffset: "3px",
+                    }}
                   >
-                    <Phone size={14} style={{ color: "var(--brand-brick)" }} />
-                    <span>WhatsApp: {settings.whatsappNumber}</span>
+                    <Mail size={14} aria-hidden="true" />
+                    <span>Email Admissions</span>
                   </a>
                 </li>
-              )}
-              <li>
-                <a
-                  href={`mailto:${settings.email}`}
-                  style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "var(--text-sm)", color: "var(--brand-ink)", textDecoration: "none" }}
-                >
-                  <Mail size={14} style={{ color: "var(--brand-brick)" }} />
-                  <span style={{ textDecoration: "underline", textDecorationColor: "var(--brand-brick)", textUnderlineOffset: "3px" }}>Email Admissions</span>
-                </a>
-              </li>
+              </ul>
+
               {settings.openingHours?.enabled && settings.openingHours.items.length > 0 && (
-                <li style={{ marginTop: "var(--space-2)", fontSize: "12px", color: "var(--color-text-secondary)" }}>
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", color: "var(--brand-ink)", fontWeight: 600 }}>
-                    <Clock size={13} style={{ color: "var(--brand-brick)" }} />
+                <div
+                  style={{
+                    marginTop: "14px",
+                    paddingTop: "12px",
+                    borderTop: "1px solid var(--color-border-subtle)",
+                    fontSize: "12.5px",
+                    color: "var(--color-text-secondary)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "4px",
+                  }}
+                >
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "6px",
+                      fontWeight: 700,
+                      color: "var(--brand-ink)",
+                      marginBottom: "2px",
+                    }}
+                  >
+                    <Clock size={13} aria-hidden="true" style={{ color: "var(--brand-brick-dark)" }} />
                     <span>{settings.openingHours.heading}</span>
                   </div>
-                  <div style={{ marginTop: "4px" }}>
-                    {settings.openingHours.items.slice(0, 3).map((row) => (
-                      <div key={row.id}>
-                        {row.dayLabel}: {row.closed ? "Closed" : row.hours}
-                      </div>
-                    ))}
-                  </div>
-                </li>
+                  {settings.openingHours.items.slice(0, 3).map((row) => (
+                    <div key={row.id} style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+                      <span>{row.dayLabel}</span>
+                      <span style={{ fontWeight: 600, color: "var(--brand-ink)" }}>
+                        {row.closed ? "Closed" : row.hours}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               )}
+
               {activeSocials.length > 0 && (
-                <li style={{ marginTop: "var(--space-2)", display: "flex", gap: "12px", flexWrap: "wrap" }}>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "14px" }}>
                   {activeSocials.map((s) => (
                     <a
-                      key={s.platform}
+                      key={`${s.platform}-${s.url}`}
                       href={s.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={s.label || s.platform}
-                      style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-brick-dark)", textDecoration: "underline" }}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: "5px",
+                        padding: "5px 10px",
+                        borderRadius: "4px",
+                        border: "1px solid var(--color-border)",
+                        backgroundColor: "var(--color-surface)",
+                        fontSize: "12px",
+                        fontWeight: 600,
+                        color: "var(--brand-ink)",
+                        textDecoration: "none",
+                      }}
                     >
-                      {s.platform}
+                      <span>{s.platform}</span>
+                      <ExternalLink size={11} aria-hidden="true" />
                     </a>
                   ))}
-                </li>
+                </div>
               )}
-            </ul>
+            </div>
+
+            <div
+              style={{
+                borderTop: "1px solid var(--color-border-subtle)",
+                paddingTop: "14px",
+                display: "flex",
+                flexDirection: "column",
+                gap: "8px",
+                fontSize: "13px",
+              }}
+            >
+              <Link href="/privacy" className="nav-link" style={{ color: "var(--color-text-secondary)", textDecoration: "none" }}>
+                Privacy Policy
+              </Link>
+              <Link href="/terms" className="nav-link" style={{ color: "var(--color-text-secondary)", textDecoration: "none" }}>
+                Terms of Use and Conditions
+              </Link>
+              <button
+                type="button"
+                onClick={() => openCookiePreferences()}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: 0,
+                  textAlign: "left",
+                  cursor: "pointer",
+                  fontSize: "13px",
+                  color: "var(--color-text-secondary)",
+                }}
+              >
+                Cookie Settings
+              </button>
+            </div>
           </div>
         </div>
 
         <div
           style={{
-            paddingTop: "var(--space-6)",
-            borderTop: "1px solid var(--color-border)",
+            paddingTop: "20px",
             display: "flex",
-            flexWrap: "wrap",
             justifyContent: "space-between",
             alignItems: "center",
-            gap: "var(--space-3)",
-            fontSize: "12px",
+            flexWrap: "wrap",
+            gap: "12px",
+            fontSize: "12.5px",
             color: "var(--color-text-secondary)",
           }}
         >

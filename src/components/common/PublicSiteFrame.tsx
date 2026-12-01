@@ -4,6 +4,9 @@ import React, { Suspense, useEffect, useState } from "react";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { CookieConsent } from "./CookieConsent";
+import { PREVIEW_CHROME_EVENT } from "./PreviewChromeSync";
+import type { MediaCollection } from "@/content/media";
+import type { SiteSettings } from "@/content/types";
 import type { CmsContent } from "@/lib/cms/content";
 import { readDemoPublishedCms } from "@/lib/cms/demoClient";
 import { buildThemeStyle } from "@/lib/cms/themeVars";
@@ -18,6 +21,25 @@ export function PublicSiteFrame({
   children: React.ReactNode;
 }) {
   const [demoCms, setDemoCms] = useState<CmsContent | null>(null);
+  const [previewOverride, setPreviewOverride] = useState<{
+    site: SiteSettings;
+    media: MediaCollection;
+  } | null>(null);
+
+  useEffect(() => {
+    const onPreview = (event: Event) => {
+      const custom = event as CustomEvent<{
+        site: SiteSettings;
+        media: MediaCollection;
+      } | null>;
+      const onPreviewRoute =
+        typeof window !== "undefined" &&
+        window.location.pathname === "/developer/preview";
+      setPreviewOverride(onPreviewRoute && custom.detail ? custom.detail : null);
+    };
+    window.addEventListener(PREVIEW_CHROME_EVENT, onPreview);
+    return () => window.removeEventListener(PREVIEW_CHROME_EVENT, onPreview);
+  }, []);
 
   useEffect(() => {
     if (!enableDemoSync) return;
@@ -35,11 +57,37 @@ export function PublicSiteFrame({
     };
   }, [enableDemoSync]);
 
-  const cms = enableDemoSync && demoCms ? demoCms : initialCms;
-  const dynamicStyle = enableDemoSync ? buildThemeStyle(cms.site.design) : undefined;
+  const baseCms = enableDemoSync && demoCms ? demoCms : initialCms;
+  const activeSite = previewOverride ? previewOverride.site : baseCms.site;
+  const activeMedia = previewOverride ? previewOverride.media : baseCms.media;
+
+  const shouldApplyRootTheme = enableDemoSync || previewOverride !== null;
+  const dynamicStyle = shouldApplyRootTheme
+    ? buildThemeStyle(activeSite.design)
+    : undefined;
+
+  useEffect(() => {
+    if (!shouldApplyRootTheme) return;
+    const root = document.documentElement;
+    const appliedKeys: string[] = [];
+    if (dynamicStyle) {
+      for (const [prop, val] of Object.entries(dynamicStyle)) {
+        if (typeof val === "string") {
+          const cssProp = prop === "fontSize" ? "font-size" : prop;
+          root.style.setProperty(cssProp, val);
+          appliedKeys.push(cssProp);
+        }
+      }
+    }
+    return () => {
+      for (const cssProp of appliedKeys) {
+        root.style.removeProperty(cssProp);
+      }
+    };
+  }, [shouldApplyRootTheme, dynamicStyle]);
 
   return (
-    <div style={dynamicStyle}>
+    <div>
       <a href="#main-content" className="skip-to-content">
         Skip to content
       </a>
@@ -54,12 +102,12 @@ export function PublicSiteFrame({
           />
         }
       >
-        <Header settings={cms.site} />
+        <Header settings={activeSite} />
       </Suspense>
       <main id="main-content" tabIndex={-1}>
         {children}
       </main>
-      <Footer settings={cms.site} media={cms.media} />
+      <Footer settings={activeSite} media={activeMedia} />
       <CookieConsent />
     </div>
   );

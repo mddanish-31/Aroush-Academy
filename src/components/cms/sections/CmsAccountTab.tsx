@@ -34,6 +34,7 @@ export function CmsAccountTab({ isServerMode }: { isServerMode: boolean }) {
   const [serverLogs, setServerLogs] = useState<AuditRow[]>([]);
   const [logCategory, setLogCategory] = useState("all");
   const [logSearch, setLogSearch] = useState("");
+  const [showAllLogs, setShowAllLogs] = useState(false);
 
   useEffect(() => {
     if (!isServerMode) return;
@@ -251,7 +252,7 @@ export function CmsAccountTab({ isServerMode }: { isServerMode: boolean }) {
           </p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            {logs.slice(0, 40).map((log) => (
+            {(showAllLogs ? logs : logs.slice(0, 20)).map((log) => (
               <div
                 key={log.id}
                 style={{
@@ -278,6 +279,21 @@ export function CmsAccountTab({ isServerMode }: { isServerMode: boolean }) {
                 </span>
               </div>
             ))}
+            {logs.length > 20 && (
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: "6px" }}>
+                <span style={{ fontSize: "12px", color: "var(--color-text-secondary)" }}>
+                  Showing {showAllLogs ? logs.length : Math.min(20, logs.length)} of {logs.length} log entries
+                </span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => setShowAllLogs((prev) => !prev)}
+                  style={{ fontSize: "12px", padding: "5px 12px" }}
+                >
+                  {showAllLogs ? "Show fewer" : `Show all (${logs.length})`}
+                </button>
+              </div>
+            )}
           </div>
         )}
         </CmsCard>

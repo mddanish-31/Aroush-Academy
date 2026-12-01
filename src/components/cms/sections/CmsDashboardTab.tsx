@@ -108,9 +108,9 @@ export function CmsDashboardTab({
 
       <CmsCard title="Quick Actions" subtitle="Jump directly to the sections you update most often.">
         <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)" }}>
-          <button type="button" className="btn-primary" onClick={() => onNavigate("website", "homepage")}>
+          <button type="button" className="btn-primary" onClick={() => onNavigate("homepage", "overview")}>
             <Layers size={15} />
-            <span>Edit Homepage</span>
+            <span>Homepage Structure</span>
           </button>
           {canManageEnquiries && (
             <button type="button" className="btn-secondary" onClick={() => onNavigate("enquiries", "inbox")}>
@@ -118,11 +118,11 @@ export function CmsDashboardTab({
               <span>View Enquiries ({enquiryCounts.newCount} new)</span>
             </button>
           )}
-          <button type="button" className="btn-secondary" onClick={() => onNavigate("academy", "classes")}>
+          <button type="button" className="btn-secondary" onClick={() => onNavigate("homepage", "courses")}>
             <Users size={15} />
-            <span>Manage Classes & Subjects</span>
+            <span>Academic Programs &amp; Subjects</span>
           </button>
-          <button type="button" className="btn-secondary" onClick={() => onNavigate("academy", "faqs")}>
+          <button type="button" className="btn-secondary" onClick={() => onNavigate("homepage", "faqs")}>
             <HelpCircle size={15} />
             <span>Manage FAQs</span>
           </button>

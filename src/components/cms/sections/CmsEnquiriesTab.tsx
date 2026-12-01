@@ -281,7 +281,7 @@ export function CmsEnquiriesTab({
                       <a href={`tel:${item.contactNumber.replace(/\s+/g, "")}`} style={{ color: "var(--brand-ink)", fontWeight: 600 }}>
                         {item.contactNumber}
                       </a>
-                      {item.email ? ` &bull; ${item.email}` : ""}
+                      {item.email ? <> &bull; {item.email}</> : ""}
                     </div>
                     <div style={{ fontSize: "11px", color: "var(--color-text-secondary)", marginTop: "2px" }}>
                       Submitted: {new Date(item.createdAt).toLocaleString()}

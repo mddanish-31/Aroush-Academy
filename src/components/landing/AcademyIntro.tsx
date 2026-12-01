@@ -1,75 +1,69 @@
 import React from "react";
 import Image from "next/image";
+import { MapPin } from "lucide-react";
 import { Reveal } from "@/components/common/Reveal";
 import type { MediaCollection } from "@/content/media";
 import type { LandingContent } from "@/content/types";
 import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
+import { SectionHeading } from "./SectionHeading";
 
-export function AcademyIntro({ landing, media }: { landing: LandingContent; media: MediaCollection }) {
+export function AcademyIntro({
+  landing,
+  media,
+}: {
+  landing: LandingContent;
+  media: MediaCollection;
+}) {
   const campusImage = media.campus[0];
   const aboutHeader = landing.sectionHeaders?.about ?? DEFAULT_SECTION_HEADERS.about;
   const imageUrl = aboutHeader.campusMediaUrl || campusImage.url;
   const isCustomSrc = !imageUrl.includes("images.unsplash.com");
+  const visiblePillars = landing.pillars.filter((p) => p.visible !== false);
 
   return (
     <section
       id="about"
       style={{
         backgroundColor: "var(--color-surface)",
-        padding: "clamp(64px, 8vw, 112px) 0",
-        borderTop: "1px solid var(--color-border)",
+        padding: "clamp(64px, 7.5vw, 108px) 0",
         borderBottom: "1px solid var(--color-border)",
       }}
     >
-      <span id="campus" style={{ display: "block", position: "relative", top: "-80px", visibility: "hidden" }} />
+      <span
+        id="campus"
+        style={{
+          display: "block",
+          position: "relative",
+          top: "-80px",
+          visibility: "hidden",
+        }}
+      />
       <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "0 24px" }}>
         <Reveal>
-          <div style={{ marginBottom: "clamp(36px, 5vw, 64px)" }}>
-            <span
-              style={{
-                fontSize: "12px",
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "var(--color-text-secondary)",
-                fontWeight: 600,
-                display: "inline-block",
-                marginBottom: "12px",
-              }}
-            >
-              {aboutHeader.eyebrow}
-            </span>
-            <h2
-              style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
-                lineHeight: 1.08,
-                color: "var(--brand-ink)",
-                fontWeight: 700,
-                maxWidth: "24ch",
-                margin: 0,
-              }}
-            >
-              {aboutHeader.heading}
-            </h2>
-          </div>
+          <SectionHeading
+            eyebrow={aboutHeader.eyebrow}
+            heading={aboutHeader.heading}
+            subtitle={aboutHeader.subtitle ?? DEFAULT_SECTION_HEADERS.about.subtitle}
+          />
         </Reveal>
 
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-            gap: "clamp(36px, 6vw, 72px)",
-            alignItems: "start",
-          }}
-        >
-          <Reveal delay={60}>
-            <div style={{ position: "sticky", top: "100px" }}>
+        <div className="experience-grid">
+          <Reveal delay={50}>
+            <div
+              style={{
+                backgroundColor: "var(--brand-limestone-light)",
+                borderRadius: "var(--radius-lg)",
+                border: "1px solid var(--color-border)",
+                padding: "16px",
+                boxShadow: "var(--shadow-sm)",
+              }}
+            >
               <div
                 style={{
-                  borderRadius: "var(--radius-lg)",
+                  borderRadius: "var(--radius-md)",
                   overflow: "hidden",
                   backgroundColor: "var(--brand-limestone)",
-                  border: "1px solid var(--color-border)",
+                  border: "1px solid var(--color-border-subtle)",
                   aspectRatio: "4 / 3",
                   position: "relative",
                 }}
@@ -80,7 +74,7 @@ export function AcademyIntro({ landing, media }: { landing: LandingContent; medi
                   width={campusImage.width}
                   height={campusImage.height}
                   unoptimized={isCustomSrc}
-                  sizes="(max-width: 768px) 100vw, 540px"
+                  sizes="(max-width: 820px) 100vw, 560px"
                   style={{
                     width: "100%",
                     height: "100%",
@@ -89,40 +83,77 @@ export function AcademyIntro({ landing, media }: { landing: LandingContent; medi
                   }}
                 />
               </div>
-              <p
+              <div
                 style={{
-                  fontSize: "13px",
-                  color: "var(--color-text-secondary)",
-                  marginTop: "12px",
-                  lineHeight: 1.5,
+                  padding: "14px 4px 4px",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "6px",
                 }}
               >
-                {aboutHeader.campusCaption}
-              </p>
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    fontSize: "0.71875rem",
+                    fontWeight: 700,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.06em",
+                    color: "var(--brand-brick-dark)",
+                  }}
+                >
+                  <MapPin size={13} aria-hidden="true" />
+                  <span>Park Circus Campus</span>
+                </div>
+                <p
+                  style={{
+                    fontSize: "0.84375rem",
+                    color: "var(--color-text-secondary)",
+                    margin: 0,
+                    lineHeight: 1.55,
+                  }}
+                >
+                  {aboutHeader.campusCaption}
+                </p>
+              </div>
             </div>
           </Reveal>
 
-          <Reveal delay={120}>
-            <div style={{ display: "flex", flexDirection: "column" }}>
-              {landing.pillars.map((pillar, idx) => (
+          <Reveal delay={100}>
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                borderTop: "1px solid var(--color-border)",
+              }}
+            >
+              {visiblePillars.map((pillar) => (
                 <div
                   key={pillar.id}
                   style={{
-                    padding: "24px 0",
-                    borderTop: idx === 0 ? "1px solid var(--color-border)" : "none",
+                    padding: "20px 0",
                     borderBottom: "1px solid var(--color-border)",
                     display: "grid",
-                    gridTemplateColumns: "40px 1fr",
-                    gap: "16px",
+                    gridTemplateColumns: "46px 1fr",
+                    gap: "14px",
+                    alignItems: "start",
                   }}
                 >
                   <span
                     style={{
+                      width: "36px",
+                      height: "36px",
+                      borderRadius: "4px",
+                      backgroundColor: "var(--brand-limestone-light)",
+                      border: "1px solid var(--color-border)",
                       fontFamily: "var(--font-display)",
-                      fontSize: "18px",
-                      color: "var(--brand-brick)",
-                      fontWeight: 600,
-                      lineHeight: 1.4,
+                      fontSize: "0.9375rem",
+                      color: "var(--brand-brick-dark)",
+                      fontWeight: 700,
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
                     }}
                   >
                     {pillar.number}
@@ -131,18 +162,18 @@ export function AcademyIntro({ landing, media }: { landing: LandingContent; medi
                     <h3
                       style={{
                         fontFamily: "var(--font-display)",
-                        fontSize: "18px",
-                        fontWeight: 600,
+                        fontSize: "1.125rem",
+                        fontWeight: 700,
                         color: "var(--brand-ink)",
                         margin: "0 0 6px 0",
-                        lineHeight: 1.3,
+                        lineHeight: 1.25,
                       }}
                     >
                       {pillar.title}
                     </h3>
                     <p
                       style={{
-                        fontSize: "14px",
+                        fontSize: "0.875rem",
                         lineHeight: 1.6,
                         color: "var(--color-text-secondary)",
                         margin: 0,

@@ -1,75 +1,57 @@
 import React from "react";
 import Image from "next/image";
-import { ArrowRight } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2, GraduationCap } from "lucide-react";
 import { Reveal } from "@/components/common/Reveal";
 import type { MediaCollection } from "@/content/media";
 import type { LandingContent } from "@/content/types";
 import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
+import { SectionHeading } from "./SectionHeading";
 
-export function Courses({ landing, media }: { landing: LandingContent; media: MediaCollection }) {
+export function Courses({
+  landing,
+  media,
+}: {
+  landing: LandingContent;
+  media: MediaCollection;
+}) {
   const header = landing.sectionHeaders?.courses ?? DEFAULT_SECTION_HEADERS.courses;
   const visibleCourses = landing.courses.filter((c) => c.visible !== false);
+
+  if (visibleCourses.length === 0) return null;
+
   return (
     <section
       id="courses"
       style={{
         backgroundColor: "var(--brand-limestone-light)",
-        padding: "clamp(64px, 8vw, 112px) 0",
+        padding: "clamp(64px, 7.5vw, 108px) 0",
+        borderTop: "1px solid var(--color-border)",
       }}
     >
       <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "0 24px" }}>
         <Reveal>
-          <div style={{ marginBottom: "clamp(36px, 5vw, 64px)" }}>
-            <span
-              style={{
-                fontSize: "12px",
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "var(--color-text-secondary)",
-                fontWeight: 600,
-                display: "inline-block",
-                marginBottom: "12px",
-              }}
-            >
-              {header.eyebrow}
-            </span>
-            <h2
-              style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
-                lineHeight: 1.08,
-                color: "var(--brand-ink)",
-                fontWeight: 700,
-                maxWidth: "24ch",
-                margin: 0,
-              }}
-            >
-              {header.heading}
-            </h2>
-          </div>
+          <SectionHeading
+            eyebrow={header.eyebrow}
+            heading={header.heading}
+            subtitle={header.subtitle ?? DEFAULT_SECTION_HEADERS.courses.subtitle}
+          />
         </Reveal>
 
-        <div
-          className="courses-gallery-viewport"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: "48px",
-            touchAction: "pan-x pan-y pinch-zoom",
-            overscrollBehaviorX: "contain",
-          }}
-        >
+        <div className="programs-grid">
           {visibleCourses.map((course, idx) => {
-            const fallbackMedia = media.courses[course.mediaKey] ?? media.campus[0];
-            const imgUrl = course.mediaUrl || fallbackMedia.url;
-            const imgAlt = course.mediaAlt || fallbackMedia.alt;
-            const isReversed = idx % 2 === 1;
+            const fallbackMedia = media.courses[course.mediaKey];
+            const imageUrl = course.mediaUrl || fallbackMedia?.url || media.campus[0].url;
+            const imageAlt = course.mediaAlt || fallbackMedia?.alt || course.title;
+            const isCustomSrc = !imageUrl.includes("images.unsplash.com");
+            const verifiedSubjects = course.subjects.filter((s) => s.verified);
+            const highlights = course.highlights ?? [];
 
             return (
-              <Reveal key={course.id} delay={idx * 60}>
-                <div
+              <Reveal key={course.id} delay={idx * 70}>
+                <article
                   id={course.id}
-                  className="course-card-wrapper"
+                  className="editorial-card"
                   style={{
                     backgroundColor: "var(--color-surface)",
                     borderRadius: "var(--radius-lg)",
@@ -77,28 +59,26 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
                     boxShadow: "var(--shadow-sm)",
                     overflow: "hidden",
                     display: "flex",
-                    flexDirection: isReversed ? "row-reverse" : "row",
-                    alignItems: "stretch",
+                    flexDirection: "column",
+                    height: "100%",
                   }}
                 >
                   <div
-                    className="course-photo-col"
                     style={{
-                      width: "35%",
-                      minHeight: "280px",
                       position: "relative",
+                      aspectRatio: "16 / 10",
                       backgroundColor: "var(--brand-limestone)",
+                      borderBottom: "1px solid var(--color-border-subtle)",
                       overflow: "hidden",
-                      flexShrink: 0,
                     }}
                   >
                     <Image
-                      src={imgUrl}
-                      alt={imgAlt}
-                      width={fallbackMedia.width}
-                      height={fallbackMedia.height}
-                      unoptimized={!imgUrl.includes("images.unsplash.com")}
-                      sizes="(max-width: 768px) 100vw, 420px"
+                      src={imageUrl}
+                      alt={imageAlt}
+                      width={900}
+                      height={560}
+                      unoptimized={isCustomSrc}
+                      sizes="(max-width: 640px) 100vw, (max-width: 1080px) 50vw, 380px"
                       style={{
                         width: "100%",
                         height: "100%",
@@ -109,128 +89,209 @@ export function Courses({ landing, media }: { landing: LandingContent; media: Me
                   </div>
 
                   <div
-                    className="course-content-col"
                     style={{
-                      width: "65%",
-                      padding: "clamp(24px, 3.5vw, 44px)",
+                      padding: "24px",
                       display: "flex",
                       flexDirection: "column",
-                      justifyContent: "center",
+                      flexGrow: 1,
+                      gap: "14px",
                     }}
                   >
-                    <div style={{ marginBottom: "6px" }}>
-                      <span
-                        style={{
-                          fontSize: "12px",
-                          fontWeight: 600,
-                          color: "var(--color-text-secondary)",
-                          textTransform: "uppercase",
-                          letterSpacing: "0.06em",
-                        }}
-                      >
-                        {course.classes} &bull; {course.boards}
-                      </span>
-                    </div>
-
-                    <h3
+                    <div
                       style={{
-                        fontFamily: "var(--font-display)",
-                        fontSize: "clamp(1.25rem, 2vw, 1.65rem)",
-                        fontWeight: 600,
-                        color: "var(--color-text-secondary)",
-                        margin: "0 0 8px 0",
-                        lineHeight: 1.2,
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: "8px",
+                        flexWrap: "wrap",
                       }}
                     >
-                      {course.title}
-                    </h3>
-
-                    {(() => {
-                      const verifiedList = course.subjects.filter((s) => s.verified);
-                      if (verifiedList.length === 0) {
-                        return (
-                          <div
-                            style={{
-                              fontFamily: "var(--font-display)",
-                              fontSize: "clamp(1.2rem, 2vw, 1.6rem)",
-                              fontWeight: 600,
-                              color: "var(--brand-ink)",
-                              lineHeight: 1.2,
-                              margin: "0 0 14px 0",
-                            }}
-                          >
-                            <span style={{ color: "var(--color-text-secondary)", marginRight: "12px" }}>
-                              {course.classes}
-                            </span>
-                            <a
-                              href="#enquiry"
-                              style={{
-                                color: "var(--brand-ink)",
-                                textDecoration: "underline",
-                                textDecorationColor: "var(--brand-brick)",
-                                textUnderlineOffset: "3px",
-                              }}
-                            >
-                              Ask us about this class
-                            </a>
-                          </div>
-                        );
-                      }
-                      return (
-                        <div
+                      <span
+                        style={{
+                          fontSize: "0.6875rem",
+                          fontWeight: 700,
+                          letterSpacing: "0.06em",
+                          textTransform: "uppercase",
+                          color: "var(--brand-ink)",
+                          backgroundColor: "var(--brand-sage-light)",
+                          border: "1px solid var(--color-border)",
+                          borderRadius: "4px",
+                          padding: "4px 9px",
+                        }}
+                      >
+                        {course.classes}
+                      </span>
+                      {course.programBadge && (
+                        <span
                           style={{
-                            fontFamily: "var(--font-display)",
-                            fontSize: "clamp(1.5rem, 2.5vw, 2.15rem)",
-                            fontWeight: 700,
-                            color: "var(--brand-ink)",
-                            lineHeight: 1.2,
-                            margin: "0 0 14px 0",
+                            fontSize: "0.75rem",
+                            fontWeight: 600,
+                            color: "var(--brand-brick-dark)",
                           }}
                         >
-                          {verifiedList.map((s) => s.name).join(", ")}
-                        </div>
-                      );
-                    })()}
+                          {course.programBadge}
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <h3
+                        style={{
+                          fontFamily: "var(--font-display)",
+                          fontSize: "clamp(1.35rem, 2.2vw, 1.65rem)",
+                          fontWeight: 700,
+                          color: "var(--brand-ink)",
+                          margin: "0 0 6px 0",
+                          lineHeight: 1.2,
+                        }}
+                      >
+                        {course.title}
+                      </h3>
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          fontSize: "0.78125rem",
+                          fontWeight: 600,
+                          color: "var(--color-text-secondary)",
+                        }}
+                      >
+                        <GraduationCap size={14} style={{ color: "var(--brand-brick-dark)", flexShrink: 0 }} />
+                        <span>{course.boards}</span>
+                      </div>
+                    </div>
 
                     <p
                       style={{
-                        fontSize: "14px",
+                        fontSize: "0.875rem",
                         lineHeight: 1.6,
                         color: "var(--color-text-secondary)",
-                        margin: "0 0 20px 0",
+                        margin: 0,
                       }}
                     >
                       {course.description}
                     </p>
 
-                    <div>
-                      <a
-                        href={course.ctaHref || "#enquiry"}
-                        className="course-enquiry-link"
+                    {highlights.length > 0 && (
+                      <ul
                         style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          color: "var(--brand-ink)",
-                          fontSize: "14px",
-                          fontWeight: 600,
-                          textDecoration: "underline",
-                          textDecorationColor: "var(--brand-brick)",
-                          textUnderlineOffset: "3px",
+                          listStyle: "none",
+                          margin: 0,
+                          padding: "12px 0 0 0",
+                          borderTop: "1px solid var(--color-border-subtle)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "7px",
+                        }}
+                      >
+                        {highlights.map((item, hIdx) => (
+                          <li
+                            key={hIdx}
+                            style={{
+                              display: "flex",
+                              alignItems: "flex-start",
+                              gap: "8px",
+                              fontSize: "0.8125rem",
+                              lineHeight: 1.45,
+                              color: "var(--brand-ink)",
+                            }}
+                          >
+                            <CheckCircle2
+                              size={15}
+                              aria-hidden="true"
+                              style={{ color: "var(--brand-sage-dark)", flexShrink: 0, marginTop: "2px" }}
+                            />
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    <div
+                      style={{
+                        marginTop: "4px",
+                        padding: "12px 14px",
+                        backgroundColor: "var(--brand-limestone-light)",
+                        border: "1px solid var(--color-border-subtle)",
+                        borderRadius: "var(--radius-md)",
+                      }}
+                    >
+                      {verifiedSubjects.length > 0 ? (
+                        <div>
+                          <div
+                            style={{
+                              fontSize: "0.6875rem",
+                              fontWeight: 700,
+                              letterSpacing: "0.06em",
+                              textTransform: "uppercase",
+                              color: "var(--color-text-secondary)",
+                              marginBottom: "8px",
+                            }}
+                          >
+                            Verified Subject Specializations
+                          </div>
+                          <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
+                            {verifiedSubjects.map((subject) => (
+                              <span
+                                key={subject.name}
+                                style={{
+                                  fontSize: "0.75rem",
+                                  fontWeight: 600,
+                                  color: "var(--brand-ink)",
+                                  backgroundColor: "var(--color-surface)",
+                                  border: "1px solid var(--color-border)",
+                                  borderRadius: "4px",
+                                  padding: "3px 8px",
+                                }}
+                              >
+                                {subject.name}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <div style={{ fontSize: "0.8125rem", lineHeight: 1.5, color: "var(--color-text-secondary)" }}>
+                          <span style={{ display: "block", marginBottom: "4px", color: "var(--brand-ink)", fontWeight: 600 }}>
+                            Custom foundation subject schedule available.
+                          </span>
+                          <Link
+                            href="#enquiry"
+                            style={{
+                              color: "var(--brand-brick-dark)",
+                              fontWeight: 600,
+                              textDecoration: "underline",
+                              textUnderlineOffset: "3px",
+                            }}
+                          >
+                            {landing.sectionHeaders?.whatWeTeach?.emptySubjectLinkLabel || "Ask us about this class"}
+                          </Link>
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ marginTop: "auto", paddingTop: "6px" }}>
+                      <Link
+                        href={course.ctaHref || "#enquiry"}
+                        className="btn-secondary"
+                        style={{
+                          width: "100%",
+                          justifyContent: "space-between",
+                          fontSize: "0.84375rem",
+                          minHeight: "46px",
                         }}
                       >
                         <span>{course.ctaLabel}</span>
-                        <ArrowRight size={16} style={{ color: "var(--brand-brick)" }} />
-                      </a>
+                        <ArrowRight size={15} aria-hidden="true" />
+                      </Link>
                     </div>
                   </div>
-                </div>
+                </article>
               </Reveal>
             );
           })}
         </div>
       </div>
-
     </section>
   );
 }

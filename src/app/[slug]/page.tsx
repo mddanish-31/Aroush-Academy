@@ -2,7 +2,9 @@ import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { CmsPageRenderer } from "@/components/common/CmsPageRenderer";
+import { DemoPageClientGate } from "@/components/common/DemoPageClientGate";
 import { MaintenanceGate } from "@/components/common/MaintenanceView";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { getPublicCms, getPublicPage } from "@/lib/cms/publicContent";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -25,6 +27,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 async function DynamicPageContent({ params }: Props) {
   const { slug } = await params;
   const [cms, page] = await Promise.all([getPublicCms(), getPublicPage(slug)]);
+  if (!isServerAuthMode()) {
+    return (
+      <MaintenanceGate site={cms.site}>
+        <DemoPageClientGate slug={slug} fallbackPage={page} />
+      </MaintenanceGate>
+    );
+  }
   if (!page || page.status !== "published") {
     notFound();
   }

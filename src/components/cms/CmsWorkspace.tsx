@@ -12,9 +12,9 @@ import {
   Eye,
   FileText,
   Globe,
-  GraduationCap,
   Inbox,
   LayoutDashboard,
+  Layers,
   Palette,
   Save,
   Send,
@@ -47,20 +47,20 @@ import type {
 } from "@/lib/cms/enquiryStatus";
 import type { MediaAssetSummary } from "@/lib/cms/mediaStore";
 import { CmsAccountTab } from "./sections/CmsAccountTab";
-import { CmsAcademyTab } from "./sections/CmsAcademyTab";
 import { CmsDashboardTab } from "./sections/CmsDashboardTab";
 import { CmsDesignTab } from "./sections/CmsDesignTab";
 import { CmsEnquiriesTab } from "./sections/CmsEnquiriesTab";
+import { CmsHomepageTab, type HomepageCmsSubTab } from "./sections/CmsHomepageTab";
+import { CmsPagesManager } from "./sections/CmsPagesManager";
 import {
   CmsSeoSettingsTab,
   type CmsRevisionRow,
 } from "./sections/CmsSeoSettingsTab";
-import { CmsWebsiteTab } from "./sections/CmsWebsiteTab";
 
 type GroupId =
   | "dashboard"
-  | "website"
-  | "academy"
+  | "homepage"
+  | "pages"
   | "enquiries"
   | "design"
   | "seo"
@@ -76,28 +76,26 @@ interface SidebarGroup {
 const SIDEBAR_GROUPS: SidebarGroup[] = [
   { id: "dashboard", label: "Dashboard", icon: LayoutDashboard },
   {
-    id: "website",
-    label: "Website Content",
-    icon: Globe,
+    id: "homepage",
+    label: "Homepage CMS",
+    icon: Layers,
     subs: [
-      { id: "homepage", label: "Homepage" },
-      { id: "pages", label: "Pages" },
-      { id: "navigation", label: "Navigation & Footer" },
+      { id: "overview", label: "Overview & Order" },
+      { id: "courses", label: "1. Academic Programs" },
+      { id: "what-we-teach", label: "2. What We Teach" },
+      { id: "methodology", label: "3. Teaching Methodology" },
+      { id: "why-choose", label: "4. Why Choose Us" },
+      { id: "faculty", label: "5. Faculty" },
+      { id: "experience", label: "6. Academy Experience" },
+      { id: "faqs", label: "7. FAQ" },
+      { id: "enquiry", label: "8. Admissions Enquiry" },
+      { id: "footer", label: "9. Footer & Header Nav" },
+      { id: "reviews", label: "Optional: Reviews" },
+      { id: "hero-protected", label: "Hero (Protected)" },
+      { id: "custom", label: "Custom Blocks" },
     ],
   },
-  {
-    id: "academy",
-    label: "Academy",
-    icon: GraduationCap,
-    subs: [
-      { id: "classes", label: "Classes" },
-      { id: "teachers", label: "Teachers" },
-      { id: "gallery", label: "Gallery" },
-      { id: "reviews", label: "Reviews" },
-      { id: "faqs", label: "FAQs" },
-      { id: "hours", label: "Opening Hours" },
-    ],
-  },
+  { id: "pages", label: "Pages", icon: Globe },
   {
     id: "enquiries",
     label: "Enquiries & Forms",
@@ -137,8 +135,8 @@ const SIDEBAR_GROUPS: SidebarGroup[] = [
 
 const DEFAULT_SUB: Record<GroupId, string> = {
   dashboard: "overview",
-  website: "homepage",
-  academy: "classes",
+  homepage: "overview",
+  pages: "pages",
   enquiries: "inbox",
   design: "theme",
   seo: "seo",
@@ -263,6 +261,45 @@ export function CmsWorkspace() {
     }
   }, [serverMode, isAuthenticated, user, isAuthorizedRole, isAdmin]);
 
+  const refreshEnquiries = useCallback(async () => {
+    if (!serverMode) {
+      if (!isAuthenticated || !user || !isAuthorizedRole) return;
+      const enqState = readDemoEnquiries();
+      setEnquiries(enqState.items);
+      setEnquiryCounts(enqState.counts);
+      return;
+    }
+    if (!isAdmin) return;
+    try {
+      const enqRes = await fetch("/api/admin/enquiries", { cache: "no-store" });
+      if (enqRes.ok) {
+        const eData = await enqRes.json();
+        setEnquiries(Array.isArray(eData.items) ? eData.items : []);
+        if (eData.counts) setEnquiryCounts(eData.counts);
+      }
+    } catch {
+      return;
+    }
+  }, [serverMode, isAuthenticated, user, isAuthorizedRole, isAdmin]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (group === "enquiries" || group === "dashboard") {
+        void refreshEnquiries();
+      }
+    }, 0);
+    const onStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === "aroush_demo_enquiries_v1") {
+        void refreshEnquiries();
+      }
+    };
+    window.addEventListener("storage", onStorage);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [group, sub, refreshEnquiries]);
+
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
@@ -295,6 +332,11 @@ export function CmsWorkspace() {
     setBusy(true);
     if (!serverMode) {
       const next = saveDemoCmsDraft(draft);
+      if (next.persisted === false) {
+        setStatusMessage("Browser storage quota reached. Remove large uploaded images before saving.");
+        setBusy(false);
+        return { ok: false, savedVersion: version };
+      }
       setVersion(next.version);
       setPublishedVersion(next.publishedVersion);
       setHistory(
@@ -318,11 +360,12 @@ export function CmsWorkspace() {
       });
       const data = await res.json();
       if (!res.ok || !data?.ok) {
-        setStatusMessage(
-          res.status === 409
-            ? "Another update changed the draft version. Reloading..."
-            : "Invalid fields prevented saving draft.",
-        );
+        if (res.status === 409) {
+          await loadAllData();
+          setStatusMessage("Another update changed the draft version. Reloaded latest draft.");
+        } else {
+          setStatusMessage("Invalid fields prevented saving draft. Check URLs and hex color codes.");
+        }
         setBusy(false);
         return { ok: false, savedVersion: version };
       }
@@ -344,6 +387,11 @@ export function CmsWorkspace() {
     setBusy(true);
     if (!serverMode) {
       const next = publishDemoCms(draft);
+      if (next.persisted === false) {
+        setStatusMessage("Browser storage quota reached. Remove large uploaded images before publishing.");
+        setBusy(false);
+        return;
+      }
       setVersion(next.version);
       setPublishedVersion(next.publishedVersion);
       setHistory(
@@ -373,7 +421,12 @@ export function CmsWorkspace() {
         });
         const saveData = await saveRes.json();
         if (!saveRes.ok || !saveData?.ok) {
-          setStatusMessage("Could not save pending changes before publishing.");
+          if (saveRes.status === 409) {
+            await loadAllData();
+            setStatusMessage("Another update changed the draft version. Reloaded latest draft.");
+          } else {
+            setStatusMessage("Could not save pending changes before publishing. Check URLs and color values.");
+          }
           setBusy(false);
           return;
         }
@@ -387,6 +440,7 @@ export function CmsWorkspace() {
       });
       const pubData = await pubRes.json();
       if (!pubRes.ok || !pubData?.ok) {
+        if (pubRes.status === 409) await loadAllData();
         setStatusMessage("Publish could not be completed.");
       } else {
         setDirty(false);
@@ -467,42 +521,76 @@ export function CmsWorkspace() {
     return true;
   }
 
+  async function readAndCompressDemoImage(file: File): Promise<string> {
+    const rawDataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string" && reader.result.length > 0) {
+          resolve(reader.result);
+        } else {
+          reject(new Error("Could not read selected file."));
+        }
+      };
+      reader.onerror = () => reject(new Error("Could not read selected file."));
+      reader.readAsDataURL(file);
+    });
+
+    if (file.size <= 140 * 1024 || file.type === "image/gif" || file.type === "image/x-icon") {
+      return rawDataUrl;
+    }
+
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new window.Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error("Invalid image file."));
+        el.src = rawDataUrl;
+      });
+      const maxDim = 1200;
+      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round((img.naturalWidth || 800) * scale));
+      canvas.height = Math.max(1, Math.round((img.naturalHeight || 600) * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return rawDataUrl;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      const compressed = canvas.toDataURL("image/jpeg", 0.84);
+      return compressed.length < rawDataUrl.length ? compressed : rawDataUrl;
+    } catch {
+      return rawDataUrl;
+    }
+  }
+
   async function handleUploadMedia(
     file: File,
     folder: string,
     alt?: string,
     caption?: string,
   ): Promise<MediaAssetSummary | null> {
-    if (file.size > 2 * 1024 * 1024) return null;
+    const allowedTypes = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/x-icon", "image/vnd.microsoft.icon"];
+    if (!allowedTypes.includes(file.type)) {
+      throw new Error("Unsupported image format. Upload PNG, JPEG, WEBP, GIF, or ICO.");
+    }
+    if (file.size === 0 || file.size > 2 * 1024 * 1024) {
+      throw new Error("Image must be between 1 byte and 2 MB.");
+    }
     if (!serverMode) {
-      return new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => {
-          const dataUrl =
-            typeof reader.result === "string" ? reader.result : "";
-          if (!dataUrl) {
-            resolve(null);
-            return;
-          }
-          const item: MediaAssetSummary = {
-            id: crypto.randomUUID(),
-            filename: file.name,
-            url: dataUrl,
-            alt: alt || file.name,
-            caption: caption || "",
-            mimeType: file.type || "image/png",
-            byteSize: file.size,
-            width: 1200,
-            height: 800,
-            folder,
-            createdAt: new Date().toISOString(),
-          };
-          setMediaAssets(addDemoMedia(item));
-          resolve(item);
-        };
-        reader.onerror = () => resolve(null);
-        reader.readAsDataURL(file);
-      });
+      const dataUrl = await readAndCompressDemoImage(file);
+      const item: MediaAssetSummary = {
+        id: crypto.randomUUID(),
+        filename: file.name,
+        url: dataUrl,
+        alt: alt || file.name,
+        caption: caption || "",
+        mimeType: file.type || "image/png",
+        byteSize: file.size,
+        width: 1200,
+        height: 800,
+        folder,
+        createdAt: new Date().toISOString(),
+      };
+      setMediaAssets(addDemoMedia(item));
+      return item;
     }
 
     const fd = new FormData();
@@ -512,8 +600,10 @@ export function CmsWorkspace() {
     if (caption) fd.append("caption", caption);
 
     const res = await fetch("/api/cms/media", { method: "POST", body: fd });
-    const data = await res.json();
-    if (!res.ok || !data?.ok || !data.asset) return null;
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok || !data.asset) {
+      throw new Error(data?.error || "Media upload failed.");
+    }
     setMediaAssets((prev) => [data.asset, ...prev]);
     return data.asset as MediaAssetSummary;
   }
@@ -564,7 +654,11 @@ export function CmsWorkspace() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, ...patch }),
     });
-    if (res.ok) await loadAllData();
+    if (res.ok) {
+      await loadAllData();
+    } else {
+      setStatusMessage("Could not update enquiry status.");
+    }
   }
 
   async function handleDeleteEnquiry(id: string) {
@@ -578,7 +672,11 @@ export function CmsWorkspace() {
       `/api/admin/enquiries?id=${encodeURIComponent(id)}`,
       { method: "DELETE" },
     );
-    if (res.ok) await loadAllData();
+    if (res.ok) {
+      await loadAllData();
+    } else {
+      setStatusMessage("Could not delete enquiry.");
+    }
   }
 
   if (!serverMode && !isHydrated) {
@@ -935,35 +1033,24 @@ export function CmsWorkspace() {
           />
         )}
 
-        {group === "website" && (
-          <CmsWebsiteTab
-            subTab={(sub as "homepage" | "pages" | "navigation") || "homepage"}
+        {group === "homepage" && (
+          <CmsHomepageTab
+            subTab={(sub as HomepageCmsSubTab) || "overview"}
             draft={draft}
             onUpdateDraft={handleDraftChange}
-            pages={pages}
-            onSavePage={handleSavePage}
-            onDeletePage={handleDeletePage}
             mediaAssets={mediaAssets}
             onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+            onSelectSubTab={(nextSub) => setSub(nextSub)}
             onJumpSection={navigate}
           />
         )}
 
-        {group === "academy" && (
-          <CmsAcademyTab
-            subTab={
-              (sub as
-                | "classes"
-                | "teachers"
-                | "gallery"
-                | "reviews"
-                | "faqs"
-                | "hours") || "classes"
-            }
-            draft={draft}
-            onUpdateDraft={handleDraftChange}
-            mediaAssets={mediaAssets}
-            onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+        {group === "pages" && (
+          <CmsPagesManager
+            pages={pages}
+            onSavePage={handleSavePage}
+            onDeletePage={handleDeletePage}
+            onJumpSection={navigate}
           />
         )}
 

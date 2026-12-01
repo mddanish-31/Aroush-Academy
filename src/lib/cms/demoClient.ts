@@ -32,6 +32,7 @@ export interface DemoCmsDocState {
   version: number;
   publishedVersion: number;
   history: DemoCmsRevision[];
+  persisted?: boolean;
 }
 
 export interface DemoCmsAuditEntry {
@@ -57,13 +58,29 @@ function safeRead<T>(key: string, fallback: T): T {
   }
 }
 
-function safeWrite(key: string, value: unknown) {
-  if (typeof window === "undefined") return;
+function safeWrite(key: string, value: unknown): boolean {
+  if (typeof window === "undefined") return false;
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
     window.dispatchEvent(new CustomEvent("aroush-cms-updated"));
+    return true;
   } catch {
+    return false;
   }
+}
+
+function writeCmsStateSafe(state: DemoCmsDocState): DemoCmsDocState {
+  if (safeWrite(KEYS.cms, state)) {
+    return { ...state, persisted: true };
+  }
+  const trimmedHistory = state.history.slice(0, 3);
+  const compactState: DemoCmsDocState = { ...state, history: trimmedHistory };
+  if (safeWrite(KEYS.cms, compactState)) {
+    return { ...compactState, persisted: true };
+  }
+  const minimalState: DemoCmsDocState = { ...state, history: state.history.slice(0, 1) };
+  const ok = safeWrite(KEYS.cms, minimalState);
+  return { ...minimalState, persisted: ok };
 }
 
 function appendDemoAudit(action: string, target: string, details: string, actionType = "UPDATE", category = "cms") {
@@ -129,11 +146,11 @@ export function saveDemoCmsDraft(draft: CmsContent): DemoCmsDocState {
         snapshot: hydrated,
       },
       ...prev.history,
-    ].slice(0, 30),
+    ].slice(0, 10),
   };
-  safeWrite(KEYS.cms, nextState);
+  const persisted = writeCmsStateSafe(nextState);
   appendDemoAudit("cms_draft_saved", "cms:website", `Saved draft v${nextVersion}`);
-  return nextState;
+  return persisted;
 }
 
 export function publishDemoCms(draft?: CmsContent): DemoCmsDocState {
@@ -154,11 +171,11 @@ export function publishDemoCms(draft?: CmsContent): DemoCmsDocState {
         snapshot: targetDraft,
       },
       ...prev.history,
-    ].slice(0, 30),
+    ].slice(0, 10),
   };
-  safeWrite(KEYS.cms, nextState);
+  const persisted = writeCmsStateSafe(nextState);
   appendDemoAudit("cms_published", "cms:website", `Published website v${nextVersion}`);
-  return nextState;
+  return persisted;
 }
 
 export function rollbackDemoCms(revisionId: string): DemoCmsDocState {
@@ -181,11 +198,11 @@ export function rollbackDemoCms(revisionId: string): DemoCmsDocState {
         snapshot,
       },
       ...prev.history,
-    ].slice(0, 30),
+    ].slice(0, 10),
   };
-  safeWrite(KEYS.cms, nextState);
+  const persisted = writeCmsStateSafe(nextState);
   appendDemoAudit("cms_rolled_back", "cms:website", `Rolled back to revision ${found.version}`);
-  return nextState;
+  return persisted;
 }
 
 export function readDemoPages(): CmsPageData[] {

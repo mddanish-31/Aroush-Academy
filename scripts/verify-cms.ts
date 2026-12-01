@@ -9,6 +9,7 @@ import {
   normalizeEnquiryStatus,
   VALID_ENQUIRY_STATUSES,
 } from "../src/lib/cms/enquiryStatus";
+import { buildThemeStyle } from "../src/lib/cms/themeVars";
 
 function assert(cond: boolean, message: string) {
   if (!cond) {
@@ -35,7 +36,35 @@ const hydrated = hydrateCmsContent({
 
 assert(validateCmsContent(hydrated), "Legacy v1 payload hydrates and passes validateCmsContent");
 assert((hydrated.landing.sectionOrder ?? []).includes("hero"), "Hydrated CMS backfills sectionOrder");
+assert((hydrated.landing.sectionOrder ?? []).indexOf("courses") === 1, "Hydrated CMS uses redesigned section order after Hero");
 assert(Boolean(hydrated.landing.enquiryForm?.submitButtonLabel), "Hydrated CMS backfills enquiryForm");
+
+const legacyOrderPayload = {
+  ...hydrated,
+  landing: {
+    ...hydrated.landing,
+    sectionOrder: [
+      "hero",
+      "what-we-teach",
+      "about",
+      "courses",
+      "method",
+      "faculty",
+      "mock-tests",
+      "reviews",
+      "enquiry",
+      "faq-preview",
+      "pricing",
+      "final-cta",
+    ],
+  },
+};
+const upgraded = hydrateCmsContent(legacyOrderPayload);
+assert(
+  (upgraded.landing.sectionOrder ?? [])[1] === "courses" &&
+    (upgraded.landing.sectionOrder ?? [])[2] === "what-we-teach",
+  "Unmodified legacy section order auto-upgrades to redesigned A-to-I homepage flow"
+);
 
 const invalidHex = structuredClone(hydrated);
 invalidHex.site.design!.brick = "red;background:url(x)";
@@ -109,23 +138,53 @@ assert(
   "White button text on Default Brick passes 4.5:1"
 );
 
+const compactTheme = buildThemeStyle({ ...DEFAULT_DESIGN_TOKENS, fontScale: "compact" });
+assert(compactTheme?.fontSize === "15px", "buildThemeStyle compact scale sets 15px root size");
+const comfortableTheme = buildThemeStyle({ ...DEFAULT_DESIGN_TOKENS, fontScale: "comfortable" });
+assert(comfortableTheme?.fontSize === "17px", "buildThemeStyle comfortable scale sets 17px root size");
+assert(
+  Boolean((comfortableTheme as Record<string, string> | undefined)?.["--brand-brick-active"]) &&
+    Boolean((comfortableTheme as Record<string, string> | undefined)?.["--sidebar-active-bg"]),
+  "buildThemeStyle outputs derived hover and sidebar tokens"
+);
+
 const cmsDirFiles = [
   "src/components/cms/CmsWorkspace.tsx",
   "src/components/cms/CmsPrimitives.tsx",
   "src/components/cms/sections/CmsDashboardTab.tsx",
-  "src/components/cms/sections/CmsWebsiteTab.tsx",
-  "src/components/cms/sections/CmsHomepageManager.tsx",
+  "src/components/cms/sections/CmsHomepageTab.tsx",
+  "src/components/cms/sections/CmsHomepageOverview.tsx",
+  "src/components/cms/sections/CmsProgramsSubjectsEditor.tsx",
+  "src/components/cms/sections/CmsMethodologyFeaturesEditor.tsx",
+  "src/components/cms/sections/CmsFacultyExperienceEditor.tsx",
+  "src/components/cms/sections/CmsFaqEnquiryEditor.tsx",
   "src/components/cms/sections/CmsNavigationManager.tsx",
   "src/components/cms/sections/CmsPagesManager.tsx",
-  "src/components/cms/sections/CmsAcademyTab.tsx",
   "src/components/cms/sections/CmsEnquiriesTab.tsx",
   "src/components/cms/sections/CmsDesignTab.tsx",
   "src/components/cms/sections/CmsSeoSettingsTab.tsx",
   "src/components/cms/sections/CmsAccountTab.tsx",
+  "src/components/landing/SectionHeading.tsx",
+  "src/components/landing/Courses.tsx",
+  "src/components/landing/WhatWeTeach.tsx",
+  "src/components/landing/HowItWorks.tsx",
+  "src/components/landing/Features.tsx",
+  "src/components/landing/Faculty.tsx",
+  "src/components/landing/FacultyPortrait.tsx",
+  "src/components/landing/AcademyIntro.tsx",
+  "src/components/landing/FaqPreview.tsx",
+  "src/components/landing/EnquirySection.tsx",
+  "src/components/common/Footer.tsx",
+  "src/components/common/PublicSiteFrame.tsx",
+  "src/components/common/PreviewChromeSync.tsx",
+  "src/components/common/DemoPageClientGate.tsx",
   "src/lib/cms/enquiryStatus.ts",
   "src/lib/cms/content.ts",
   "src/lib/cms/pagesStore.ts",
   "src/lib/cms/enquiriesStore.ts",
+  "src/lib/cms/demoClient.ts",
+  "src/lib/cms/themeVars.ts",
+  "src/lib/cms/store.ts",
 ];
 
 for (const rel of cmsDirFiles) {

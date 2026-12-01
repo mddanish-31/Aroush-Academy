@@ -196,11 +196,13 @@ export interface TeachingPillar {
   number: string;
   title: string;
   summary: string;
+  visible?: boolean;
 }
 
 export interface CourseSubject {
   name: string;
   verified: boolean;
+  focus?: string;
 }
 
 export interface CourseDivision {
@@ -209,6 +211,8 @@ export interface CourseDivision {
   title: string;
   description: string;
   boards: string;
+  programBadge?: string;
+  highlights?: string[];
   subjects: CourseSubject[];
   mediaKey: "foundation" | "secondaryScience" | "higherSecondaryStreams";
   mediaUrl?: string;
@@ -223,12 +227,14 @@ export interface FeatureItem {
   title: string;
   description: string;
   icon: string;
+  visible?: boolean;
 }
 
 export interface FacultyItem {
   id: string;
   name: string;
   role: string;
+  qualifications?: string;
   subjects: string;
   bio: string;
   initials: string;
@@ -248,6 +254,8 @@ export interface ProcessStep {
   number: string;
   title: string;
   description: string;
+  durationLabel?: string;
+  visible?: boolean;
 }
 
 export interface FaqItem {
@@ -285,29 +293,35 @@ export interface SectionHeadersConfig {
   whatWeTeach: {
     eyebrow: string;
     heading: string;
+    subtitle?: string;
     emptySubjectLinkLabel: string;
   };
   about: {
     eyebrow: string;
     heading: string;
+    subtitle?: string;
     campusCaption: string;
     campusMediaUrl: string;
   };
   courses: {
     eyebrow: string;
     heading: string;
+    subtitle?: string;
   };
   method: {
     eyebrow: string;
     heading: string;
+    subtitle?: string;
   };
   faculty: {
     eyebrow: string;
     heading: string;
+    subtitle?: string;
   };
   mockTests: {
     eyebrow: string;
     heading: string;
+    subtitle?: string;
   };
   reviews: {
     eyebrow: string;
@@ -317,6 +331,7 @@ export interface SectionHeadersConfig {
   enquiry: {
     eyebrow: string;
     heading: string;
+    subtitle?: string;
     introText: string;
   };
   faqPreview: {

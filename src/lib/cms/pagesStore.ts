@@ -64,7 +64,7 @@ export async function readPublishedPages(): Promise<CmsPageData[]> {
   try {
     const rows = await withTimeout(
       db.select().from(cms_pages).orderBy(asc(cms_pages.created_at)),
-      2500,
+      7000,
       []
     );
     return mergeWithSystemDefaults(rows).filter((p) => p.status === "published");

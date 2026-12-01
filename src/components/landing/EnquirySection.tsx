@@ -1,682 +1,917 @@
 "use client";
 
 import React, { useState } from "react";
-import { Phone, Mail, MapPin, AlertCircle, CheckCircle2, Clock } from "lucide-react";
+import {
+  MapPin,
+  Phone,
+  Mail,
+  Clock,
+  Send,
+  CheckCircle2,
+  AlertCircle,
+} from "lucide-react";
 import { Reveal } from "@/components/common/Reveal";
+import { siteSettings as defaultSiteSettings } from "@/content/site";
 import { submitEnquiry } from "@/content/enquiry";
-import type { EnquiryResult } from "@/content/enquiry";
 import type { LandingContent, SiteSettings } from "@/content/types";
-import { DEFAULT_ENQUIRY_FORM, DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
+import {
+  DEFAULT_ENQUIRY_FORM,
+  DEFAULT_OPENING_HOURS,
+  DEFAULT_SECTION_HEADERS,
+} from "@/lib/cms/defaults";
 
 export function EnquirySection({
-  siteSettings,
+  siteSettings = defaultSiteSettings,
   landing,
 }: {
-  siteSettings: SiteSettings;
+  siteSettings?: SiteSettings;
   landing?: LandingContent;
 }) {
-  const header = landing?.sectionHeaders?.enquiry ?? DEFAULT_SECTION_HEADERS.enquiry;
+  const enquiryHeader =
+    landing?.sectionHeaders?.enquiry ?? DEFAULT_SECTION_HEADERS.enquiry;
   const formCfg = landing?.enquiryForm ?? DEFAULT_ENQUIRY_FORM;
-  const classOptions = formCfg.classOptions.length > 0 ? formCfg.classOptions : DEFAULT_ENQUIRY_FORM.classOptions;
-  const boardOptions = formCfg.boardOptions.length > 0 ? formCfg.boardOptions : DEFAULT_ENQUIRY_FORM.boardOptions;
-  const defaultClass = classOptions.includes("Class IX") ? "Class IX" : classOptions[0];
-  const defaultBoard = boardOptions.includes("ICSE") ? "ICSE" : boardOptions[0];
+  const hours = siteSettings.openingHours ?? DEFAULT_OPENING_HOURS;
 
-  const [formData, setFormData] = useState({
-    studentName: "",
-    contactNumber: "",
-    email: "",
-    targetClass: defaultClass,
-    targetBoard: defaultBoard,
-    notes: "",
-    honeypot: "",
-  });
+  const [studentName, setStudentName] = useState("");
+  const [contactNumber, setContactNumber] = useState("");
+  const [email, setEmail] = useState("");
+  const [targetClass, setTargetClass] = useState(
+    formCfg.classOptions[0] ?? "Class IX-X",
+  );
+  const [targetBoard, setTargetBoard] = useState(
+    formCfg.boardOptions[0] ?? "ICSE",
+  );
+  const [notes, setNotes] = useState("");
+  const [honeypot, setHoneypot] = useState("");
 
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitResult, setSubmitResult] = useState<EnquiryResult | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState<
+    "idle" | "success" | "error"
+  >("idle");
+  const [feedbackMessage, setFeedbackMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const validate = () => {
-    const nextErrors: Record<string, string> = {};
-    const name = formData.studentName.trim();
-    const phone = formData.contactNumber.trim().replace(/\D/g, "");
-
-    if (!name || name.length < 2) {
-      nextErrors.studentName = "Please enter the student's full name (at least 2 characters).";
-    }
-
-    if (!phone || phone.length < 10) {
-      nextErrors.contactNumber = "Please enter a valid phone number (at least 10 digits).";
-    }
-
-    if (formCfg.showEmailField && formCfg.requireEmail) {
-      const email = formData.email.trim();
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        nextErrors.email = "Please enter a valid email address.";
+  function validateField(
+    name: "studentName" | "contactNumber" | "email",
+    value: string,
+  ): string {
+    if (name === "studentName") {
+      if (!value.trim() || value.trim().length < 2) {
+        return "Please enter the student's full name.";
       }
+      return "";
+    }
+    if (name === "contactNumber") {
+      const cleanedPhone = value.replace(/[\s\-+()]/g, "");
+      if (!cleanedPhone || cleanedPhone.length < 10) {
+        return "Please enter a valid 10-digit phone or WhatsApp number.";
+      }
+      return "";
+    }
+    if (name === "email") {
+      if (
+        (formCfg.requireEmail || value.trim() !== "") &&
+        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim())
+      ) {
+        return "Please enter a valid email address.";
+      }
+      return "";
+    }
+    return "";
+  }
+
+  function validateForm(): boolean {
+    const errors: Record<string, string> = {};
+    const nameErr = validateField("studentName", studentName);
+    if (nameErr) errors.studentName = nameErr;
+
+    const phoneErr = validateField("contactNumber", contactNumber);
+    if (phoneErr) errors.contactNumber = phoneErr;
+
+    if (formCfg.showEmailField) {
+      const emailErr = validateField("email", email);
+      if (emailErr) errors.email = emailErr;
     }
 
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
-  };
+    setFieldErrors(errors);
+    return Object.keys(errors).length === 0;
+  }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  function clearFieldError(name: string) {
+    if (fieldErrors[name]) {
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[name];
+        return next;
+      });
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setSubmitResult(null);
+    setSubmitStatus("idle");
+    setFeedbackMessage("");
+    if (!formCfg.enabled || !validateForm()) return;
 
-    if (!validate()) {
-      return;
-    }
-
-    setIsSubmitting(true);
+    setSubmitting(true);
     try {
       const res = await submitEnquiry({
-        studentName: formData.studentName,
-        contactNumber: formData.contactNumber,
-        email: formCfg.showEmailField ? formData.email : undefined,
-        targetClass: formData.targetClass,
-        targetBoard: formData.targetBoard,
-        notes: formData.notes,
-        honeypot: formData.honeypot,
+        studentName,
+        contactNumber,
+        email: email.trim() || undefined,
+        targetClass,
+        targetBoard,
+        notes,
+        honeypot,
+        sourcePage: "/",
         successMessageOverride: formCfg.successMessage,
         offlineMessageOverride: formCfg.offlineMessage,
       });
-      setSubmitResult(res);
+
+      if (res.success) {
+        setSubmitStatus("success");
+        setFeedbackMessage(res.message);
+        setStudentName("");
+        setContactNumber("");
+        setEmail("");
+        setNotes("");
+      } else {
+        setSubmitStatus("error");
+        setFeedbackMessage(res.message);
+      }
     } catch {
-      setSubmitResult({
-        success: false,
-        fallbackNeeded: true,
-        message: formCfg.offlineMessage,
-      });
+      setSubmitStatus("error");
+      setFeedbackMessage(formCfg.offlineMessage);
     } finally {
-      setIsSubmitting(false);
+      setSubmitting(false);
     }
+  }
+
+  const labelStyle: React.CSSProperties = {
+    display: "block",
+    fontSize: "0.8125rem",
+    fontWeight: 700,
+    color: "var(--brand-ink)",
+    marginBottom: "6px",
   };
 
-  const hours = siteSettings.openingHours;
+  const controlStyle: React.CSSProperties = {
+    width: "100%",
+    minHeight: "48px",
+    padding: "11px 14px",
+    borderRadius: "var(--radius-md)",
+    border: "1px solid var(--color-input-border)",
+    backgroundColor: "var(--brand-limestone-light)",
+    color: "var(--brand-ink)",
+    fontSize: "max(16px, 1rem)",
+    boxSizing: "border-box",
+  };
 
   return (
     <section
       id="enquiry"
       style={{
         backgroundColor: "var(--color-surface)",
-        padding: "clamp(64px, 8vw, 112px) 0",
-        borderTop: "1px solid var(--color-border)",
-        borderBottom: "1px solid var(--color-border)",
+        padding: "clamp(64px, 7.5vw, 108px) 0",
       }}
     >
-      <span id="contact" style={{ display: "block", position: "relative", top: "-80px", visibility: "hidden" }} />
-      <span id="visit" style={{ display: "block", position: "relative", top: "-80px", visibility: "hidden" }} />
-      <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "0 24px" }}>
-        <Reveal>
-          <div style={{ marginBottom: "clamp(36px, 5vw, 64px)" }}>
-            <span
-              style={{
-                fontSize: "12px",
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "var(--color-text-secondary)",
-                fontWeight: 600,
-                display: "inline-block",
-                marginBottom: "12px",
-              }}
-            >
-              {header.eyebrow}
-            </span>
-            <h2
-              style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
-                lineHeight: 1.08,
-                color: "var(--brand-ink)",
-                fontWeight: 700,
-                maxWidth: "24ch",
-                margin: 0,
-              }}
-            >
-              {header.heading}
-            </h2>
-          </div>
-        </Reveal>
+      <span
+        id="contact"
+        style={{
+          display: "block",
+          position: "relative",
+          top: "-80px",
+          visibility: "hidden",
+        }}
+      />
+      <span
+        id="visit"
+        style={{
+          display: "block",
+          position: "relative",
+          top: "-80px",
+          visibility: "hidden",
+        }}
+      />
 
+      <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "0 24px" }}>
         <div
           style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-            gap: "clamp(36px, 6vw, 64px)",
-            alignItems: "start",
+            backgroundColor: "var(--brand-limestone-light)",
+            border: "1px solid var(--color-border)",
+            borderRadius: "var(--radius-lg)",
+            padding: "clamp(24px, 4.5vw, 52px)",
+            boxShadow: "var(--shadow-sm)",
           }}
         >
-          <Reveal delay={60}>
-            <div style={{ display: "flex", flexDirection: "column", gap: "28px" }}>
-              <p
-                style={{
-                  fontSize: "15px",
-                  lineHeight: 1.6,
-                  color: "var(--color-text-secondary)",
-                  margin: 0,
-                }}
-              >
-                {header.introText}
-              </p>
-
+          <div className="enquiry-grid">
+            <Reveal>
               <div
                 style={{
-                  padding: "24px",
-                  borderRadius: "var(--radius-lg)",
-                  backgroundColor: "var(--brand-sage-light)",
-                  border: "1px solid var(--color-border)",
                   display: "flex",
                   flexDirection: "column",
-                  gap: "16px",
+                  gap: "20px",
                 }}
               >
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
-                  <MapPin size={18} style={{ color: "var(--brand-brick)", flexShrink: 0, marginTop: "2px" }} />
-                  <div>
-                    <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-ink)", display: "block", marginBottom: "2px" }}>
-                      Campus Location
-                    </span>
-                    <span style={{ fontSize: "14px", color: "var(--color-text-secondary)", lineHeight: 1.5, display: "block" }}>
-                      {siteSettings.address}
-                    </span>
-                    {siteSettings.googleMapsUrl && (
-                      <a
-                        href={siteSettings.googleMapsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                          fontSize: "13px",
-                          color: "var(--brand-brick-dark)",
-                          fontWeight: 600,
-                          textDecoration: "underline",
-                          textUnderlineOffset: "3px",
-                          display: "inline-block",
-                          marginTop: "6px",
-                        }}
-                      >
-                        Open directions on Google Maps
-                      </a>
-                    )}
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
-                  <Phone size={18} style={{ color: "var(--brand-brick)", flexShrink: 0, marginTop: "2px" }} />
-                  <div>
-                    <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-ink)", display: "block", marginBottom: "2px" }}>
-                      Direct Contact Numbers
-                    </span>
-                    <div style={{ display: "flex", gap: "12px", flexWrap: "wrap", marginTop: "2px" }}>
-                      <a
-                        href={`tel:${siteSettings.phone.replace(/\s/g, "")}`}
-                        style={{ fontSize: "14px", color: "var(--brand-ink)", fontWeight: 600, textDecoration: "underline", textDecorationColor: "var(--brand-brick)" }}
-                      >
-                        {siteSettings.phone}
-                      </a>
-                      {siteSettings.phoneSecondary && (
-                        <a
-                          href={`tel:${siteSettings.phoneSecondary.replace(/\s/g, "")}`}
-                          style={{ fontSize: "14px", color: "var(--brand-ink)", fontWeight: 600, textDecoration: "underline", textDecorationColor: "var(--brand-brick)" }}
-                        >
-                          {siteSettings.phoneSecondary}
-                        </a>
-                      )}
-                      {siteSettings.whatsappNumber && (
-                        <a
-                          href={`https://wa.me/${siteSettings.whatsappNumber.replace(/\D/g, "")}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          style={{ fontSize: "14px", color: "var(--brand-ink)", fontWeight: 600, textDecoration: "underline", textDecorationColor: "var(--brand-brick)" }}
-                        >
-                          WhatsApp: {siteSettings.whatsappNumber}
-                        </a>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "flex-start", gap: "12px" }}>
-                  <Mail size={18} style={{ color: "var(--brand-brick)", flexShrink: 0, marginTop: "2px" }} />
-                  <div>
-                    <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-ink)", display: "block", marginBottom: "2px" }}>
-                      Email Admissions Desk
-                    </span>
-                    <a
-                      href={`mailto:${siteSettings.email}`}
-                      style={{ fontSize: "14px", color: "var(--brand-ink)", fontWeight: 600, textDecoration: "underline", textDecorationColor: "var(--brand-brick)", display: "block", marginTop: "2px" }}
+                <div>
+                  <div
+                    style={{
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "10px",
+                      marginBottom: "12px",
+                    }}
+                  >
+                    <span
+                      aria-hidden="true"
+                      style={{
+                        width: "24px",
+                        height: "2px",
+                        backgroundColor: "var(--brand-brick)",
+                        display: "inline-block",
+                      }}
+                    />
+                    <span
+                      style={{
+                        fontSize: "0.75rem",
+                        letterSpacing: "0.09em",
+                        textTransform: "uppercase",
+                        color: "var(--brand-brick-dark)",
+                        fontWeight: 700,
+                      }}
                     >
-                      {siteSettings.email}
-                    </a>
+                      {enquiryHeader.eyebrow}
+                    </span>
                   </div>
-                </div>
-
-                {hours?.enabled && hours.items.length > 0 && (
-                  <div style={{ display: "flex", alignItems: "flex-start", gap: "12px", paddingTop: "8px", borderTop: "1px solid var(--color-border-subtle)" }}>
-                    <Clock size={18} style={{ color: "var(--brand-brick)", flexShrink: 0, marginTop: "2px" }} />
-                    <div style={{ width: "100%" }}>
-                      <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-ink)", display: "block", marginBottom: "4px" }}>
-                        {hours.heading}
-                      </span>
-                      <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                        {hours.items.map((row) => (
-                          <div key={row.id} style={{ display: "flex", justifyContent: "space-between", gap: "12px", fontSize: "13px", color: "var(--color-text-secondary)" }}>
-                            <span style={{ fontWeight: 600, color: "var(--brand-ink)" }}>{row.dayLabel}</span>
-                            <span>{row.closed ? "Closed" : row.hours}</span>
-                          </div>
-                        ))}
-                      </div>
-                      {hours.note && (
-                        <span style={{ fontSize: "12px", color: "var(--color-text-secondary)", display: "block", marginTop: "6px" }}>
-                          {hours.note}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          </Reveal>
-
-          <Reveal delay={120}>
-            <div
-              style={{
-                backgroundColor: "var(--brand-limestone-muted)",
-                borderRadius: "var(--radius-lg)",
-                border: "1px solid var(--color-border)",
-                padding: "clamp(24px, 4vw, 36px)",
-              }}
-            >
-              {!formCfg.enabled ? (
-                <div role="status" style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 600, color: "var(--brand-ink)" }}>
-                    <AlertCircle size={20} style={{ color: "var(--brand-brick)" }} />
-                    <span>Admissions Desk Notice</span>
-                  </div>
-                  <p style={{ fontSize: "14px", lineHeight: 1.6, color: "var(--color-text-secondary)", margin: 0 }}>
-                    {formCfg.disabledMessage}
+                  <h2
+                    style={{
+                      fontFamily: "var(--font-display)",
+                      fontSize: "clamp(1.85rem, 3.8vw, 2.75rem)",
+                      lineHeight: 1.12,
+                      color: "var(--brand-ink)",
+                      fontWeight: 700,
+                      margin: "0 0 14px 0",
+                    }}
+                  >
+                    {enquiryHeader.heading}
+                  </h2>
+                  <p
+                    style={{
+                      fontSize: "0.9375rem",
+                      lineHeight: 1.65,
+                      color: "var(--color-text-secondary)",
+                      margin: 0,
+                      maxWidth: "48ch",
+                    }}
+                  >
+                    {enquiryHeader.introText}
                   </p>
                 </div>
-              ) : submitResult ? (
+
                 <div
-                  role="status"
-                  aria-live="polite"
                   style={{
+                    backgroundColor: "var(--color-surface)",
+                    borderRadius: "var(--radius-lg)",
+                    border: "1px solid var(--color-border)",
+                    padding: "22px",
                     display: "flex",
                     flexDirection: "column",
-                    gap: "16px",
+                    gap: "18px",
                   }}
                 >
                   <div
                     style={{
                       display: "flex",
-                      alignItems: "center",
-                      gap: "10px",
-                      color: "var(--brand-ink)",
-                      fontWeight: 600,
-                      fontSize: "16px",
+                      gap: "12px",
+                      alignItems: "flex-start",
                     }}
                   >
-                    {submitResult.success ? (
-                      <CheckCircle2 size={20} style={{ color: "var(--brand-brick)" }} />
-                    ) : (
-                      <AlertCircle size={20} style={{ color: "var(--brand-brick)" }} />
-                    )}
-                    <span>{submitResult.success ? formCfg.successTitle : "Notice"}</span>
-                  </div>
-
-                  <p
-                    style={{
-                      fontSize: "14px",
-                      lineHeight: 1.6,
-                      color: "var(--color-text-secondary)",
-                      margin: 0,
-                    }}
-                  >
-                    {submitResult.message}
-                  </p>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSubmitResult(null);
-                      setFormData({
-                        studentName: "",
-                        contactNumber: "",
-                        email: "",
-                        targetClass: defaultClass,
-                        targetBoard: defaultBoard,
-                        notes: "",
-                        honeypot: "",
-                      });
-                    }}
-                    style={{
-                      alignSelf: "flex-start",
-                      fontSize: "14px",
-                      fontWeight: 600,
-                      color: "var(--brand-ink)",
-                      background: "none",
-                      border: "none",
-                      padding: 0,
-                      textDecoration: "underline",
-                      textDecorationColor: "var(--brand-brick)",
-                      cursor: "pointer",
-                      marginTop: "8px",
-                    }}
-                  >
-                    Submit another enquiry
-                  </button>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-                  <div style={{ position: "absolute", left: "-9999px", opacity: 0 }} aria-hidden="true">
-                    <label htmlFor="enquiry-website">Leave blank</label>
-                    <input
-                      id="enquiry-website"
-                      type="text"
-                      tabIndex={-1}
-                      autoComplete="off"
-                      value={formData.honeypot}
-                      onChange={(e) => setFormData({ ...formData, honeypot: e.target.value })}
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="student-name"
+                    <MapPin
+                      size={18}
+                      aria-hidden="true"
                       style={{
-                        display: "block",
-                        fontSize: "13px",
-                        fontWeight: 600,
-                        color: "var(--brand-ink)",
-                        marginBottom: "6px",
-                      }}
-                    >
-                      {formCfg.studentNameLabel}
-                    </label>
-                    <input
-                      id="student-name"
-                      type="text"
-                      required
-                      placeholder={formCfg.studentNamePlaceholder}
-                      value={formData.studentName}
-                      aria-invalid={!!errors.studentName}
-                      aria-describedby={errors.studentName ? "student-name-error" : undefined}
-                      onChange={(e) => {
-                        setFormData({ ...formData, studentName: e.target.value });
-                        if (errors.studentName) {
-                          setErrors({ ...errors, studentName: "" });
-                        }
-                      }}
-                      style={{
-                        width: "100%",
-                        height: "42px",
-                        padding: "0 14px",
-                        borderRadius: "8px",
-                        border: errors.studentName ? "1.5px solid var(--color-danger)" : "1px solid var(--color-input-border)",
-                        backgroundColor: "var(--color-surface)",
-                        color: "var(--brand-ink)",
-                        fontSize: "14px",
-                        boxSizing: "border-box",
+                        color: "var(--brand-brick-dark)",
+                        flexShrink: 0,
+                        marginTop: "2px",
                       }}
                     />
-                    {errors.studentName && (
-                      <span
-                        id="student-name-error"
-                        role="alert"
-                        style={{
-                          fontSize: "12px",
-                          color: "var(--color-danger)",
-                          fontWeight: 500,
-                          marginTop: "4px",
-                          display: "block",
-                        }}
-                      >
-                        {errors.studentName}
-                      </span>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="contact-number"
-                      style={{
-                        display: "block",
-                        fontSize: "13px",
-                        fontWeight: 600,
-                        color: "var(--brand-ink)",
-                        marginBottom: "6px",
-                      }}
-                    >
-                      {formCfg.contactNumberLabel}
-                    </label>
-                    <input
-                      id="contact-number"
-                      type="tel"
-                      required
-                      placeholder={formCfg.contactNumberPlaceholder}
-                      value={formData.contactNumber}
-                      aria-invalid={!!errors.contactNumber}
-                      aria-describedby={errors.contactNumber ? "contact-number-error" : undefined}
-                      onChange={(e) => {
-                        setFormData({ ...formData, contactNumber: e.target.value });
-                        if (errors.contactNumber) {
-                          setErrors({ ...errors, contactNumber: "" });
-                        }
-                      }}
-                      style={{
-                        width: "100%",
-                        height: "42px",
-                        padding: "0 14px",
-                        borderRadius: "8px",
-                        border: errors.contactNumber ? "1.5px solid var(--color-danger)" : "1px solid var(--color-input-border)",
-                        backgroundColor: "var(--color-surface)",
-                        color: "var(--brand-ink)",
-                        fontSize: "14px",
-                        boxSizing: "border-box",
-                      }}
-                    />
-                    {errors.contactNumber && (
-                      <span
-                        id="contact-number-error"
-                        role="alert"
-                        style={{
-                          fontSize: "12px",
-                          color: "var(--color-danger)",
-                          fontWeight: 500,
-                          marginTop: "4px",
-                          display: "block",
-                        }}
-                      >
-                        {errors.contactNumber}
-                      </span>
-                    )}
-                  </div>
-
-                  {formCfg.showEmailField && (
                     <div>
-                      <label
-                        htmlFor="enquiry-email"
+                      <div
                         style={{
-                          display: "block",
-                          fontSize: "13px",
-                          fontWeight: 600,
-                          color: "var(--brand-ink)",
-                          marginBottom: "6px",
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          color: "var(--color-text-secondary)",
+                          marginBottom: "2px",
                         }}
                       >
-                        {formCfg.emailLabel}
-                      </label>
-                      <input
-                        id="enquiry-email"
-                        type="email"
-                        required={formCfg.requireEmail}
-                        placeholder={formCfg.emailPlaceholder}
-                        value={formData.email}
-                        aria-invalid={!!errors.email}
-                        aria-describedby={errors.email ? "enquiry-email-error" : undefined}
-                        onChange={(e) => {
-                          setFormData({ ...formData, email: e.target.value });
-                          if (errors.email) setErrors({ ...errors, email: "" });
-                        }}
+                        Park Circus Campus
+                      </div>
+                      <p
                         style={{
-                          width: "100%",
-                          height: "42px",
-                          padding: "0 14px",
-                          borderRadius: "8px",
-                          border: errors.email ? "1.5px solid var(--color-danger)" : "1px solid var(--color-input-border)",
-                          backgroundColor: "var(--color-surface)",
-                          color: "var(--brand-ink)",
                           fontSize: "14px",
-                          boxSizing: "border-box",
+                          color: "var(--brand-ink)",
+                          lineHeight: 1.5,
+                          margin: 0,
+                          fontWeight: 500,
                         }}
-                      />
-                      {errors.email && (
-                        <span
-                          id="enquiry-email-error"
-                          role="alert"
+                      >
+                        {siteSettings.address}
+                      </p>
+                      {siteSettings.googleMapsUrl && (
+                        <a
+                          href={siteSettings.googleMapsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
                           style={{
-                            fontSize: "12px",
-                            color: "var(--color-danger)",
-                            fontWeight: 500,
+                            fontSize: "12.5px",
+                            color: "var(--brand-brick-dark)",
+                            fontWeight: 700,
+                            textDecoration: "underline",
                             marginTop: "4px",
-                            display: "block",
+                            display: "inline-block",
                           }}
                         >
-                          {errors.email}
-                        </span>
+                          Open Google Maps Directions
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "12px",
+                      alignItems: "flex-start",
+                    }}
+                  >
+                    <Phone
+                      size={18}
+                      aria-hidden="true"
+                      style={{
+                        color: "var(--brand-brick-dark)",
+                        flexShrink: 0,
+                        marginTop: "2px",
+                      }}
+                    />
+                    <div>
+                      <div
+                        style={{
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          color: "var(--color-text-secondary)",
+                          marginBottom: "2px",
+                        }}
+                      >
+                        Admissions Phone
+                      </div>
+                      <div
+                        style={{
+                          fontSize: "14px",
+                          fontWeight: 700,
+                          color: "var(--brand-ink)",
+                        }}
+                      >
+                        <a
+                          href={`tel:${siteSettings.phone.replace(/\s+/g, "")}`}
+                          style={{ color: "inherit", textDecoration: "none" }}
+                        >
+                          {siteSettings.phone}
+                        </a>
+                        {siteSettings.phoneSecondary && (
+                          <>
+                            {" / "}
+                            <a
+                              href={`tel:${siteSettings.phoneSecondary.replace(/\s+/g, "")}`}
+                              style={{
+                                color: "inherit",
+                                textDecoration: "none",
+                              }}
+                            >
+                              {siteSettings.phoneSecondary}
+                            </a>
+                          </>
+                        )}
+                      </div>
+                      {siteSettings.whatsappNumber && (
+                        <a
+                          href={`https://wa.me/${siteSettings.whatsappNumber.replace(/[^\d]/g, "")}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            fontSize: "12.5px",
+                            color: "var(--brand-brick-dark)",
+                            fontWeight: 700,
+                            textDecoration: "underline",
+                            marginTop: "4px",
+                            display: "inline-block",
+                          }}
+                        >
+                          Message Admissions on WhatsApp
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: "flex",
+                      gap: "12px",
+                      alignItems: "flex-start",
+                    }}
+                  >
+                    <Mail
+                      size={18}
+                      aria-hidden="true"
+                      style={{
+                        color: "var(--brand-brick-dark)",
+                        flexShrink: 0,
+                        marginTop: "2px",
+                      }}
+                    />
+                    <div>
+                      <div
+                        style={{
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          color: "var(--color-text-secondary)",
+                          marginBottom: "2px",
+                        }}
+                      >
+                        Admissions Email
+                      </div>
+                      <a
+                        href={`mailto:${siteSettings.email}`}
+                        style={{
+                          fontSize: "14px",
+                          color: "var(--brand-brick-dark)",
+                          fontWeight: 600,
+                          textDecoration: "underline",
+                          wordBreak: "break-word",
+                        }}
+                      >
+                        {siteSettings.email}
+                      </a>
+                    </div>
+                  </div>
+
+                  {hours.enabled && hours.items.length > 0 && (
+                    <div
+                      style={{
+                        borderTop: "1px solid var(--color-border-subtle)",
+                        paddingTop: "14px",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "6px",
+                          fontSize: "11.5px",
+                          fontWeight: 700,
+                          textTransform: "uppercase",
+                          letterSpacing: "0.05em",
+                          color: "var(--brand-ink)",
+                          marginBottom: "8px",
+                        }}
+                      >
+                        <Clock
+                          size={14}
+                          aria-hidden="true"
+                          style={{ color: "var(--brand-brick-dark)" }}
+                        />
+                        <span>{hours.heading}</span>
+                      </div>
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "4px",
+                        }}
+                      >
+                        {hours.items.map((row) => (
+                          <div
+                            key={row.id}
+                            style={{
+                              display: "flex",
+                              justifyContent: "space-between",
+                              fontSize: "13px",
+                              color: "var(--color-text-secondary)",
+                            }}
+                          >
+                            <span>{row.dayLabel}</span>
+                            <strong
+                              style={{
+                                color: row.closed
+                                  ? "var(--color-danger)"
+                                  : "var(--brand-ink)",
+                              }}
+                            >
+                              {row.closed ? "Closed" : row.hours}
+                            </strong>
+                          </div>
+                        ))}
+                      </div>
+                      {hours.note && (
+                        <p
+                          style={{
+                            margin: "6px 0 0 0",
+                            fontSize: "12px",
+                            color: "var(--color-text-secondary)",
+                          }}
+                        >
+                          {hours.note}
+                        </p>
                       )}
                     </div>
                   )}
+                </div>
+              </div>
+            </Reveal>
 
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
-                    <div>
-                      <label
-                        htmlFor="target-class"
-                        style={{
-                          display: "block",
-                          fontSize: "13px",
-                          fontWeight: 600,
-                          color: "var(--brand-ink)",
-                          marginBottom: "6px",
-                        }}
-                      >
-                        {formCfg.targetClassLabel}
-                      </label>
-                      <select
-                        id="target-class"
-                        value={formData.targetClass}
-                        onChange={(e) => setFormData({ ...formData, targetClass: e.target.value })}
-                        style={{
-                          width: "100%",
-                          height: "42px",
-                          padding: "0 10px",
-                          borderRadius: "8px",
-                          border: "1px solid var(--color-input-border)",
-                          backgroundColor: "var(--color-surface)",
-                          color: "var(--brand-ink)",
-                          fontSize: "14px",
-                          boxSizing: "border-box",
-                        }}
-                      >
-                        {classOptions.map((cls) => (
-                          <option key={cls} value={cls}>
-                            {cls}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label
-                        htmlFor="target-board"
-                        style={{
-                          display: "block",
-                          fontSize: "13px",
-                          fontWeight: 600,
-                          color: "var(--brand-ink)",
-                          marginBottom: "6px",
-                        }}
-                      >
-                        {formCfg.targetBoardLabel}
-                      </label>
-                      <select
-                        id="target-board"
-                        value={formData.targetBoard}
-                        onChange={(e) => setFormData({ ...formData, targetBoard: e.target.value })}
-                        style={{
-                          width: "100%",
-                          height: "42px",
-                          padding: "0 10px",
-                          borderRadius: "8px",
-                          border: "1px solid var(--color-input-border)",
-                          backgroundColor: "var(--color-surface)",
-                          color: "var(--brand-ink)",
-                          fontSize: "14px",
-                          boxSizing: "border-box",
-                        }}
-                      >
-                        {boardOptions.map((board) => (
-                          <option key={board} value={board}>
-                            {board}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="enquiry-notes"
+            <Reveal>
+              <div
+                style={{
+                  backgroundColor: "var(--color-surface)",
+                  borderRadius: "var(--radius-lg)",
+                  border: "1px solid var(--color-border)",
+                  boxShadow: "var(--shadow-sm)",
+                  padding: "clamp(22px, 3vw, 32px)",
+                }}
+              >
+                {!formCfg.enabled ? (
+                  <div role="status" style={{ padding: "12px 0" }}>
+                    <h3
                       style={{
-                        display: "block",
-                        fontSize: "13px",
-                        fontWeight: 600,
+                        fontFamily: "var(--font-display)",
+                        fontSize: "20px",
+                        fontWeight: 700,
                         color: "var(--brand-ink)",
-                        marginBottom: "6px",
+                        margin: "0 0 8px 0",
                       }}
                     >
-                      {formCfg.notesLabel}
-                    </label>
-                    <textarea
-                      id="enquiry-notes"
-                      rows={3}
-                      placeholder={formCfg.notesPlaceholder}
-                      value={formData.notes}
-                      onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                      Admissions Form Temporarily Paused
+                    </h3>
+                    <p
                       style={{
-                        width: "100%",
-                        padding: "10px 14px",
-                        borderRadius: "8px",
-                        border: "1px solid var(--color-input-border)",
-                        backgroundColor: "var(--color-surface)",
-                        color: "var(--brand-ink)",
                         fontSize: "14px",
-                        resize: "vertical",
-                        boxSizing: "border-box",
+                        color: "var(--color-text-secondary)",
+                        lineHeight: 1.6,
+                        margin: 0,
                       }}
-                    />
+                    >
+                      {formCfg.disabledMessage}
+                    </p>
                   </div>
-
-                  <button
-                    type="submit"
-                    disabled={isSubmitting}
-                    className="btn-primary"
+                ) : submitStatus === "success" ? (
+                  <div
+                    role="status"
                     style={{
-                      height: "44px",
-                      width: "100%",
-                      justifyContent: "center",
-                      fontSize: "15px",
-                      fontWeight: 600,
-                      marginTop: "6px",
+                      padding: "28px 16px",
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "center",
+                      textAlign: "center",
+                      gap: "12px",
                     }}
                   >
-                    {isSubmitting ? formCfg.submittingLabel : formCfg.submitButtonLabel}
-                  </button>
-                </form>
-              )}
-            </div>
-          </Reveal>
+                    <CheckCircle2
+                      size={44}
+                      style={{ color: "var(--brand-sage-dark)" }}
+                      aria-hidden="true"
+                    />
+                    <h3
+                      style={{
+                        fontFamily: "var(--font-display)",
+                        fontSize: "22px",
+                        fontWeight: 700,
+                        color: "var(--brand-ink)",
+                        margin: 0,
+                      }}
+                    >
+                      {formCfg.successTitle}
+                    </h3>
+                    <p
+                      style={{
+                        fontSize: "14.5px",
+                        lineHeight: 1.6,
+                        color: "var(--color-text-secondary)",
+                        margin: 0,
+                        maxWidth: "38ch",
+                      }}
+                    >
+                      {feedbackMessage}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setSubmitStatus("idle")}
+                      className="btn-outline"
+                      style={{ marginTop: "8px" }}
+                    >
+                      Submit another inquiry
+                    </button>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSubmit}
+                    noValidate
+                    style={{
+                      display: "flex",
+                      flexDirection: "column",
+                      gap: "18px",
+                    }}
+                  >
+                    <div
+                      aria-hidden="true"
+                      style={{
+                        position: "absolute",
+                        left: "-9999px",
+                        width: "1px",
+                        height: "1px",
+                        overflow: "hidden",
+                      }}
+                    >
+                      <label htmlFor="enquiry-website">Website</label>
+                      <input
+                        id="enquiry-website"
+                        type="text"
+                        tabIndex={-1}
+                        autoComplete="off"
+                        value={honeypot}
+                        onChange={(e) => setHoneypot(e.target.value)}
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="student-name" style={labelStyle}>
+                        {formCfg.studentNameLabel} *
+                      </label>
+                      <input
+                        id="student-name"
+                        type="text"
+                        required
+                        autoComplete="name"
+                        placeholder={formCfg.studentNamePlaceholder}
+                        value={studentName}
+                        onChange={(e) => {
+                          setStudentName(e.target.value);
+                          clearFieldError("studentName");
+                        }}
+                        onBlur={() => {
+                          const err = validateField("studentName", studentName);
+                          if (err)
+                            setFieldErrors((p) => ({ ...p, studentName: err }));
+                        }}
+                        aria-invalid={Boolean(fieldErrors.studentName)}
+                        aria-describedby={
+                          fieldErrors.studentName
+                            ? "err-student-name"
+                            : undefined
+                        }
+                        style={{
+                          ...controlStyle,
+                          borderColor: fieldErrors.studentName
+                            ? "var(--color-danger)"
+                            : "var(--color-input-border)",
+                        }}
+                      />
+                      {fieldErrors.studentName && (
+                        <div
+                          id="err-student-name"
+                          role="alert"
+                          style={{
+                            fontSize: "12.5px",
+                            color: "#7B2518",
+                            marginTop: "5px",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {fieldErrors.studentName}
+                        </div>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="contact-number" style={labelStyle}>
+                        {formCfg.contactNumberLabel} *
+                      </label>
+                      <input
+                        id="contact-number"
+                        type="tel"
+                        required
+                        autoComplete="tel"
+                        placeholder={formCfg.contactNumberPlaceholder}
+                        value={contactNumber}
+                        onChange={(e) => {
+                          setContactNumber(e.target.value);
+                          clearFieldError("contactNumber");
+                        }}
+                        onBlur={() => {
+                          const err = validateField(
+                            "contactNumber",
+                            contactNumber,
+                          );
+                          if (err)
+                            setFieldErrors((p) => ({
+                              ...p,
+                              contactNumber: err,
+                            }));
+                        }}
+                        aria-invalid={Boolean(fieldErrors.contactNumber)}
+                        aria-describedby={
+                          fieldErrors.contactNumber
+                            ? "err-contact-number"
+                            : undefined
+                        }
+                        style={{
+                          ...controlStyle,
+                          borderColor: fieldErrors.contactNumber
+                            ? "var(--color-danger)"
+                            : "var(--color-input-border)",
+                        }}
+                      />
+                      {fieldErrors.contactNumber && (
+                        <div
+                          id="err-contact-number"
+                          role="alert"
+                          style={{
+                            fontSize: "12.5px",
+                            color: "#7B2518",
+                            marginTop: "5px",
+                            fontWeight: 600,
+                          }}
+                        >
+                          {fieldErrors.contactNumber}
+                        </div>
+                      )}
+                    </div>
+
+                    {formCfg.showEmailField && (
+                      <div>
+                        <label htmlFor="enquiry-email" style={labelStyle}>
+                          {formCfg.emailLabel}
+                          {formCfg.requireEmail ? " *" : ""}
+                        </label>
+                        <input
+                          id="enquiry-email"
+                          type="email"
+                          autoComplete="email"
+                          required={formCfg.requireEmail}
+                          placeholder={formCfg.emailPlaceholder}
+                          value={email}
+                          onChange={(e) => {
+                            setEmail(e.target.value);
+                            clearFieldError("email");
+                          }}
+                          onBlur={() => {
+                            const err = validateField("email", email);
+                            if (err)
+                              setFieldErrors((p) => ({ ...p, email: err }));
+                          }}
+                          aria-invalid={Boolean(fieldErrors.email)}
+                          aria-describedby={
+                            fieldErrors.email ? "err-enquiry-email" : undefined
+                          }
+                          style={{
+                            ...controlStyle,
+                            borderColor: fieldErrors.email
+                              ? "var(--color-danger)"
+                              : "var(--color-input-border)",
+                          }}
+                        />
+                        {fieldErrors.email && (
+                          <div
+                            id="err-enquiry-email"
+                            role="alert"
+                            style={{
+                              fontSize: "12.5px",
+                              color: "#7B2518",
+                              marginTop: "5px",
+                              fontWeight: 600,
+                            }}
+                          >
+                            {fieldErrors.email}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns:
+                          "repeat(auto-fit, minmax(170px, 1fr))",
+                        gap: "12px",
+                      }}
+                    >
+                      <div>
+                        <label htmlFor="target-class" style={labelStyle}>
+                          {formCfg.targetClassLabel}
+                        </label>
+                        <select
+                          id="target-class"
+                          value={targetClass}
+                          onChange={(e) => setTargetClass(e.target.value)}
+                          style={controlStyle}
+                        >
+                          {formCfg.classOptions.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div>
+                        <label htmlFor="target-board" style={labelStyle}>
+                          {formCfg.targetBoardLabel}
+                        </label>
+                        <select
+                          id="target-board"
+                          value={targetBoard}
+                          onChange={(e) => setTargetBoard(e.target.value)}
+                          style={controlStyle}
+                        >
+                          {formCfg.boardOptions.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="enquiry-notes" style={labelStyle}>
+                        {formCfg.notesLabel}
+                      </label>
+                      <textarea
+                        id="enquiry-notes"
+                        rows={3}
+                        placeholder={formCfg.notesPlaceholder}
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        style={{
+                          ...controlStyle,
+                          minHeight: "96px",
+                          resize: "vertical",
+                        }}
+                      />
+                    </div>
+
+                    {submitStatus === "error" && (
+                      <div
+                        role="alert"
+                        style={{
+                          backgroundColor: "#FDF2F0",
+                          border: "1px solid #C94D3B",
+                          borderRadius: "var(--radius-md)",
+                          padding: "12px 14px",
+                          display: "flex",
+                          alignItems: "flex-start",
+                          gap: "10px",
+                          fontSize: "13px",
+                          color: "#7B2518",
+                        }}
+                      >
+                        <AlertCircle
+                          size={17}
+                          aria-hidden="true"
+                          style={{ flexShrink: 0, marginTop: "2px" }}
+                        />
+                        <span>{feedbackMessage}</span>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={submitting}
+                      className="btn-primary"
+                      style={{
+                        width: "100%",
+                        justifyContent: "center",
+                        fontSize: "15px",
+                        minHeight: "48px",
+                        opacity: submitting ? 0.75 : 1,
+                      }}
+                    >
+                      <Send size={16} aria-hidden="true" />
+                      <span>
+                        {submitting
+                          ? formCfg.submittingLabel
+                          : formCfg.submitButtonLabel}
+                      </span>
+                    </button>
+                  </form>
+                )}
+              </div>
+            </Reveal>
+          </div>
         </div>
       </div>
     </section>

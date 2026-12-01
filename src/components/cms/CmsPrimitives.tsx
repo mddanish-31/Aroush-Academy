@@ -273,8 +273,14 @@ export function CmsMediaPickerField({
         onChange(uploaded.url);
         setOpen(false);
       } else {
-        setUploadError("Upload could not be completed. Use PNG, JPEG, or WEBP under 2 MB.");
+        setUploadError("Upload could not be completed. Use PNG, JPEG, WEBP, GIF, or ICO under 2 MB.");
       }
+    } catch (err) {
+      setUploadError(
+        err instanceof Error && err.message
+          ? err.message
+          : "Upload could not be completed. Use PNG, JPEG, WEBP, GIF, or ICO under 2 MB.",
+      );
     } finally {
       setUploading(false);
       event.target.value = "";
@@ -285,7 +291,7 @@ export function CmsMediaPickerField({
     <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
       <span style={{ fontSize: "var(--text-xs)", fontWeight: 600, color: "var(--brand-ink)" }}>{label}</span>
       <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-        {value && (
+        {value.trim() && (
           <Image
             src={value}
             alt="Preview"
@@ -318,6 +324,18 @@ export function CmsMediaPickerField({
           <ImageIcon size={14} />
           <span>{open ? "Close Picker" : "Choose / Upload"}</span>
         </button>
+        {value.trim() && (
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={() => onChange("")}
+            aria-label={`Remove ${label}`}
+            style={{ fontSize: "var(--text-xs)", padding: "8px 10px", color: "var(--color-danger)" }}
+          >
+            <Trash2 size={14} />
+            <span>Remove</span>
+          </button>
+        )}
       </div>
 
       {open && (
@@ -390,5 +408,45 @@ export function CmsAddButton({ label, onClick }: { label: string; onClick: () =>
       <Plus size={14} />
       <span>{label}</span>
     </button>
+  );
+}
+
+export const cmsSubCardStyle: React.CSSProperties = {
+  border: "1px solid var(--color-border)",
+  borderRadius: "var(--radius-md)",
+  padding: "var(--space-4)",
+  backgroundColor: "var(--brand-limestone-light)",
+  display: "flex",
+  flexDirection: "column",
+  gap: "var(--space-3)",
+};
+
+export function CmsSectionHeaderFields({
+  eyebrow,
+  heading,
+  subtitle,
+  onChange,
+}: {
+  eyebrow: string;
+  heading: string;
+  subtitle?: string;
+  onChange: (patch: { eyebrow?: string; heading?: string; subtitle?: string }) => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "var(--space-3)" }}>
+        <CmsField label="Eyebrow Label">
+          <input value={eyebrow} onChange={(e) => onChange({ eyebrow: e.target.value })} style={cmsInputStyle} />
+        </CmsField>
+        <CmsField label="Section Heading">
+          <input value={heading} onChange={(e) => onChange({ heading: e.target.value })} style={cmsInputStyle} />
+        </CmsField>
+      </div>
+      {subtitle !== undefined && (
+        <CmsField label="Section Subtitle">
+          <textarea rows={2} value={subtitle} onChange={(e) => onChange({ subtitle: e.target.value })} style={cmsInputStyle} />
+        </CmsField>
+      )}
+    </div>
   );
 }

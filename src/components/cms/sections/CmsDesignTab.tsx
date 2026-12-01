@@ -5,7 +5,7 @@ import Image from "next/image";
 import { Check, Copy, RotateCcw, Trash2, Upload } from "lucide-react";
 import type { DesignTokensConfig } from "@/content/types";
 import type { CmsContent } from "@/lib/cms/content";
-import { contrastRatioHex } from "@/lib/cms/contrast";
+import { contrastRatioHex, isValidHexColor } from "@/lib/cms/contrast";
 import { DEFAULT_DESIGN_TOKENS } from "@/lib/cms/defaults";
 import type { MediaAssetSummary } from "@/lib/cms/mediaStore";
 import { CmsCard, CmsField, CmsMediaPickerField, cmsInputStyle } from "../CmsPrimitives";
@@ -132,15 +132,24 @@ export function CmsDesignTab({
       if (!file) return;
       setUploading(true);
       setMediaMessage("");
-      const uploaded = await onUploadFile(file, uploadFolder, uploadAlt || file.name, uploadCaption);
-      setUploading(false);
-      e.target.value = "";
-      if (uploaded) {
-        setUploadAlt("");
-        setUploadCaption("");
-        setMediaMessage(`Uploaded ${uploaded.filename} (${uploaded.url})`);
-      } else {
-        setMediaMessage("Upload failed. Ensure file is PNG, JPEG, WEBP, GIF, or ICO and under 2 MB.");
+      try {
+        const uploaded = await onUploadFile(file, uploadFolder, uploadAlt || file.name, uploadCaption);
+        if (uploaded) {
+          setUploadAlt("");
+          setUploadCaption("");
+          setMediaMessage(`Uploaded ${uploaded.filename} (${uploaded.url})`);
+        } else {
+          setMediaMessage("Upload failed. Ensure file is PNG, JPEG, WEBP, GIF, or ICO and under 2 MB.");
+        }
+      } catch (err) {
+        setMediaMessage(
+          err instanceof Error && err.message
+            ? err.message
+            : "Upload failed. Ensure file is PNG, JPEG, WEBP, GIF, or ICO and under 2 MB.",
+        );
+      } finally {
+        setUploading(false);
+        e.target.value = "";
       }
     }
 
@@ -291,11 +300,12 @@ export function CmsDesignTab({
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
           {COLOR_FIELDS.map(({ key, label }) => {
             const hexValue = String(design[key]);
+            const validHex = isValidHexColor(hexValue);
             return (
               <div
                 key={key}
                 style={{
-                  border: "1px solid var(--color-border)",
+                  border: validHex ? "1px solid var(--color-border)" : "1px solid var(--color-danger)",
                   borderRadius: "var(--radius-md)",
                   padding: "10px",
                   backgroundColor: "var(--brand-limestone-light)",
@@ -307,7 +317,7 @@ export function CmsDesignTab({
                 <input
                   type="color"
                   aria-label={label}
-                  value={hexValue}
+                  value={validHex ? hexValue : String(DEFAULT_DESIGN_TOKENS[key])}
                   onChange={(e) => setDesign({ [key]: e.target.value.toUpperCase() })}
                   style={{ width: "36px", height: "36px", border: "1px solid var(--color-border)", borderRadius: "6px", padding: 0, cursor: "pointer", background: "none" }}
                 />
@@ -315,11 +325,24 @@ export function CmsDesignTab({
                   <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--brand-ink)" }}>{label}</div>
                   <input
                     aria-label={`${label} hex`}
+                    aria-invalid={!validHex}
                     value={hexValue}
                     maxLength={7}
                     onChange={(e) => setDesign({ [key]: e.target.value.toUpperCase() })}
-                    style={{ ...cmsInputStyle, marginTop: "4px", padding: "4px 8px", fontSize: "12px", fontFamily: "var(--font-mono)" }}
+                    style={{
+                      ...cmsInputStyle,
+                      marginTop: "4px",
+                      padding: "4px 8px",
+                      fontSize: "12px",
+                      fontFamily: "var(--font-mono)",
+                      borderColor: validHex ? "var(--color-input-border)" : "var(--color-danger)",
+                    }}
                   />
+                  {!validHex && (
+                    <div role="alert" style={{ fontSize: "11px", color: "var(--color-danger)", marginTop: "3px", fontWeight: 600 }}>
+                      Use valid #RRGGBB hex
+                    </div>
+                  )}
                 </div>
               </div>
             );

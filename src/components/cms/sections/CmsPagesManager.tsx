@@ -152,8 +152,8 @@ export function CmsPagesManager({
 
             {activePage.slug === "faq" ? (
               <div style={{ padding: "12px", borderRadius: "var(--radius-md)", backgroundColor: "var(--brand-limestone-light)", border: "1px solid var(--color-border)", fontSize: "var(--text-sm)" }}>
-                <p style={{ margin: "0 0 8px 0" }}>FAQ questions and categories are managed inside the Academy &rarr; FAQs tab.</p>
-                <button type="button" className="btn-secondary" onClick={() => onJumpSection("academy", "faqs")} style={{ fontSize: "var(--text-xs)" }}>
+                <p style={{ margin: "0 0 8px 0" }}>FAQ questions and categories are managed inside Homepage CMS &rarr; FAQ.</p>
+                <button type="button" className="btn-secondary" onClick={() => onJumpSection("homepage", "faqs")} style={{ fontSize: "var(--text-xs)" }}>
                   Open FAQ Manager
                 </button>
               </div>

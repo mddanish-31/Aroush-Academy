@@ -1,7 +1,9 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { CmsPageRenderer } from "@/components/common/CmsPageRenderer";
+import { DemoPageClientGate } from "@/components/common/DemoPageClientGate";
 import { MaintenanceGate } from "@/components/common/MaintenanceView";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { DEFAULT_SYSTEM_PAGES } from "@/lib/cms/defaults";
 import { getPublicCms, getPublicPage } from "@/lib/cms/publicContent";
 
@@ -20,7 +22,11 @@ async function TermsContent() {
   const fallback = DEFAULT_SYSTEM_PAGES.find((p) => p.slug === "terms")!;
   return (
     <MaintenanceGate site={cms.site}>
-      <CmsPageRenderer page={page ?? fallback} />
+      {isServerAuthMode() ? (
+        <CmsPageRenderer page={page ?? fallback} />
+      ) : (
+        <DemoPageClientGate slug="terms" fallbackPage={page ?? fallback} />
+      )}
     </MaintenanceGate>
   );
 }

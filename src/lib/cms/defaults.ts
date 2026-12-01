@@ -93,7 +93,7 @@ export const DEFAULT_FOOTER_DESCRIPTION =
 
 export const DEFAULT_COPYRIGHT_TEXT = "2026 ArousH Academy (Azhar Sir). All rights reserved.";
 
-export const DEFAULT_SECTION_ORDER: string[] = [
+export const LEGACY_DEFAULT_SECTION_ORDER: string[] = [
   "hero",
   "what-we-teach",
   "about",
@@ -108,48 +108,69 @@ export const DEFAULT_SECTION_ORDER: string[] = [
   "final-cta",
 ];
 
+export const DEFAULT_SECTION_ORDER: string[] = [
+  "hero",
+  "courses",
+  "what-we-teach",
+  "mock-tests",
+  "method",
+  "faculty",
+  "about",
+  "reviews",
+  "faq-preview",
+  "enquiry",
+  "pricing",
+  "final-cta",
+];
+
 export const DEFAULT_SECTION_VISIBILITY: Record<string, boolean> = {
   hero: true,
-  "what-we-teach": true,
-  about: true,
   courses: true,
+  "what-we-teach": true,
+  "mock-tests": true,
   method: true,
   faculty: true,
-  "mock-tests": true,
+  about: true,
   reviews: true,
-  enquiry: true,
   "faq-preview": true,
+  enquiry: true,
   pricing: true,
-  "final-cta": true,
+  "final-cta": false,
 };
 
 export const DEFAULT_SECTION_HEADERS: SectionHeadersConfig = {
   whatWeTeach: {
     eyebrow: "Subject Directory",
-    heading: "What We Teach",
+    heading: "What We Teach Across Classes & Boards",
+    subtitle: "Explore specialized subject batches led by dedicated subject faculty across ICSE, CBSE, and West Bengal Board syllabi.",
     emptySubjectLinkLabel: "Ask us about this class",
   },
   about: {
-    eyebrow: "Academic Ethos",
+    eyebrow: "Academy Experience",
     heading: "Mastering the underlying principle before tackling question papers.",
+    subtitle: "Quiet, structured classroom instruction at Park Circus built around direct mentorship and steady conceptual clarity.",
     campusCaption: "In-person study environment at Park Circus center, equipped for focused batch instruction.",
     campusMediaUrl: MEDIA.campus[0].url,
   },
   courses: {
-    eyebrow: "Academic Divisions",
+    eyebrow: "Academic Programs",
     heading: "Structured divisions tailored to official board standards.",
+    subtitle: "Three progressive learning tracks from middle-school fundamentals to Class X and Class XII board readiness.",
   },
   method: {
-    eyebrow: "Academic Framework",
+    eyebrow: "Why Choose Us",
     heading: "Systematic teaching architecture designed for long-term retention.",
+    subtitle: "Separate subject specialists, three-day dual-teacher mathematics, and consistent parent reporting under one roof.",
   },
   faculty: {
     eyebrow: "Academic Faculty",
     heading: "Dedicated mentors with separate specialists for each paper.",
+    subtitle: "Led by Azhar Sir at our Park Circus center, with experienced specialists handling dedicated subjects.",
   },
   mockTests: {
-    eyebrow: "Academic Trajectory",
+    eyebrow: "Teaching Methodology",
     heading: "A measured, four-stage progression from induction to examination.",
+    subtitle: "Every student moves through consultation, batch mapping, conceptual instruction, and monthly mock evaluations.",
   },
   reviews: {
     eyebrow: "Student and Parent Feedback",
@@ -159,6 +180,7 @@ export const DEFAULT_SECTION_HEADERS: SectionHeadersConfig = {
   enquiry: {
     eyebrow: "Admissions Enquiry",
     heading: "Come and observe a lecture before making a decision.",
+    subtitle: "Speak with Azhar Sir in person or send an enquiry to arrange an assessment and trial lecture at Park Circus.",
     introText: "In-person academic consultations are held at our Park Circus campus with Azhar Sir to review syllabus requirements and discuss student goals.",
   },
   faqPreview: {

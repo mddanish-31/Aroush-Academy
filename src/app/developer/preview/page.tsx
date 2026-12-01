@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { WebsiteSections } from "@/components/landing/WebsiteSections";
+import { PreviewChromeSync } from "@/components/common/PreviewChromeSync";
 import { getCurrentUser } from "@/lib/auth/guard";
 import { isServerAuthMode } from "@/lib/auth/mode";
 import { validateCmsContent } from "@/lib/cms/content";
@@ -25,6 +26,7 @@ async function Preview() {
     return <main role="alert">The saved draft is invalid.</main>;
   return (
     <>
+      <PreviewChromeSync site={editor.draft.site} media={editor.draft.media} />
       <div
         style={{
           background: "var(--brand-sage-deep)",

@@ -22,23 +22,47 @@ export function Reveal({ children, delay = 0, className = "", style = {} }: Reve
     const node = ref.current;
     if (!node) return;
 
-    if (typeof IntersectionObserver === "undefined") {
-      const raf = requestAnimationFrame(() => setIsVisible(true));
-      return () => cancelAnimationFrame(raf);
+    const checkInView = () => {
+      const rect = node.getBoundingClientRect();
+      if (rect.top <= window.innerHeight + 120) {
+        setIsVisible(true);
+        return true;
+      }
+      return false;
+    };
+
+    const rafId = requestAnimationFrame(() => {
+      if (checkInView()) return;
+    });
+
+    const onScroll = () => {
+      if (checkInView()) {
+        window.removeEventListener("scroll", onScroll);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        ([entry]) => {
+          if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight + 120) {
+            setIsVisible(true);
+            observer?.unobserve(node);
+          }
+        },
+        { threshold: 0.01, rootMargin: "120px 0px 120px 0px" },
+      );
+      observer.observe(node);
+    } else {
+      requestAnimationFrame(() => setIsVisible(true));
     }
 
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.unobserve(node);
-        }
-      },
-      { threshold: 0.1, rootMargin: "0px 0px -40px 0px" }
-    );
-
-    observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScroll);
+      observer?.disconnect();
+    };
   }, [isReduced]);
 
   const shown = isReduced || isVisible;
@@ -49,9 +73,9 @@ export function Reveal({ children, delay = 0, className = "", style = {} }: Reve
       className={`reveal-item ${className}`.trim()}
       style={{
         opacity: shown ? 1 : 0,
-        transform: shown ? "translateY(0)" : "translateY(12px)",
+        transform: shown ? "translateY(0)" : "translateY(10px)",
         transitionProperty: isReduced ? "none" : "opacity, transform",
-        transitionDuration: isReduced ? "0ms" : "350ms",
+        transitionDuration: isReduced ? "0ms" : "300ms",
         transitionTimingFunction: "ease-out",
         transitionDelay: isReduced ? "0ms" : `${delay}ms`,
         ...style,

@@ -95,8 +95,10 @@ export async function listEnquiries(params?: { status?: string; search?: string;
       or(
         ilike(enquiries.student_name, q),
         ilike(enquiries.contact_number, q),
+        ilike(enquiries.email, q),
         ilike(enquiries.target_board, q),
-        ilike(enquiries.notes, q)
+        ilike(enquiries.notes, q),
+        ilike(enquiries.internal_notes, q)
       )
     );
   }

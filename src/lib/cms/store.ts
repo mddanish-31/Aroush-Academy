@@ -67,6 +67,7 @@ export function revalidatePublicSite(extraPaths: string[] = []) {
   revalidatePath("/faq");
   revalidatePath("/privacy");
   revalidatePath("/terms");
+  revalidatePath("/[slug]", "page");
   revalidatePath("/sitemap.xml");
   revalidatePath("/robots.txt");
   for (const path of extraPaths) {
@@ -83,7 +84,7 @@ export async function readPublishedCms(): Promise<CmsContent> {
   try {
     const rows = await withTimeout(
       db.select({ published: cms_documents.published }).from(cms_documents).where(eq(cms_documents.key, key)).limit(1),
-      2500,
+      7000,
       []
     );
     const [document] = rows;

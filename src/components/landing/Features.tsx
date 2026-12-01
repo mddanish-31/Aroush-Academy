@@ -11,6 +11,7 @@ import {
 import { Reveal } from "@/components/common/Reveal";
 import type { LandingContent } from "@/content/types";
 import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
+import { SectionHeading } from "./SectionHeading";
 
 const ICON_MAP: Record<string, LucideIcon> = {
   BookOpen,
@@ -23,101 +24,115 @@ const ICON_MAP: Record<string, LucideIcon> = {
 
 export function Features({ landing }: { landing: LandingContent }) {
   const header = landing.sectionHeaders?.method ?? DEFAULT_SECTION_HEADERS.method;
+  const visibleFeatures = landing.features.filter((f) => f.visible !== false);
+
+  if (visibleFeatures.length === 0) return null;
+
   return (
     <section
       id="method"
       style={{
         backgroundColor: "var(--color-surface)",
-        padding: "clamp(64px, 8vw, 112px) 0",
-        borderTop: "1px solid var(--color-border)",
+        padding: "clamp(64px, 7.5vw, 108px) 0",
         borderBottom: "1px solid var(--color-border)",
       }}
     >
       <div style={{ maxWidth: "1200px", margin: "0 auto", padding: "0 24px" }}>
         <Reveal>
-          <div style={{ marginBottom: "clamp(36px, 5vw, 64px)" }}>
-            <span
-              style={{
-                fontSize: "12px",
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "var(--color-text-secondary)",
-                fontWeight: 600,
-                display: "inline-block",
-                marginBottom: "12px",
-              }}
-            >
-              {header.eyebrow}
-            </span>
-            <h2
-              style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
-                lineHeight: 1.08,
-                color: "var(--brand-ink)",
-                fontWeight: 700,
-                maxWidth: "24ch",
-                margin: 0,
-              }}
-            >
-              {header.heading}
-            </h2>
-          </div>
+          <SectionHeading
+            eyebrow={header.eyebrow}
+            heading={header.heading}
+            subtitle={header.subtitle ?? DEFAULT_SECTION_HEADERS.method.subtitle}
+          />
         </Reveal>
 
-        <Reveal delay={60}>
-          <dl
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
-              gap: "clamp(24px, 4vw, 48px)",
-              margin: 0,
-            }}
-          >
-            {landing.features.map((feat) => {
-              const Icon = ICON_MAP[feat.icon] || BookOpen;
-
-              return (
-                <div
-                  key={feat.id}
+        <div className="why-choose-grid">
+          {visibleFeatures.map((feat, idx) => {
+            const Icon = ICON_MAP[feat.icon] || BookOpen;
+            const isPrimaryFocus = idx < 2;
+            return (
+              <Reveal key={feat.id} delay={idx * 55}>
+                <article
+                  className="editorial-card"
                   style={{
-                    paddingBottom: "28px",
-                    borderBottom: "1px solid var(--color-border)",
+                    backgroundColor: isPrimaryFocus
+                      ? "var(--brand-limestone-light)"
+                      : "var(--color-surface)",
+                    borderRadius: "var(--radius-lg)",
+                    border: "1px solid var(--color-border)",
+                    borderTop: isPrimaryFocus
+                      ? "3px solid var(--brand-brick)"
+                      : "1px solid var(--color-border)",
+                    boxShadow: "var(--shadow-sm)",
+                    padding: "24px",
                     display: "flex",
                     flexDirection: "column",
-                    gap: "10px",
+                    gap: "12px",
+                    height: "100%",
                   }}
                 >
-                  <dt
+                  <div
                     style={{
-                      fontFamily: "var(--font-display)",
-                      fontSize: "18px",
-                      fontWeight: 600,
-                      color: "var(--brand-ink)",
-                      margin: 0,
                       display: "flex",
+                      justifyContent: "space-between",
                       alignItems: "center",
-                      gap: "10px",
                     }}
                   >
-                    <Icon size={18} strokeWidth={2} style={{ color: "var(--brand-brick)" }} />
-                    <span>{feat.title}</span>
-                  </dt>
-                  <dd
+                    <div
+                      style={{
+                        width: "40px",
+                        height: "40px",
+                        borderRadius: "var(--radius-md)",
+                        backgroundColor: "var(--color-surface)",
+                        border: "1px solid var(--color-border)",
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        color: "var(--brand-brick-dark)",
+                      }}
+                    >
+                      <Icon size={19} aria-hidden="true" />
+                    </div>
+                    <span
+                      style={{
+                        fontFamily: "var(--font-display)",
+                        fontSize: "0.8125rem",
+                        fontWeight: 700,
+                        color: "var(--color-text-secondary)",
+                      }}
+                    >
+                      {String(idx + 1).padStart(2, "0")}
+                    </span>
+                  </div>
+
+                  <h3
                     style={{
-                      fontSize: "14px",
-                      lineHeight: 1.6,
+                      fontFamily: "var(--font-display)",
+                      fontSize: "1.1875rem",
+                      fontWeight: 700,
+                      color: "var(--brand-ink)",
+                      margin: 0,
+                      lineHeight: 1.25,
+                    }}
+                  >
+                    {feat.title}
+                  </h3>
+
+                  <p
+                    style={{
+                      fontSize: "0.875rem",
+                      lineHeight: 1.62,
                       color: "var(--color-text-secondary)",
                       margin: 0,
                     }}
                   >
                     {feat.description}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </Reveal>
+                  </p>
+                </article>
+              </Reveal>
+            );
+          })}
+        </div>
       </div>
     </section>
   );

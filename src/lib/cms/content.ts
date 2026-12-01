@@ -20,6 +20,7 @@ import {
   DEFAULT_SECTION_ORDER,
   DEFAULT_SECTION_VISIBILITY,
   DEFAULT_SEO_CONFIG,
+  LEGACY_DEFAULT_SECTION_ORDER,
 } from "./defaults";
 
 export interface CmsContent {
@@ -111,8 +112,26 @@ function mergeDeep<T>(base: T, raw: unknown): T {
   return structuredClone(raw) as T;
 }
 
+function isSameStringArray(a: unknown, b: string[]): boolean {
+  return Array.isArray(a) && a.length === b.length && a.every((item, idx) => item === b[idx]);
+}
+
 export function hydrateCmsContent(raw: unknown): CmsContent {
   const hydrated = mergeDeep(initialCmsContent, raw);
+  if (isSameStringArray(hydrated.landing.sectionOrder, LEGACY_DEFAULT_SECTION_ORDER)) {
+    hydrated.landing.sectionOrder = [...DEFAULT_SECTION_ORDER];
+    if (
+      isRecord(raw) &&
+      isRecord(raw.landing) &&
+      isRecord(raw.landing.sectionVisibility) &&
+      raw.landing.sectionVisibility["final-cta"] === true
+    ) {
+      hydrated.landing.sectionVisibility = {
+        ...(hydrated.landing.sectionVisibility ?? DEFAULT_SECTION_VISIBILITY),
+        "final-cta": false,
+      };
+    }
+  }
   hydrated.landing.faqs = hydrated.landing.faqs.map((faq, idx) => ({
     ...faq,
     visible: faq.visible ?? true,
@@ -126,6 +145,19 @@ export function hydrateCmsContent(raw: unknown): CmsContent {
   hydrated.landing.faculty = hydrated.landing.faculty.map((member) => ({
     ...member,
     visible: member.visible ?? true,
+    qualifications: member.qualifications ?? "",
+  }));
+  hydrated.landing.pillars = hydrated.landing.pillars.map((pillar) => ({
+    ...pillar,
+    visible: pillar.visible ?? true,
+  }));
+  hydrated.landing.features = hydrated.landing.features.map((feat) => ({
+    ...feat,
+    visible: feat.visible ?? true,
+  }));
+  hydrated.landing.timeline = hydrated.landing.timeline.map((step) => ({
+    ...step,
+    visible: step.visible ?? true,
   }));
   hydrated.landing.customSections = hydrated.landing.customSections ?? [];
   hydrated.landing.reviews = hydrated.landing.reviews ?? [];
@@ -239,10 +271,12 @@ export function validateCmsContent(value: unknown): value is CmsContent {
   for (const course of landing.courses) {
     if (course.mediaUrl && !validImageSource(course.mediaUrl)) return false;
     if (course.ctaHref && !validLink(course.ctaHref, true)) return false;
+    if (course.programBadge !== undefined && !boundedStr(course.programBadge, 80)) return false;
   }
 
   for (const member of landing.faculty) {
     if (member.photoUrl && !validImageSource(member.photoUrl)) return false;
+    if (member.qualifications !== undefined && !boundedStr(member.qualifications, 160)) return false;
   }
 
   for (const review of landing.reviews ?? []) {

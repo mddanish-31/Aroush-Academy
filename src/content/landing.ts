@@ -50,9 +50,15 @@ export const landingContent: LandingContent = {
       id: "course-v-viii",
       classes: "Class V-VIII",
       title: "Foundation Years",
+      programBadge: "Middle School Track",
       description:
         "The entire school syllabus, subject by subject. Shaky fundamentals in middle school quietly turn into board exam struggles later, so these years emphasize conceptual grounding and problem-solving habits.",
       boards: "ICSE, CBSE & West Bengal Board",
+      highlights: [
+        "Concept-first middle school foundation",
+        "Problem-solving habits before board years",
+        "Structured board transition guidance",
+      ],
       subjects: [
         { name: "Mathematics", verified: false },
         { name: "General Science", verified: false },
@@ -66,13 +72,31 @@ export const landingContent: LandingContent = {
       id: "course-ix-x",
       classes: "Class IX-X",
       title: "Board Intensive Preparation",
+      programBadge: "Secondary Board Track",
       description:
         "Comprehensive board syllabus coverage with scheduled monthly mock tests, past paper dissection, and structured revision rounds built into routine classes so the final months remain calm.",
       boards: "ICSE, CBSE & West Bengal Board",
+      highlights: [
+        "Dedicated specialists per subject",
+        "Scheduled monthly full-pattern mock tests",
+        "Past paper dissection and structured revision",
+      ],
       subjects: [
-        { name: "Mathematics", verified: true },
-        { name: "Physics", verified: true },
-        { name: "Chemistry", verified: true },
+        {
+          name: "Mathematics",
+          verified: true,
+          focus: "Core concepts, proofs, and regular board-pattern test practice.",
+        },
+        {
+          name: "Physics",
+          verified: true,
+          focus: "Foundational principles, numericals, and ray or circuit diagram clarity.",
+        },
+        {
+          name: "Chemistry",
+          verified: true,
+          focus: "Equations, formula derivations, and systematic monthly chapter tests.",
+        },
         { name: "Biology", verified: false },
         { name: "English", verified: false },
         { name: "Vernacular", verified: false },
@@ -84,13 +108,31 @@ export const landingContent: LandingContent = {
       id: "course-xi-xii",
       classes: "Class XI-XII",
       title: "Higher Secondary Streams",
+      programBadge: "Senior Secondary Streams",
       description:
         "Specialized subject faculty for Commerce, Science, and Arts papers. Focuses on numerical clarity, ledger accuracy, conceptual theorems, and analytical long-answer decoding.",
       boards: "ICSE, CBSE & West Bengal Board",
+      highlights: [
+        "Maths 3 days weekly shared by two instructors",
+        "Core and Applied Mathematics tracks covered",
+        "Ledger precision and analytical answer framing",
+      ],
       subjects: [
-        { name: "Accountancy", verified: true },
-        { name: "Economics", verified: true },
-        { name: "Mathematics", verified: true },
+        {
+          name: "Accountancy",
+          verified: true,
+          focus: "Ledger accuracy, balance sheet mechanics, and adjustment methodology.",
+        },
+        {
+          name: "Economics",
+          verified: true,
+          focus: "Microeconomic and macroeconomic clarity with analytical evaluation.",
+        },
+        {
+          name: "Mathematics",
+          verified: true,
+          focus: "Dual-faculty sessions three days weekly for Core and Applied Maths.",
+        },
         { name: "Computer Science", verified: false },
         { name: "Humanities Papers", verified: false },
       ],

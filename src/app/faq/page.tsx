@@ -1,7 +1,9 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { ChevronDown } from "lucide-react";
+import { DemoFaqClientGate } from "@/components/common/DemoPageClientGate";
 import { MaintenanceGate } from "@/components/common/MaintenanceView";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { getPublicCms, getPublicPage } from "@/lib/cms/publicContent";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -35,6 +37,14 @@ async function FaqContent() {
       },
     })),
   };
+
+  if (!isServerAuthMode()) {
+    return (
+      <MaintenanceGate site={cms.site}>
+        <DemoFaqClientGate fallbackFaqs={faqs} fallbackPage={faqPage} />
+      </MaintenanceGate>
+    );
+  }
 
   return (
     <MaintenanceGate site={cms.site}>

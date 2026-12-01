@@ -4,61 +4,58 @@ import { ArrowRight, ChevronDown } from "lucide-react";
 import { Reveal } from "@/components/common/Reveal";
 import type { LandingContent } from "@/content/types";
 import { DEFAULT_SECTION_HEADERS } from "@/lib/cms/defaults";
+import { SectionHeading } from "./SectionHeading";
 
 export function FaqPreview({ landing }: { landing: LandingContent }) {
   const header = landing.sectionHeaders?.faqPreview ?? DEFAULT_SECTION_HEADERS.faqPreview;
-  const previewFaqs = landing.faqs.filter((f) => f.visible !== false && f.showOnHomepage !== false);
+  const previewFaqs = landing.faqs
+    .filter((f) => f.visible !== false && f.showOnHomepage !== false)
+    .slice(0, 6);
+
+  if (previewFaqs.length === 0) return null;
+
   return (
     <section
+      id="faq-preview"
       style={{
         backgroundColor: "var(--brand-limestone-light)",
-        padding: "clamp(64px, 8vw, 112px) 0",
+        padding: "clamp(64px, 7.5vw, 108px) 0",
+        borderBottom: "1px solid var(--color-border)",
       }}
     >
-      <div style={{ maxWidth: "860px", margin: "0 auto", padding: "0 24px" }}>
+      <div style={{ maxWidth: "1000px", margin: "0 auto", padding: "0 24px" }}>
         <Reveal>
-          <div style={{ textAlign: "center", marginBottom: "clamp(36px, 5vw, 64px)" }}>
-            <span
-              style={{
-                fontSize: "12px",
-                letterSpacing: "0.08em",
-                textTransform: "uppercase",
-                color: "var(--color-text-secondary)",
-                fontWeight: 600,
-                display: "inline-block",
-                marginBottom: "12px",
-              }}
-            >
-              {header.eyebrow}
-            </span>
-            <h2
-              style={{
-                fontFamily: "var(--font-display)",
-                fontSize: "clamp(2rem, 4.5vw, 3.25rem)",
-                lineHeight: 1.08,
-                color: "var(--brand-ink)",
-                fontWeight: 700,
-                margin: "0 0 16px 0",
-              }}
-            >
-              {header.heading}
-            </h2>
-            <p
-              style={{
-                fontSize: "15px",
-                lineHeight: 1.6,
-                color: "var(--color-text-secondary)",
-                maxWidth: "560px",
-                margin: "0 auto",
-              }}
-            >
-              {header.subtitle}
-            </p>
-          </div>
+          <SectionHeading
+            eyebrow={header.eyebrow}
+            heading={header.heading}
+            subtitle={header.subtitle}
+            rightSlot={
+              <Link
+                href={header.ctaHref || "/faq"}
+                className="faq-preview-all-link"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "8px",
+                  padding: "11px 18px",
+                  borderRadius: "var(--radius-md)",
+                  border: "1px solid var(--color-border)",
+                  backgroundColor: "var(--color-surface)",
+                  color: "var(--brand-ink)",
+                  fontSize: "0.84375rem",
+                  fontWeight: 700,
+                  textDecoration: "none",
+                }}
+              >
+                <span>{header.ctaLabel}</span>
+                <ArrowRight size={15} aria-hidden="true" />
+              </Link>
+            }
+          />
         </Reveal>
 
         <Reveal delay={60}>
-          <div style={{ display: "flex", flexDirection: "column", gap: "12px", marginBottom: "36px" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
             {previewFaqs.map((faq) => (
               <details
                 key={faq.id}
@@ -66,40 +63,46 @@ export function FaqPreview({ landing }: { landing: LandingContent }) {
                 style={{
                   backgroundColor: "var(--color-surface)",
                   border: "1px solid var(--color-border)",
-                  borderRadius: "12px",
-                  padding: "18px 20px",
+                  borderRadius: "var(--radius-lg)",
+                  boxShadow: "var(--shadow-sm)",
+                  overflow: "hidden",
                 }}
               >
                 <summary
                   style={{
+                    padding: "20px 24px",
+                    fontFamily: "var(--font-display)",
+                    fontSize: "1.09375rem",
                     fontWeight: 600,
-                    fontSize: "16px",
                     color: "var(--brand-ink)",
-                    cursor: "pointer",
                     display: "flex",
-                    justifyContent: "space-between",
                     alignItems: "center",
-                    gap: "12px",
-                    listStyle: "none",
+                    justifyContent: "space-between",
+                    gap: "16px",
+                    lineHeight: 1.35,
                   }}
                 >
                   <span>{faq.question}</span>
-                  <ChevronDown size={18} style={{ color: "var(--brand-brick)", flexShrink: 0 }} />
+                  <ChevronDown
+                    size={18}
+                    aria-hidden="true"
+                    className="faq-chevron"
+                    style={{ color: "var(--brand-brick-dark)" }}
+                  />
                 </summary>
                 <div
                   className="faq-answer"
                   style={{
-                    marginTop: "12px",
-                    paddingTop: "12px",
+                    padding: "0 24px 20px",
                     borderTop: "1px solid var(--color-border-subtle)",
                   }}
                 >
                   <p
                     style={{
-                      fontSize: "14px",
-                      lineHeight: 1.6,
+                      fontSize: "0.90625rem",
+                      lineHeight: 1.68,
                       color: "var(--color-text-secondary)",
-                      margin: 0,
+                      margin: "14px 0 0 0",
                     }}
                   >
                     {faq.answer}
@@ -107,29 +110,6 @@ export function FaqPreview({ landing }: { landing: LandingContent }) {
                 </div>
               </details>
             ))}
-          </div>
-
-          <div style={{ textAlign: "center" }}>
-            <Link
-              href={header.ctaHref || "/faq"}
-              className="faq-preview-all-link"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: "8px",
-                fontSize: "15px",
-                fontWeight: 600,
-                color: "var(--brand-ink)",
-                textDecoration: "none",
-                padding: "10px 18px",
-                borderRadius: "var(--radius-md)",
-                border: "1px solid var(--brand-sage-border)",
-                backgroundColor: "var(--color-surface)",
-              }}
-            >
-              <span>{header.ctaLabel}</span>
-              <ArrowRight size={16} style={{ color: "var(--brand-brick)" }} />
-            </Link>
           </div>
         </Reveal>
       </div>
