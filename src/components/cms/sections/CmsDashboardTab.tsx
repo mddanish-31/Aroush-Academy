@@ -10,7 +10,9 @@ import {
   type EnquiryRecord,
   type EnquiryStatus,
 } from "@/lib/cms/enquiryStatus";
+import type { CmsSyncReport } from "@/lib/cms/sync/types";
 import { CmsCard } from "../CmsPrimitives";
+import { CmsSyncPanel } from "./CmsSyncPanel";
 
 export function CmsDashboardTab({
   draft,
@@ -27,6 +29,10 @@ export function CmsDashboardTab({
   onPublish,
   busy,
   canManageEnquiries = true,
+  syncReport = null,
+  syncBusy = false,
+  serverMode = false,
+  onRetrySync,
 }: {
   draft: CmsContent;
   hasUnpublishedChanges: boolean;
@@ -42,6 +48,10 @@ export function CmsDashboardTab({
   onPublish: () => Promise<void>;
   busy: boolean;
   canManageEnquiries?: boolean;
+  syncReport?: CmsSyncReport | null;
+  syncBusy?: boolean;
+  serverMode?: boolean;
+  onRetrySync?: () => Promise<void>;
 }) {
   const visibleCourses = draft.landing.courses.filter((c) => c.visible !== false).length;
   const visibleFaculty = draft.landing.faculty.filter((f) => f.visible !== false).length;
@@ -141,6 +151,13 @@ export function CmsDashboardTab({
           )}
         </div>
       </CmsCard>
+
+      <CmsSyncPanel
+        report={syncReport}
+        serverMode={serverMode}
+        busy={syncBusy}
+        onRetrySync={onRetrySync ?? (async () => {})}
+      />
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-6)" }}>
         {canManageEnquiries && (

@@ -1,9 +1,14 @@
 import "server-only";
 import { desc, eq } from "drizzle-orm";
-import { db } from "@/db";
 import { audit_logs } from "@/db/schema/audit";
 import { cms_media_assets } from "@/db/schema/cms";
 import type { SessionUser } from "@/lib/auth/session";
+import { persistLocalMediaAsset, readLocalMediaAssetBinary, removeLocalMediaAsset } from "./sync/mediaSync";
+
+async function getDb() {
+  const { db } = await import("@/db");
+  return db;
+}
 
 export const MAX_MEDIA_BYTES = 2 * 1024 * 1024;
 
@@ -61,6 +66,7 @@ function toSummary(row: {
 }
 
 export async function listMediaAssets(): Promise<MediaAssetSummary[]> {
+  const db = await getDb();
   const rows = await db
     .select({
       id: cms_media_assets.id,
@@ -100,6 +106,7 @@ export async function uploadMediaAsset(
   const width = Number.isInteger(meta.width) && (meta.width ?? 0) > 0 && (meta.width ?? 0) <= 6000 ? Number(meta.width) : 1200;
   const height = Number.isInteger(meta.height) && (meta.height ?? 0) > 0 && (meta.height ?? 0) <= 6000 ? Number(meta.height) : 800;
 
+  const db = await getDb();
   const asset = await db.transaction(async (tx) => {
     const [inserted] = await tx
       .insert(cms_media_assets)
@@ -134,6 +141,22 @@ export async function uploadMediaAsset(
     return toSummary(inserted);
   });
 
+  try {
+    persistLocalMediaAsset({
+      id: asset.id,
+      filename: asset.filename,
+      alt: asset.alt,
+      caption: asset.caption,
+      mimeType: asset.mimeType,
+      byteSize: asset.byteSize,
+      width: asset.width,
+      height: asset.height,
+      folder: asset.folder,
+      buffer,
+    });
+  } catch {
+  }
+
   return { ok: true as const, asset };
 }
 
@@ -143,6 +166,7 @@ export async function updateMediaAssetMeta(
   actor: SessionUser
 ) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false as const, error: "Invalid asset id." };
+  const db = await getDb();
   const [existing] = await db.select().from(cms_media_assets).where(eq(cms_media_assets.id, id)).limit(1);
   if (!existing) return { ok: false as const, error: "Asset not found." };
 
@@ -175,11 +199,28 @@ export async function updateMediaAssetMeta(
     source_portal: actor.role === "academy-admin" ? "admin" : "developer",
   });
 
+  try {
+    persistLocalMediaAsset({
+      id: updated.id,
+      filename: updated.filename,
+      alt: updated.alt,
+      caption: updated.caption,
+      mimeType: updated.mime_type,
+      byteSize: updated.byte_size,
+      width: updated.width,
+      height: updated.height,
+      folder: updated.folder,
+      buffer: Buffer.from(updated.data_base64, "base64"),
+    });
+  } catch {
+  }
+
   return { ok: true as const, asset: toSummary(updated) };
 }
 
 export async function deleteMediaAsset(id: string, actor: SessionUser) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false as const, error: "Invalid asset id." };
+  const db = await getDb();
   const [existing] = await db.select().from(cms_media_assets).where(eq(cms_media_assets.id, id)).limit(1);
   if (!existing) return { ok: false as const, error: "Asset not found." };
 
@@ -200,22 +241,61 @@ export async function deleteMediaAsset(id: string, actor: SessionUser) {
     });
   });
 
+  try {
+    removeLocalMediaAsset(id);
+  } catch {
+  }
+
   return { ok: true as const };
 }
 
 export async function getMediaAssetBinary(id: string) {
   if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-  const [row] = await db
-    .select({
-      mime_type: cms_media_assets.mime_type,
-      data_base64: cms_media_assets.data_base64,
-    })
-    .from(cms_media_assets)
-    .where(eq(cms_media_assets.id, id))
-    .limit(1);
-  if (!row) return null;
-  return {
-    mimeType: row.mime_type,
-    buffer: Buffer.from(row.data_base64, "base64"),
-  };
+  if (!process.env.DATABASE_URL?.trim()) {
+    return readLocalMediaAssetBinary(id);
+  }
+  try {
+    const db = await getDb();
+    const [row] = await db
+      .select({
+        id: cms_media_assets.id,
+        filename: cms_media_assets.filename,
+        alt: cms_media_assets.alt,
+        caption: cms_media_assets.caption,
+        mime_type: cms_media_assets.mime_type,
+        byte_size: cms_media_assets.byte_size,
+        width: cms_media_assets.width,
+        height: cms_media_assets.height,
+        folder: cms_media_assets.folder,
+        data_base64: cms_media_assets.data_base64,
+      })
+      .from(cms_media_assets)
+      .where(eq(cms_media_assets.id, id))
+      .limit(1);
+    if (!row) {
+      return readLocalMediaAssetBinary(id);
+    }
+    const buffer = Buffer.from(row.data_base64, "base64");
+    try {
+      persistLocalMediaAsset({
+        id: row.id,
+        filename: row.filename,
+        alt: row.alt,
+        caption: row.caption,
+        mimeType: row.mime_type,
+        byteSize: row.byte_size,
+        width: row.width,
+        height: row.height,
+        folder: row.folder,
+        buffer,
+      });
+    } catch {
+    }
+    return {
+      mimeType: row.mime_type,
+      buffer,
+    };
+  } catch {
+    return readLocalMediaAssetBinary(id);
+  }
 }

@@ -1,0 +1,1155 @@
+{
+  "schemaVersion": 1,
+  "publishedVersion": 13,
+  "exportedAt": "2026-12-13T16:56:34.778Z",
+  "contentChecksum": "dc12cdca8567aee840187b3f4bd6c83503aa97b02fa21af580075f2dc36cb026",
+  "pagesChecksum": "c1b2aab58b6ba7a8bf715e4d183310d3ff7417c8cf6b66242acf7ac87b3f6de2",
+  "content": {
+    "site": {
+      "siteName": "ArousH Academy",
+      "tagline": "Clear the concept. Then decode the question.",
+      "address": "1/1 Samsul Huda Road, near Jeebrail International School, Park Circus, Ballygunge, Kolkata, West Bengal 700017",
+      "phone": "098830 05641",
+      "phoneSecondary": "82408 16226",
+      "email": "aroushacademyazharsir@gmail.com",
+      "featureFlags": {
+        "showPricing": false,
+        "showSampleReviews": false
+      },
+      "socialLinks": [
+        {
+          "url": "https://facebook.com",
+          "label": "Follow ArousH Academy on Facebook",
+          "platform": "Facebook"
+        },
+        {
+          "url": "https://youtube.com",
+          "label": "Watch educational tutorials on YouTube",
+          "platform": "YouTube"
+        },
+        {
+          "url": "https://instagram.com",
+          "label": "Follow updates on Instagram",
+          "platform": "Instagram"
+        }
+      ],
+      "navGroups": [
+        {
+          "id": "about",
+          "items": [
+            {
+              "href": "/#about",
+              "icon": "BookOpen",
+              "title": "Our story",
+              "description": "Our foundation, core ethos, and teaching heritage under Azhar Sir."
+            },
+            {
+              "href": "/#campus",
+              "icon": "Building2",
+              "title": "Campus",
+              "description": "In-person learning center at Park Circus near Quest Mall."
+            }
+          ],
+          "title": "About"
+        },
+        {
+          "id": "programs",
+          "items": [
+            {
+              "href": "/#course-v-viii",
+              "icon": "GraduationCap",
+              "title": "Class V-VIII",
+              "description": "Middle school conceptual foundations in Science and Mathematics."
+            },
+            {
+              "href": "/#course-ix-x",
+              "icon": "Award",
+              "title": "Class IX-X",
+              "description": "Intensive board examination prep for ICSE, CBSE, and WB Board."
+            },
+            {
+              "href": "/#course-xi-xii",
+              "icon": "BookMarked",
+              "title": "Class XI-XII",
+              "description": "Higher secondary Commerce, Science, and Arts stream coaching."
+            }
+          ],
+          "title": "Programs"
+        },
+        {
+          "id": "why-aroush",
+          "items": [
+            {
+              "href": "/#method",
+              "icon": "Compass",
+              "title": "Method",
+              "description": "Mastering core chapter concepts before tackling question papers."
+            },
+            {
+              "href": "/#mock-tests",
+              "icon": "CheckCircle2",
+              "title": "Monthly mock tests",
+              "description": "Scheduled board-pattern evaluation with thorough feedback."
+            },
+            {
+              "href": "/#faculty",
+              "icon": "Users",
+              "title": "Faculty",
+              "description": "Dedicated subject specialists with dual-faculty Mathematics."
+            }
+          ],
+          "title": "Why ArousH"
+        },
+        {
+          "id": "admissions",
+          "items": [
+            {
+              "href": "/#enquiry",
+              "icon": "Send",
+              "title": "Enquire",
+              "description": "Submit an admission enquiry for upcoming academic sessions."
+            },
+            {
+              "href": "/#visit",
+              "icon": "MapPin",
+              "title": "Visit campus",
+              "description": "Counseling sessions and center visits at Samsul Huda Road."
+            },
+            {
+              "href": "/faq",
+              "icon": "HelpCircle",
+              "title": "FAQ",
+              "description": "Answers to common questions about admissions, fees, and batches."
+            }
+          ],
+          "title": "Admissions"
+        }
+      ],
+      "headerSubtitle": "Azhar Sir - Park Circus",
+      "logoUrl": "",
+      "logoMark": "A",
+      "faviconUrl": "",
+      "whatsappNumber": "",
+      "googleMapsUrl": "",
+      "footerDescription": "Premier academic coaching for Class V-XII across ICSE, CBSE, and West Bengal Board curricula. Concept-first teaching with dedicated subject specialists and intensive mathematics under Azhar Sir.",
+      "footerVisible": true,
+      "footerAdmissionsHeading": "Admissions Desk",
+      "footerAdmissionsText": "Interested in joining Aroush Academy?",
+      "footerCtaLabel": "Enquire Now!",
+      "footerCtaHref": "/#enquiry",
+      "footerBadgeText": "Premier Coaching by Azhar Sir",
+      "footer": {
+        "footerHomeVisible": true,
+        "footerPublicPagesVisible": true,
+        "illustrationUrl": "",
+        "illustrationVisible": true,
+        "illustrationWidthPx": 1200,
+        "illustrationHeightPx": 0,
+        "illustrationAlign": "center",
+        "wordmarkVisible": true,
+        "wordmarkText": "",
+        "wordmarkFontFamily": "besley",
+        "wordmarkFontSizePx": 100,
+        "wordmarkMaxWidthPx": 1280,
+        "wordmarkFontSizeScale": 100,
+        "wordmarkFontWeight": 900,
+        "wordmarkLetterSpacingEm": -0.045,
+        "wordmarkAlign": "center",
+        "wordmarkDesktopSizePx": 102,
+        "wordmarkTabletSizePx": 60,
+        "wordmarkMobileSizePx": 30,
+        "admissionsHeadingVisible": true,
+        "admissionsTextVisible": true,
+        "admissionsCtaVisible": true,
+        "socialVisible": true,
+        "socialHeading": "Connect",
+        "copyrightVisible": true,
+        "copyrightAutoYear": false,
+        "copyrightYear": "2026",
+        "badgeVisible": true,
+        "badgeIcon": "GraduationCap",
+        "design": {
+          "bgColor": "#A9573B",
+          "illustrationBgColor": "#F5F1E8",
+          "textColor": "#F5F1E8",
+          "secondaryTextColor": "#F5F1E8",
+          "socialBgColor": "#F5F1E8",
+          "socialFgColor": "#321B12",
+          "buttonBgColor": "#DCCDBB",
+          "buttonTextColor": "#321B12",
+          "borderColor": "#DCCDBB",
+          "typography": "default",
+          "spacing": "default",
+          "alignment": "default"
+        }
+      },
+      "copyrightText": "2026 Aroush Academy",
+      "showPhotoCredits": true,
+      "footerColumns": [
+        {
+          "id": "programs",
+          "links": [
+            {
+              "id": "p-1",
+              "href": "/#course-v-viii",
+              "label": "Class V-VIII (Foundation)"
+            },
+            {
+              "id": "p-2",
+              "href": "/#course-ix-x",
+              "label": "Class IX-X (Board Intensive)"
+            },
+            {
+              "id": "p-3",
+              "href": "/#course-xi-xii",
+              "label": "Class XI-XII (Commerce & Science)"
+            },
+            {
+              "id": "p-4",
+              "href": "/#course-xi-xii",
+              "label": "Class XI-XII (Humanities & Arts)"
+            }
+          ],
+          "title": "Programs"
+        },
+        {
+          "id": "academy",
+          "links": [
+            {
+              "id": "a-1",
+              "href": "/#about",
+              "label": "About ArousH Academy"
+            },
+            {
+              "id": "a-2",
+              "href": "/#method",
+              "label": "Teaching Methodology"
+            },
+            {
+              "id": "a-3",
+              "href": "/#faculty",
+              "label": "Faculty Specialists"
+            },
+            {
+              "id": "a-4",
+              "href": "/#enquiry",
+              "label": "Admission Enquiries"
+            },
+            {
+              "id": "a-5",
+              "href": "/faq",
+              "label": "Frequently Asked Questions"
+            }
+          ],
+          "title": "Academy"
+        }
+      ],
+      "openingHours": {
+        "enabled": false,
+        "heading": "Opening Hours",
+        "timezone": "IST (Asia/Kolkata)",
+        "note": "Open throughout the week with weekday evening and weekend batches by schedule.",
+        "items": [
+          {
+            "id": "mon-fri",
+            "note": "Evening school batches",
+            "hours": "4:00 PM - 8:30 PM",
+            "closed": false,
+            "dayLabel": "Monday - Friday"
+          },
+          {
+            "id": "sat",
+            "note": "Mock tests and doubt clearing",
+            "hours": "2:00 PM - 8:00 PM",
+            "closed": false,
+            "dayLabel": "Saturday"
+          },
+          {
+            "id": "sun",
+            "note": "Foundation and senior sessions",
+            "hours": "10:00 AM - 6:00 PM",
+            "closed": false,
+            "dayLabel": "Sunday"
+          }
+        ]
+      },
+      "design": {
+        "limestoneLight": "#F6F2EA",
+        "limestone": "#D8CCB8",
+        "limestoneMuted": "#EDE6D8",
+        "surface": "#FDFBF7",
+        "ink": "#2C241E",
+        "inkMuted": "#594D43",
+        "brick": "#A0523D",
+        "brickHover": "#87422F",
+        "brickDark": "#823F2D",
+        "sage": "#8E9382",
+        "sageDark": "#595E4F",
+        "sageDeep": "#3E4337",
+        "sageLight": "#E7EAE1",
+        "displayFont": "fraunces",
+        "bodyFont": "manrope",
+        "fontScale": "default"
+      },
+      "seo": {
+        "titleTemplate": "%s | ArousH Academy",
+        "defaultTitle": "ArousH Academy",
+        "defaultDescription": "Coaching for Class V to XII in Park Circus, Kolkata. ICSE, CBSE and West Bengal Board.",
+        "keywords": "ArousH Academy, Park Circus coaching, ICSE tuition Kolkata, CBSE coaching, Azhar Sir Mathematics",
+        "canonicalBaseUrl": "",
+        "ogImageUrl": "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&h=630&q=80",
+        "robotsAllowIndexing": true,
+        "disallowPaths": [
+          "/dashboard",
+          "/dashboard/",
+          "/login",
+          "/register",
+          "/api",
+          "/api/",
+          "/cms",
+          "/developer"
+        ]
+      },
+      "general": {
+        "legalName": "ArousH Academy (Azhar Sir)",
+        "academicSession": "2026-27",
+        "maintenanceEnabled": false,
+        "maintenanceTitle": "Scheduled Website Update",
+        "maintenanceMessage": "We are updating our academy information. For immediate admissions assistance, call 098830 05641 or email aroushacademyazharsir@gmail.com."
+      }
+    },
+    "hero": {
+      "headline": "Clear the concept. Then decode the question.",
+      "subheadline": "Coaching for Class V to XII in Park Circus, Kolkata. ICSE, CBSE and West Bengal Board.",
+      "primaryCta": {
+        "label": "Inquire for admissions",
+        "href": "#enquiry"
+      },
+      "secondaryCta": {
+        "label": "Explore courses",
+        "href": "#courses"
+      },
+      "gallery": [
+        {
+          "id": "media-hero-algebra",
+          "alt": "Stock photo of complex algebraic equations and formulas written with white chalk on a classroom board",
+          "url": "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "Roman Mager",
+          "height": 800,
+          "caption": "Step by step algebra on the board",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@roman_m"
+        },
+        {
+          "id": "media-hero-handwriting",
+          "alt": "Stock photo of student hands writing detailed mathematical solutions with pencil in an open notebook",
+          "url": "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&h=1000&q=80",
+          "kind": "image",
+          "width": 800,
+          "credit": "Green Chameleon",
+          "height": 1000,
+          "caption": "Daily step by step problem solving practice",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@greenchameleon"
+        },
+        {
+          "id": "media-hero-teacher",
+          "alt": "Stock photo of teacher demonstrating advanced calculus formulas and equations at classroom chalkboards",
+          "url": "https://images.unsplash.com/photo-1561089489-f13d5e730d72?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "Jeswin Thomas",
+          "height": 800,
+          "caption": "Teacher breaking down theorems at the board",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@jeswinthomas"
+        },
+        {
+          "id": "media-hero-exampaper",
+          "alt": "Stock photo of standardized mock examination paper and multiple-choice answer sheet with pencil on a desk",
+          "url": "https://images.unsplash.com/photo-1606326608606-aa0b62935f2b?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "Nguyen Dang Hoang Nhu",
+          "height": 800,
+          "caption": "Monthly mock test and answer sheet practice",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@hoangnhu"
+        },
+        {
+          "id": "media-hero-chemistry",
+          "alt": "Stock photo of laboratory glassware and scientific measuring apparatus on a secondary school science desk",
+          "url": "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&h=1000&q=80",
+          "kind": "image",
+          "width": 800,
+          "credit": "Hans Reniers",
+          "height": 1000,
+          "caption": "Chemistry lab basics and formula experiments",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@hansreniers"
+        },
+        {
+          "id": "media-hero-calculator",
+          "alt": "Stock photo of electronic desktop calculator on a study desk",
+          "url": "https://images.unsplash.com/photo-1587145820266-a5951ee6f620?auto=format&fit=crop&w=900&h=900&q=80",
+          "kind": "image",
+          "width": 900,
+          "credit": "Charles Deluvio",
+          "height": 900,
+          "caption": "Formula calculations and graphing practice",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@charlesdeluvio"
+        },
+        {
+          "id": "media-hero-classroom",
+          "alt": "Stock photo of school-age students seated at classroom wooden desks following instruction seen from behind",
+          "url": "https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "CDC",
+          "height": 800,
+          "caption": "Focused classroom instruction seen from behind",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@cdc"
+        }
+      ],
+      "showSubjectSummary": true
+    },
+    "landing": {
+      "pillars": [
+        {
+          "id": "p-concept",
+          "title": "Concept Before Question",
+          "number": "01",
+          "summary": "A chapter is opened up first - why the logic holds and how formulas originate. Only after deep conceptual absorption is the question paper taken apart.",
+          "visible": true
+        },
+        {
+          "id": "p-specialists",
+          "title": "Separate Teacher for Each Subject",
+          "number": "02",
+          "summary": "No single teacher carries the whole syllabus. Science, Accounts, Economics, Mathematics, and Languages are handled by dedicated subject specialists.",
+          "visible": true
+        },
+        {
+          "id": "p-dual-maths",
+          "title": "Maths 3 Days a Week (Dual Teachers)",
+          "number": "03",
+          "summary": "Maths gets dedicated weekly slots shared between two faculty members, ensuring challenging concepts are explained from multiple pedagogical angles.",
+          "visible": true
+        },
+        {
+          "id": "p-mock-tests",
+          "title": "Monthly Mock Tests and Revision",
+          "number": "04",
+          "summary": "Full monthly examinations identify weak areas while there is ample time to adjust. Finished chapters are actively revised rather than left behind.",
+          "visible": true
+        },
+        {
+          "id": "p-doubt-classes",
+          "title": "Dedicated Doubt-Clearing Sessions",
+          "number": "05",
+          "summary": "Time is reserved specifically for student questions so unresolved points from earlier lessons never accumulate into exam anxiety.",
+          "visible": true
+        },
+        {
+          "id": "p-three-boards",
+          "title": "Three Boards, One Cohesive Center",
+          "number": "06",
+          "summary": "ICSE, CBSE, and West Bengal Board learners sit in the same center, with every syllabus followed strictly according to its official curriculum guidelines.",
+          "visible": true
+        }
+      ],
+      "courses": [
+        {
+          "id": "course-v-viii",
+          "title": "Foundation Years",
+          "boards": "ICSE, CBSE & West Bengal Board",
+          "classes": "Class V-VIII",
+          "ctaHref": "#enquiry",
+          "visible": true,
+          "ctaLabel": "Enquire about Class V-VIII",
+          "mediaKey": "foundation",
+          "subjects": [
+            {
+              "name": "Mathematics",
+              "verified": false
+            },
+            {
+              "name": "General Science",
+              "verified": false
+            },
+            {
+              "name": "English Language & Literature",
+              "verified": false
+            },
+            {
+              "name": "Social Sciences",
+              "verified": false
+            }
+          ],
+          "description": "The entire school syllabus, subject by subject. Shaky fundamentals in middle school quietly turn into board exam struggles later, so these years emphasize conceptual grounding and problem-solving habits."
+        },
+        {
+          "id": "course-ix-x",
+          "title": "Board Intensive Preparation",
+          "boards": "ICSE, CBSE & West Bengal Board",
+          "classes": "Class IX-X",
+          "ctaHref": "#enquiry",
+          "visible": true,
+          "ctaLabel": "Enquire about Class IX-X",
+          "mediaKey": "secondaryScience",
+          "subjects": [
+            {
+              "name": "Mathematics",
+              "verified": true
+            },
+            {
+              "name": "Physics",
+              "verified": true
+            },
+            {
+              "name": "Chemistry",
+              "verified": true
+            },
+            {
+              "name": "Biology",
+              "verified": false
+            },
+            {
+              "name": "English",
+              "verified": false
+            },
+            {
+              "name": "Vernacular",
+              "verified": false
+            }
+          ],
+          "description": "Comprehensive board syllabus coverage with scheduled monthly mock tests, past paper dissection, and structured revision rounds built into routine classes so the final months remain calm."
+        },
+        {
+          "id": "course-xi-xii",
+          "title": "Higher Secondary Streams",
+          "boards": "ICSE, CBSE & West Bengal Board",
+          "classes": "Class XI-XII",
+          "ctaHref": "#enquiry",
+          "visible": true,
+          "ctaLabel": "Enquire about Class XI-XII",
+          "mediaKey": "higherSecondaryStreams",
+          "subjects": [
+            {
+              "name": "Accountancy",
+              "verified": true
+            },
+            {
+              "name": "Economics",
+              "verified": true
+            },
+            {
+              "name": "Mathematics",
+              "verified": true
+            },
+            {
+              "name": "Computer Science",
+              "verified": false
+            },
+            {
+              "name": "Humanities Papers",
+              "verified": false
+            }
+          ],
+          "description": "Specialized subject faculty for Commerce, Science, and Arts papers. Focuses on numerical clarity, ledger accuracy, conceptual theorems, and analytical long-answer decoding."
+        }
+      ],
+      "features": [
+        {
+          "id": "feat-boards",
+          "icon": "BookOpen",
+          "title": "Rigorous Multi-Board Preparation",
+          "description": "Separate batches strictly mapped to ICSE, CBSE, and West Bengal Board curriculum standards, marking rubrics, and examination patterns.",
+          "visible": true
+        },
+        {
+          "id": "feat-faculty",
+          "icon": "Users",
+          "title": "Dedicated Subject Specialists",
+          "description": "No single teacher carries the entire syllabus. Sciences, Accounts, Economics, Mathematics, and Languages are led by individual subject specialists.",
+          "visible": true
+        },
+        {
+          "id": "feat-maths",
+          "icon": "Compass",
+          "title": "Dual-Faculty Mathematics Routine",
+          "description": "Mathematics classes run three days a week with modules shared between two instructors, providing multiple pedagogical approaches to complex problem solving.",
+          "visible": true
+        },
+        {
+          "id": "feat-tests",
+          "icon": "CheckCircle2",
+          "title": "Scheduled Monthly Mock Tests",
+          "description": "Full monthly examinations designed around board question papers identify conceptual gaps early with ample time to correct them.",
+          "visible": true
+        },
+        {
+          "id": "feat-doubts",
+          "icon": "HelpCircle",
+          "title": "Dedicated In-Person Doubt Clearing",
+          "description": "Structured doubt-clearing sessions give students time to revisit questions from earlier lectures.",
+          "visible": true
+        },
+        {
+          "id": "feat-transparency",
+          "icon": "ClipboardCheck",
+          "title": "Parent Transparency and Attendance Logs",
+          "description": "Transparent attendance records, test score updates, and monthly fee receipts keep parents consistently informed of their ward's academic standing.",
+          "visible": true
+        }
+      ],
+      "faculty": [
+        {
+          "id": "fac-azhar",
+          "bio": "Head instructor and founder of ArousH Academy at Samsul Huda Road, Park Circus. Renowned for conceptual clarity, patience with difficult chapters, and systematic question breakdown.",
+          "name": "Azhar Sir",
+          "role": "Founder & Academic Director",
+          "visible": true,
+          "initials": "AS",
+          "subjects": "Mathematics & Academic Strategy",
+          "qualifications": ""
+        },
+        {
+          "id": "fac-maths2",
+          "bio": "Shares Class XI & XII mathematics modules with Azhar Sir, offering alternative conceptual perspectives so every student grasps multiple solution paths.",
+          "name": "Senior Mathematics Faculty",
+          "role": "Co-Instructor (Dual Faculty System)",
+          "visible": true,
+          "initials": "MF",
+          "subjects": "Advanced Mathematics & Geometry",
+          "qualifications": ""
+        },
+        {
+          "id": "fac-accounts",
+          "bio": "Handles balance sheet analysis, ledger principles, and micro/macro economics for higher secondary board candidates with rigorous sectional practice.",
+          "name": "Commerce & Accounts Faculty",
+          "role": "Senior Commerce Specialist",
+          "visible": true,
+          "initials": "AC",
+          "subjects": "Accountancy & Business Economics",
+          "qualifications": ""
+        },
+        {
+          "id": "fac-science",
+          "bio": "Directs laboratory diagram analysis, formula derivation, and monthly science mock papers for Class IX-X board aspirants across ICSE, CBSE, and WB Board.",
+          "name": "Science & Board Faculty",
+          "role": "Department Lead (Physical & Life Sciences)",
+          "visible": true,
+          "initials": "SC",
+          "subjects": "Physics, Chemistry & Biology",
+          "qualifications": ""
+        }
+      ],
+      "roles": [
+        {
+          "id": "role-admin",
+          "href": "/login",
+          "role": "Academy Admin",
+          "title": "Central Administration",
+          "description": "Batch scheduling, enrollment oversight, fee collections, faculty allocation, and system-wide audit logging."
+        },
+        {
+          "id": "role-teacher",
+          "href": "/login",
+          "role": "Teacher",
+          "title": "Faculty Workspace",
+          "description": "Daily attendance recording, mock exam marks entry, lesson pacers, and student performance oversight."
+        },
+        {
+          "id": "role-student",
+          "href": "/login",
+          "role": "Student",
+          "title": "Student Portal",
+          "description": "Weekly routine schedules, mock test results, report cards, digital ID passes, and syllabus roadmaps."
+        },
+        {
+          "id": "role-parent",
+          "href": "/login",
+          "role": "Parent",
+          "title": "Guardian Oversight",
+          "description": "Real-time attendance percentages, monthly tuition fee payment receipts, and academic scorecards for enrolled wards."
+        }
+      ],
+      "timeline": [
+        {
+          "title": "Consultation & Assessment",
+          "number": "01",
+          "description": "An in-person discussion with Azhar Sir evaluates current syllabus progress, school assessment scores, and board target areas.",
+          "visible": true
+        },
+        {
+          "title": "Subject & Batch Mapping",
+          "number": "02",
+          "description": "Students are placed into focused cohorts strictly partitioned by board curriculum standards: ICSE, CBSE, or West Bengal Board.",
+          "visible": true
+        },
+        {
+          "title": "Conceptual Lectures & Dual Maths",
+          "number": "03",
+          "description": "Rigorous formula derivation, chapter understanding from subject specialists, and dual-instructor mathematics three days a week.",
+          "visible": true
+        },
+        {
+          "title": "Monthly Mock Tests & Tracking",
+          "number": "04",
+          "description": "Full board-pattern mock examinations identify weak areas with detailed paper evaluations and timely revision rounds.",
+          "visible": true
+        }
+      ],
+      "faqs": [
+        {
+          "id": "faq-1",
+          "answer": "We offer comprehensive subject coaching for Class V through XII across ICSE, CBSE, and West Bengal Board curricula. Each board syllabus is covered strictly according to its official curriculum guidelines with separate batches.",
+          "visible": true,
+          "category": "Curriculum & Boards",
+          "question": "Which classes and boards are taught at ArousH Academy?",
+          "showOnHomepage": true
+        },
+        {
+          "id": "faq-2",
+          "answer": "Mathematics classes are scheduled three days a week and shared between two instructors, led by Azhar Sir. This dual-teacher approach ensures students receive multiple pedagogical angles on challenging concepts, rigorous formula derivations, and thorough question breakdown.",
+          "visible": true,
+          "category": "Teaching Methodology",
+          "question": "How does the dual-faculty mathematics coaching work?",
+          "showOnHomepage": true
+        },
+        {
+          "id": "faq-3",
+          "answer": "Yes. Full monthly mock tests strictly following board examination patterns are conducted to assess conceptual absorption. Weak areas are identified early so targeted revisions take place well before final board exams.",
+          "visible": true,
+          "category": "Assessments & Revision",
+          "question": "Are mock examinations conducted regularly?",
+          "showOnHomepage": true
+        },
+        {
+          "id": "faq-4",
+          "answer": "You can submit an inquiry through our admissions form, call Azhar Sir directly at 098830 05641 or 82408 16226, or visit our campus at 1/1 Samsul Huda Road, Park Circus (near Quest Mall) during operating hours.",
+          "visible": true,
+          "category": "Admissions & Campus",
+          "question": "How do I visit the Park Circus center or check batch availability?",
+          "showOnHomepage": true
+        }
+      ],
+      "reviews": [],
+      "customSections": [],
+      "sectionOrder": [
+        "hero",
+        "courses",
+        "what-we-teach",
+        "mock-tests",
+        "method",
+        "faculty",
+        "about",
+        "reviews",
+        "faq-preview",
+        "enquiry",
+        "pricing",
+        "final-cta"
+      ],
+      "sectionVisibility": {
+        "hero": true,
+        "courses": true,
+        "what-we-teach": true,
+        "mock-tests": true,
+        "method": true,
+        "faculty": true,
+        "about": true,
+        "reviews": true,
+        "faq-preview": true,
+        "enquiry": true,
+        "pricing": true,
+        "final-cta": false
+      },
+      "sectionHeaders": {
+        "whatWeTeach": {
+          "eyebrow": "Subject Directory",
+          "heading": "What We Teach",
+          "subtitle": "Explore specialized subject batches led by dedicated subject faculty across ICSE, CBSE, and West Bengal Board syllabi.",
+          "emptySubjectLinkLabel": "Ask us about this class"
+        },
+        "about": {
+          "eyebrow": "Academic Ethos",
+          "heading": "Mastering the underlying principle before tackling question papers.",
+          "subtitle": "Quiet, structured classroom instruction at Park Circus built around direct mentorship and steady conceptual clarity.",
+          "campusCaption": "In-person study environment at Park Circus center, equipped for focused batch instruction.",
+          "campusMediaUrl": "https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=1200&h=800&q=80"
+        },
+        "courses": {
+          "eyebrow": "Academic Divisions",
+          "heading": "Structured divisions tailored to official board standards.",
+          "subtitle": "Three progressive learning tracks from middle-school fundamentals to Class X and Class XII board readiness."
+        },
+        "method": {
+          "eyebrow": "Academic Framework",
+          "heading": "Systematic teaching architecture designed for long-term retention.",
+          "subtitle": "Separate subject specialists, three-day dual-teacher mathematics, and consistent parent reporting under one roof."
+        },
+        "faculty": {
+          "eyebrow": "Academic Faculty",
+          "heading": "Dedicated mentors with separate specialists for each paper.",
+          "subtitle": "Led by Azhar Sir at our Park Circus center, with experienced specialists handling dedicated subjects."
+        },
+        "mockTests": {
+          "eyebrow": "Academic Trajectory",
+          "heading": "A measured, four-stage progression from induction to examination.",
+          "subtitle": "Every student moves through consultation, batch mapping, conceptual instruction, and monthly mock evaluations."
+        },
+        "reviews": {
+          "eyebrow": "Student and Parent Feedback",
+          "heading": "Verified perspectives from our learning community.",
+          "subtitle": "Reflections shared by students and families across ICSE, CBSE, and West Bengal Board batches."
+        },
+        "enquiry": {
+          "eyebrow": "Admissions Enquiry",
+          "heading": "Come and observe a lecture before making a decision.",
+          "subtitle": "Speak with Azhar Sir in person or send an enquiry to arrange an assessment and trial lecture at Park Circus.",
+          "introText": "In-person academic consultations are held at our Park Circus campus with Azhar Sir to review syllabus requirements and discuss student goals."
+        },
+        "faqPreview": {
+          "eyebrow": "Academic Questions",
+          "heading": "Frequently Asked Questions",
+          "subtitle": "Essential information on batch allocations, dual-faculty routines, and campus visits.",
+          "ctaLabel": "View full knowledge base and FAQ",
+          "ctaHref": "/faq"
+        },
+        "finalCta": {
+          "heading": "Start with conceptual clarity this academic year.",
+          "description": "Schedule a consultation at our Park Circus campus and observe a lecture before enrolling.",
+          "ctaLabel": "Inquire for admissions",
+          "ctaHref": "#enquiry"
+        }
+      },
+      "enquiryForm": {
+        "enabled": true,
+        "disabledMessage": "Online admissions enquiry is currently paused. Please call 098830 05641 or visit our Park Circus campus directly.",
+        "studentNameLabel": "Student Full Name *",
+        "studentNamePlaceholder": "e.g. Farhan Ahmed",
+        "contactNumberLabel": "Parent / Guardian Contact Number *",
+        "contactNumberPlaceholder": "10-digit mobile number",
+        "showEmailField": false,
+        "emailLabel": "Email Address (Optional)",
+        "emailPlaceholder": "parent@example.com",
+        "requireEmail": false,
+        "targetClassLabel": "Target Class",
+        "classOptions": [
+          "Class V",
+          "Class VI",
+          "Class VII",
+          "Class VIII",
+          "Class IX",
+          "Class X",
+          "Class XI",
+          "Class XII"
+        ],
+        "targetBoardLabel": "Board",
+        "boardOptions": [
+          "ICSE",
+          "CBSE",
+          "West Bengal Board"
+        ],
+        "notesLabel": "Academic Focus / Notes (Optional)",
+        "notesPlaceholder": "e.g. Focus needed in ICSE Mathematics and Physics",
+        "submitButtonLabel": "Submit Admissions Enquiry",
+        "submittingLabel": "Submitting...",
+        "successTitle": "Enquiry Received",
+        "successMessage": "Thank you. Your inquiry has been received by our admissions desk. We will contact you shortly.",
+        "offlineMessage": "Online inquiry submission could not be completed. Please contact our admissions desk directly at 098830 05641 or 82408 16226, or email aroushacademyazharsir@gmail.com."
+      }
+    },
+    "media": {
+      "heroGallery": [
+        {
+          "id": "media-hero-algebra",
+          "alt": "Stock photo of complex algebraic equations and formulas written with white chalk on a classroom board",
+          "url": "https://images.unsplash.com/photo-1635070041078-e363dbe005cb?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "Roman Mager",
+          "height": 800,
+          "caption": "Step by step algebra on the board",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@roman_m"
+        },
+        {
+          "id": "media-hero-handwriting",
+          "alt": "Stock photo of student hands writing detailed mathematical solutions with pencil in an open notebook",
+          "url": "https://images.unsplash.com/photo-1434030216411-0b793f4b4173?auto=format&fit=crop&w=800&h=1000&q=80",
+          "kind": "image",
+          "width": 800,
+          "credit": "Green Chameleon",
+          "height": 1000,
+          "caption": "Daily step by step problem solving practice",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@greenchameleon"
+        },
+        {
+          "id": "media-hero-teacher",
+          "alt": "Stock photo of teacher demonstrating advanced calculus formulas and equations at classroom chalkboards",
+          "url": "https://images.unsplash.com/photo-1561089489-f13d5e730d72?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "Jeswin Thomas",
+          "height": 800,
+          "caption": "Teacher breaking down theorems at the board",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@jeswinthomas"
+        },
+        {
+          "id": "media-hero-exampaper",
+          "alt": "Stock photo of standardized mock examination paper and multiple-choice answer sheet with pencil on a desk",
+          "url": "https://images.unsplash.com/photo-1606326608606-aa0b62935f2b?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "Nguyen Dang Hoang Nhu",
+          "height": 800,
+          "caption": "Monthly mock test and answer sheet practice",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@hoangnhu"
+        },
+        {
+          "id": "media-hero-chemistry",
+          "alt": "Stock photo of laboratory glassware and scientific measuring apparatus on a secondary school science desk",
+          "url": "https://images.unsplash.com/photo-1532094349884-543bc11b234d?auto=format&fit=crop&w=800&h=1000&q=80",
+          "kind": "image",
+          "width": 800,
+          "credit": "Hans Reniers",
+          "height": 1000,
+          "caption": "Chemistry lab basics and formula experiments",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@hansreniers"
+        },
+        {
+          "id": "media-hero-calculator",
+          "alt": "Stock photo of electronic desktop calculator on a study desk",
+          "url": "https://images.unsplash.com/photo-1587145820266-a5951ee6f620?auto=format&fit=crop&w=900&h=900&q=80",
+          "kind": "image",
+          "width": 900,
+          "credit": "Charles Deluvio",
+          "height": 900,
+          "caption": "Formula calculations and graphing practice",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@charlesdeluvio"
+        },
+        {
+          "id": "media-hero-classroom",
+          "alt": "Stock photo of school-age students seated at classroom wooden desks following instruction seen from behind",
+          "url": "https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "CDC",
+          "height": 800,
+          "caption": "Focused classroom instruction seen from behind",
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@cdc"
+        }
+      ],
+      "campus": [
+        {
+          "id": "media-campus-desks",
+          "alt": "Stock photo of bright academic classroom with wooden student desks facing an instructional whiteboard",
+          "url": "https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "MChe Lee",
+          "height": 800,
+          "isStock": true,
+          "creditUrl": "https://unsplash.com/@mchelee"
+        },
+        {
+          "id": "media-campus-hall",
+          "alt": "Stock photo of spacious academic study hall with wooden student desks facing instruction area",
+          "url": "https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=1200&h=800&q=80",
+          "kind": "image",
+          "width": 1200,
+          "credit": "Unsplash Contributor",
+          "height": 800,
+          "isStock": true,
+          "creditUrl": "https://unsplash.com"
+        }
+      ],
+      "courses": {
+        "foundation": {
+          "id": "media-course-foundation",
+          "kind": "image",
+          "url": "https://images.unsplash.com/photo-1497633762265-9d179a990aa6?auto=format&fit=crop&w=1200&h=800&q=80",
+          "alt": "Stock photo of neatly stacked school foundation textbooks and notebooks on a study desk",
+          "width": 1200,
+          "height": 800,
+          "credit": "Kimberly Farmer",
+          "creditUrl": "https://unsplash.com/@kimberlyfarmer",
+          "isStock": true
+        },
+        "secondaryScience": {
+          "id": "media-course-science",
+          "kind": "image",
+          "url": "https://images.unsplash.com/photo-1507668077129-56e32842fceb?auto=format&fit=crop&w=1200&h=800&q=80",
+          "alt": "Stock photo of laboratory test tubes with scientific reagent solutions on a secondary chemistry workbench",
+          "width": 1200,
+          "height": 800,
+          "credit": "Chokniti Khongchum",
+          "creditUrl": "https://unsplash.com/@chokniti",
+          "isStock": true
+        },
+        "higherSecondaryStreams": {
+          "id": "media-course-higher-secondary",
+          "kind": "image",
+          "url": "https://images.unsplash.com/photo-1596495577886-d920f1fb7238?auto=format&fit=crop&w=1200&h=800&q=80",
+          "alt": "Stock photo of hand solving calculus integrals and physics diagrams on a whiteboard with a marker",
+          "width": 1200,
+          "height": 800,
+          "credit": "Jeswin Thomas",
+          "creditUrl": "https://unsplash.com/@jeswinthomas",
+          "isStock": true
+        }
+      },
+      "og": {
+        "id": "media-og-cover",
+        "kind": "image",
+        "url": "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&h=630&q=80",
+        "alt": "Stock photo of open school textbooks, study notebooks, and learning supplies arranged on a desk",
+        "width": 1200,
+        "height": 630,
+        "credit": "Element5 Digital",
+        "creditUrl": "https://unsplash.com/@element5digital",
+        "isStock": true
+      }
+    }
+  },
+  "pages": [
+    {
+      "id": "sys-faq",
+      "slug": "faq",
+      "title": "Frequently Asked Questions",
+      "eyebrow": "Admissions and Academic Guidance",
+      "summary": "Clear answers about our coaching programs, board syllabi, faculty structure, monthly mock testing, and admissions at Park Circus.",
+      "sections": [],
+      "seo": {
+        "title": "Frequently Asked Questions - ArousH Academy",
+        "description": "Comprehensive FAQ covering admissions, curriculum, dual-faculty maths, mock tests, and parent oversight at ArousH Academy, Park Circus.",
+        "ogImageUrl": "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&h=630&q=80",
+        "noIndex": false
+      },
+      "status": "published",
+      "isSystem": true,
+      "showInNav": true,
+      "navGroupId": "admissions",
+      "lastUpdatedLabel": "November 2026"
+    },
+    {
+      "id": "sys-privacy",
+      "slug": "privacy",
+      "title": "Privacy Notice",
+      "eyebrow": "Student and Parent Privacy",
+      "summary": "How the current website and account portal handle information. The academy must review and approve a complete privacy policy before launch.",
+      "sections": [
+        {
+          "id": "information",
+          "heading": "Information entered into the portal",
+          "paragraphs": [
+            "Student registration asks for student and guardian details. An academy administrator reviews registrations before creating active accounts. Account and session information is used to provide role-specific access.",
+            "When the corresponding portal feature is enabled, the system may store enrollment, attendance, academic and fee records. The information visible to a signed-in user depends on their account and linked student records."
+          ]
+        },
+        {
+          "id": "payments",
+          "heading": "Payment references",
+          "paragraphs": [
+            "A submitted UPI reference remains pending until an academy administrator manually records settlement verification. The portal does not treat an app return or screenshot as proof of payment."
+          ]
+        },
+        {
+          "id": "storage",
+          "heading": "Storage and access",
+          "paragraphs": [
+            "The account portal uses a session cookie. Signed-in student, parent, teacher and administrator views have different access rules. The academy has not yet published an approved retention schedule, privacy contact or hosted backup and monitoring arrangements.",
+            "Do not enter sensitive information into a feature marked unavailable. Private file uploads are unavailable until authorized storage is configured."
+          ]
+        },
+        {
+          "id": "contact",
+          "heading": "Questions and corrections",
+          "paragraphs": [
+            "Use the contact information on the website to ask the academy about access to, or correction of, account information. A formal request process and complete privacy terms require academy approval before production launch."
+          ]
+        }
+      ],
+      "seo": {
+        "title": "Privacy Policy",
+        "description": "Current privacy notice for the ArousH Academy website and account portal.",
+        "ogImageUrl": "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&h=630&q=80",
+        "noIndex": false
+      },
+      "status": "published",
+      "isSystem": true,
+      "showInNav": false,
+      "navGroupId": "admissions",
+      "lastUpdatedLabel": "November 15, 2026"
+    },
+    {
+      "id": "sys-terms",
+      "slug": "terms",
+      "title": "Portal Use Information",
+      "eyebrow": "Legal and Governance",
+      "summary": "Current account and payment portal behaviour. Academy-approved enrollment, fee, refund and legal terms remain to be published.",
+      "sections": [
+        {
+          "id": "accounts",
+          "heading": "Accounts",
+          "paragraphs": [
+            "Students may request registration. An academy administrator reviews a request before an account becomes active. Parents and teachers receive access only after the academy creates or links their accounts.",
+            "Keep account credentials private and contact the academy if you suspect that someone else has access to your account."
+          ]
+        },
+        {
+          "id": "fees",
+          "heading": "Fees and payment status",
+          "paragraphs": [
+            "Fee amounts and due dates are entered by an authorized administrator for individual enrollments. The portal does not publish a general fee schedule, refund policy or proration rule.",
+            "Cash payments are recorded by an administrator. UPI references are submitted for manual review and do not reduce a balance until an administrator records settlement verification. Ask the academy to resolve a disputed or mistaken entry."
+          ]
+        },
+        {
+          "id": "academic",
+          "heading": "Academic information",
+          "paragraphs": [
+            "Portal academic records reflect information entered by authorized academy users. Contact the academy about a correction. A feature marked unavailable does not provide a live academy record."
+          ]
+        },
+        {
+          "id": "approved-terms",
+          "heading": "Academy terms",
+          "paragraphs": [
+            "The academy must supply and approve its legal entity details, enrollment terms, fee and refund policy, grievance contact and any required privacy notices before production publication. This page does not replace those agreed terms."
+          ]
+        },
+        {
+          "id": "media-attributions",
+          "heading": "Photography attributions",
+          "paragraphs": [
+            "Representative stock campus and learning photographs used prior to full academy photography replacement are provided under open photography licences from Unsplash contributors: CDC, Charles Deluvio, Chokniti Khongchum, Element5 Digital, Green Chameleon, Hans Reniers, Jeswin Thomas, Kimberly Farmer, MChe Lee, Nguyen Dang Hoang Nhu, Roman Mager, and the Unsplash community."
+          ]
+        }
+      ],
+      "seo": {
+        "title": "Terms of Use and Conditions",
+        "description": "Current portal use information for ArousH Academy. Academy-approved legal terms are pending.",
+        "ogImageUrl": "https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=1200&h=630&q=80",
+        "noIndex": false
+      },
+      "status": "published",
+      "isSystem": true,
+      "showInNav": false,
+      "navGroupId": "admissions",
+      "lastUpdatedLabel": "November 15, 2026"
+    }
+  ]
+}

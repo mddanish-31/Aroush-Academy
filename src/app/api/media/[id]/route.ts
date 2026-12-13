@@ -10,7 +10,7 @@ export async function GET(
   if (!asset) {
     return new NextResponse("Not found", { status: 404 });
   }
-  return new NextResponse(asset.buffer, {
+  return new NextResponse(new Uint8Array(asset.buffer), {
     status: 200,
     headers: {
       "Content-Type": asset.mimeType,

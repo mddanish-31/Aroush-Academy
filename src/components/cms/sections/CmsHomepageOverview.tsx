@@ -313,38 +313,6 @@ export function CmsHomepageOverview({
               </div>
             );
           })}
-
-          <div
-            style={{
-              border: "1px solid var(--color-border)",
-              borderRadius: "var(--radius-md)",
-              padding: "14px 16px",
-              backgroundColor: "var(--brand-sage-light)",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              gap: "16px",
-              flexWrap: "wrap",
-            }}
-          >
-            <div>
-              <strong style={{ fontSize: "14px", color: "var(--brand-ink)", display: "block", marginBottom: "2px" }}>
-                I. Footer &amp; Top Header Navigation
-              </strong>
-              <span style={{ fontSize: "12.5px", color: "var(--color-text-secondary)" }}>
-                Persistent footer columns, social links, copyright notice, photo credits toggle, and dropdown navigation.
-              </span>
-            </div>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => onSelectSubTab("footer")}
-              style={{ fontSize: "12px", padding: "6px 12px" }}
-            >
-              <span>Edit Footer &amp; Nav</span>
-              <ArrowRight size={13} />
-            </button>
-          </div>
         </div>
       </CmsCard>
     </div>

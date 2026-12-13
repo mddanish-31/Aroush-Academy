@@ -7,7 +7,6 @@ import { CmsFacultyExperienceEditor } from "./CmsFacultyExperienceEditor";
 import { CmsFaqEnquiryEditor } from "./CmsFaqEnquiryEditor";
 import { CmsHomepageOverview } from "./CmsHomepageOverview";
 import { CmsMethodologyFeaturesEditor } from "./CmsMethodologyFeaturesEditor";
-import { CmsNavigationManager } from "./CmsNavigationManager";
 import { CmsProgramsSubjectsEditor } from "./CmsProgramsSubjectsEditor";
 
 export type HomepageCmsSubTab =
@@ -20,7 +19,6 @@ export type HomepageCmsSubTab =
   | "experience"
   | "faqs"
   | "enquiry"
-  | "footer"
   | "reviews"
   | "hero-protected"
   | "custom";
@@ -87,8 +85,6 @@ export function CmsHomepageTab({
           onJumpSection={onJumpSection}
         />
       );
-    case "footer":
-      return <CmsNavigationManager draft={draft} onUpdateDraft={onUpdateDraft} />;
     default:
       return (
         <CmsHomepageOverview

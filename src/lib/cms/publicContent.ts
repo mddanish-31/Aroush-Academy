@@ -1,18 +1,18 @@
 import "server-only";
 import type { CmsPageData } from "@/content/types";
 import { isCmsDatabaseEnabled } from "@/lib/auth/mode";
-import { initialCmsContent, type CmsContent } from "./content";
-import { DEFAULT_SYSTEM_PAGES } from "./defaults";
+import type { CmsContent } from "./content";
 import { readPublishedPages } from "./pagesStore";
 import { readPublishedCms } from "./store";
+import { readFallbackCmsContent, readFallbackCmsPages } from "./sync/snapshot";
 
 export async function getPublicCms(): Promise<CmsContent> {
-  if (!isCmsDatabaseEnabled()) return initialCmsContent;
+  if (!isCmsDatabaseEnabled()) return readFallbackCmsContent().content;
   return readPublishedCms();
 }
 
 export async function getPublicPages(): Promise<CmsPageData[]> {
-  if (!isCmsDatabaseEnabled()) return DEFAULT_SYSTEM_PAGES;
+  if (!isCmsDatabaseEnabled()) return readFallbackCmsPages().pages;
   return readPublishedPages();
 }
 

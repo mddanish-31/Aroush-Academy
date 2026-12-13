@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { ROLE_DEFAULT_ROUTES, ROLE_DISPLAY_NAMES } from "@/lib/auth/authTypes";
-import { siteSettings } from "@/content/site";
+import { siteSettings } from "@/content";
 import type { NavItem, SiteSettings } from "@/content/types";
 import { MotionToggle } from "@/lib/motion/MotionProvider";
 

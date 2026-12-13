@@ -7,8 +7,10 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  Compass,
   Eye,
   FileText,
   Globe,
@@ -16,14 +18,17 @@ import {
   LayoutDashboard,
   Layers,
   Palette,
+  PanelBottom,
+  RotateCcw,
   Save,
   Send,
   UserCog,
 } from "lucide-react";
 import type { CmsPageData } from "@/content/types";
+import type { CmsSyncReport } from "@/lib/cms/sync/types";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { isServerAuthMode } from "@/lib/auth/mode";
-import { initialCmsContent, type CmsContent } from "@/lib/cms/content";
+import { initialCmsContent, validateFooterSiteSettings, type CmsContent } from "@/lib/cms/content";
 import {
   addDemoMedia,
   deleteDemoEnquiry,
@@ -50,7 +55,12 @@ import { CmsAccountTab } from "./sections/CmsAccountTab";
 import { CmsDashboardTab } from "./sections/CmsDashboardTab";
 import { CmsDesignTab } from "./sections/CmsDesignTab";
 import { CmsEnquiriesTab } from "./sections/CmsEnquiriesTab";
-import { CmsHomepageTab, type HomepageCmsSubTab } from "./sections/CmsHomepageTab";
+import { CmsFooterManager } from "./sections/CmsFooterManager";
+import {
+  CmsHomepageTab,
+  type HomepageCmsSubTab,
+} from "./sections/CmsHomepageTab";
+import { CmsNavigationManager } from "./sections/CmsNavigationManager";
 import { CmsPagesManager } from "./sections/CmsPagesManager";
 import {
   CmsSeoSettingsTab,
@@ -60,6 +70,8 @@ import {
 type GroupId =
   | "dashboard"
   | "homepage"
+  | "footer"
+  | "navigation"
   | "pages"
   | "enquiries"
   | "design"
@@ -89,12 +101,13 @@ const SIDEBAR_GROUPS: SidebarGroup[] = [
       { id: "experience", label: "6. Academy Experience" },
       { id: "faqs", label: "7. FAQ" },
       { id: "enquiry", label: "8. Admissions Enquiry" },
-      { id: "footer", label: "9. Footer & Header Nav" },
       { id: "reviews", label: "Optional: Reviews" },
       { id: "hero-protected", label: "Hero (Protected)" },
       { id: "custom", label: "Custom Blocks" },
     ],
   },
+  { id: "footer", label: "Footer Manager", icon: PanelBottom },
+  { id: "navigation", label: "Header Navigation", icon: Compass },
   { id: "pages", label: "Pages", icon: Globe },
   {
     id: "enquiries",
@@ -136,6 +149,8 @@ const SIDEBAR_GROUPS: SidebarGroup[] = [
 const DEFAULT_SUB: Record<GroupId, string> = {
   dashboard: "overview",
   homepage: "overview",
+  footer: "footer",
+  navigation: "header",
   pages: "pages",
   enquiries: "inbox",
   design: "theme",
@@ -146,8 +161,22 @@ const DEFAULT_SUB: Record<GroupId, string> = {
 const emptySubscribe = () => () => {};
 
 export function CmsWorkspace() {
+  const router = useRouter();
   const { user, isAuthenticated } = useAuth();
   const serverMode = isServerAuthMode();
+
+  const notifyServerLiveUpdate = useCallback(() => {
+    router.refresh();
+    if (typeof BroadcastChannel !== "undefined") {
+      try {
+        const channel = new BroadcastChannel("aroush-cms-sync");
+        channel.postMessage("refresh");
+        channel.close();
+      } catch {
+        return;
+      }
+    }
+  }, [router]);
   const isHydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -165,13 +194,17 @@ export function CmsWorkspace() {
   const [group, setGroup] = useState<GroupId>("dashboard");
   const [sub, setSub] = useState<string>("overview");
   const [draft, setDraft] = useState<CmsContent>(initialCmsContent);
+  const [publishedContent, setPublishedContent] =
+    useState<CmsContent>(initialCmsContent);
   const [version, setVersion] = useState(1);
   const [publishedVersion, setPublishedVersion] = useState(1);
   const [history, setHistory] = useState<CmsRevisionRow[]>([]);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [statusMessage, setStatusMessage] = useState("");
+  const [syncReport, setSyncReport] = useState<CmsSyncReport | null>(null);
 
   const [pages, setPages] = useState<CmsPageData[]>([]);
   const [mediaAssets, setMediaAssets] = useState<MediaAssetSummary[]>([]);
@@ -195,6 +228,7 @@ export function CmsWorkspace() {
       const cmsState = readDemoCmsState();
       const enqState = readDemoEnquiries();
       setDraft(cmsState.draft);
+      setPublishedContent(cmsState.published);
       setVersion(cmsState.version);
       setPublishedVersion(cmsState.publishedVersion);
       setHistory(
@@ -220,25 +254,39 @@ export function CmsWorkspace() {
     }
 
     try {
-      const [cmsRes, pagesRes, mediaRes, enqRes] = await Promise.all([
+      const [cmsRes, pagesRes, mediaRes, syncRes, enqRes] = await Promise.all([
         fetch("/api/cms", { cache: "no-store" }),
         fetch("/api/cms/pages", { cache: "no-store" }),
         fetch("/api/cms/media", { cache: "no-store" }),
+        fetch("/api/cms/sync", { cache: "no-store" }),
         isAdmin
           ? fetch("/api/admin/enquiries", { cache: "no-store" })
           : Promise.resolve(null),
       ]);
+      let fetchedSyncReport: CmsSyncReport | null = null;
+      if (syncRes.ok) {
+        const sData = await syncRes.json().catch(() => null);
+        if (sData?.report) {
+          fetchedSyncReport = sData.report as CmsSyncReport;
+          setSyncReport(fetchedSyncReport);
+        }
+      }
       if (cmsRes.ok) {
         const cmsData = await cmsRes.json();
         setDraft(cmsData.draft);
+        setPublishedContent(cmsData.published ?? cmsData.draft);
         setVersion(cmsData.version ?? 1);
         setPublishedVersion(cmsData.publishedVersion ?? 1);
         setHistory(Array.isArray(cmsData.history) ? cmsData.history : []);
-        setStatusMessage(
-          cmsData.version === cmsData.publishedVersion
-            ? "Published and synced"
-            : "Unpublished draft saved",
-        );
+        if (cmsData.version !== cmsData.publishedVersion) {
+          setStatusMessage("Unpublished draft saved");
+        } else if (fetchedSyncReport?.status === "sync_failed") {
+          setStatusMessage("Published in database, but snapshot export failed.");
+        } else if (fetchedSyncReport?.status === "sync_pending") {
+          setStatusMessage("Published in database; snapshot synchronization pending.");
+        } else {
+          setStatusMessage("Published and synced");
+        }
       }
       if (pagesRes.ok) {
         const pData = await pagesRes.json();
@@ -325,18 +373,29 @@ export function CmsWorkspace() {
     setStatusMessage("Unsaved edits in workspace");
   }
 
-  async function saveDraftNow(): Promise<{
+  async function saveDraftNow(targetDraft: CmsContent = draft): Promise<{
     ok: boolean;
     savedVersion: number;
   }> {
+    const footerErrs = validateFooterSiteSettings(targetDraft.site, {
+      allowDataImage: !serverMode,
+    });
+    if (footerErrs.length > 0) {
+      setStatusMessage(footerErrs[0]);
+      return { ok: false, savedVersion: version };
+    }
     setBusy(true);
     if (!serverMode) {
-      const next = saveDemoCmsDraft(draft);
+      const next = saveDemoCmsDraft(targetDraft);
       if (next.persisted === false) {
-        setStatusMessage("Browser storage quota reached. Remove large uploaded images before saving.");
+        setStatusMessage(
+          "Browser storage quota reached. Remove large uploaded images before saving.",
+        );
         setBusy(false);
         return { ok: false, savedVersion: version };
       }
+      setDraft(next.draft);
+      setPublishedContent(next.published);
       setVersion(next.version);
       setPublishedVersion(next.publishedVersion);
       setHistory(
@@ -356,15 +415,19 @@ export function CmsWorkspace() {
       const res = await fetch("/api/cms", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "save", version, draft }),
+        body: JSON.stringify({ action: "save", version, draft: targetDraft }),
       });
       const data = await res.json();
       if (!res.ok || !data?.ok) {
         if (res.status === 409) {
           await loadAllData();
-          setStatusMessage("Another update changed the draft version. Reloaded latest draft.");
+          setStatusMessage(
+            "Another update changed the draft version. Reloaded latest draft.",
+          );
         } else {
-          setStatusMessage("Invalid fields prevented saving draft. Check URLs and hex color codes.");
+          setStatusMessage(
+            "Invalid fields prevented saving draft. Check URLs and hex color codes.",
+          );
         }
         setBusy(false);
         return { ok: false, savedVersion: version };
@@ -383,15 +446,35 @@ export function CmsWorkspace() {
     }
   }
 
+  async function revertToPublished() {
+    const reverted = structuredClone(publishedContent);
+    setDraft(reverted);
+    const saved = await saveDraftNow(reverted);
+    if (saved.ok) {
+      setStatusMessage("Reverted draft to published content.");
+    }
+  }
+
   async function publishLive() {
+    const footerErrs = validateFooterSiteSettings(draft.site, {
+      allowDataImage: !serverMode,
+    });
+    if (footerErrs.length > 0) {
+      setStatusMessage(footerErrs[0]);
+      return;
+    }
     setBusy(true);
     if (!serverMode) {
       const next = publishDemoCms(draft);
       if (next.persisted === false) {
-        setStatusMessage("Browser storage quota reached. Remove large uploaded images before publishing.");
+        setStatusMessage(
+          "Browser storage quota reached. Remove large uploaded images before publishing.",
+        );
         setBusy(false);
         return;
       }
+      setDraft(next.draft);
+      setPublishedContent(next.published);
       setVersion(next.version);
       setPublishedVersion(next.publishedVersion);
       setHistory(
@@ -423,9 +506,13 @@ export function CmsWorkspace() {
         if (!saveRes.ok || !saveData?.ok) {
           if (saveRes.status === 409) {
             await loadAllData();
-            setStatusMessage("Another update changed the draft version. Reloaded latest draft.");
+            setStatusMessage(
+              "Another update changed the draft version. Reloaded latest draft.",
+            );
           } else {
-            setStatusMessage("Could not save pending changes before publishing. Check URLs and color values.");
+            setStatusMessage(
+              "Could not save pending changes before publishing. Check URLs and color values.",
+            );
           }
           setBusy(false);
           return;
@@ -441,11 +528,16 @@ export function CmsWorkspace() {
       const pubData = await pubRes.json();
       if (!pubRes.ok || !pubData?.ok) {
         if (pubRes.status === 409) await loadAllData();
-        setStatusMessage("Publish could not be completed.");
+        setStatusMessage(pubData?.detail || "Publish could not be completed.");
       } else {
         setDirty(false);
-        setStatusMessage("Published live to website.");
         await loadAllData();
+        if (pubData.sync && !pubData.sync.ok) {
+          setStatusMessage("Published to database, but source snapshot export failed. Retry sync in Overview.");
+        } else {
+          setStatusMessage("Published live to website and synced.");
+        }
+        notifyServerLiveUpdate();
       }
     } catch {
       setStatusMessage("Publish request failed.");
@@ -459,6 +551,7 @@ export function CmsWorkspace() {
     if (!serverMode) {
       const next = rollbackDemoCms(revisionId);
       setDraft(next.draft);
+      setPublishedContent(next.published);
       setVersion(next.version);
       setPublishedVersion(next.publishedVersion);
       setHistory(
@@ -482,13 +575,40 @@ export function CmsWorkspace() {
       });
       const data = await res.json();
       if (res.ok && data?.ok) {
-        setStatusMessage("Version restored and published.");
         await loadAllData();
+        if (data.sync && !data.sync.ok) {
+          setStatusMessage("Version restored in database, but snapshot export failed.");
+        } else {
+          setStatusMessage("Version restored, published, and synced.");
+        }
+        notifyServerLiveUpdate();
       } else {
-        setStatusMessage("Could not restore selected version.");
+        setStatusMessage(data?.detail || "Could not restore selected version.");
       }
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleRetrySync() {
+    if (!serverMode) return;
+    setSyncBusy(true);
+    try {
+      const res = await fetch("/api/cms/sync", { method: "POST" });
+      const data = await res.json().catch(() => null);
+      if (data?.report) {
+        setSyncReport(data.report as CmsSyncReport);
+      }
+      if (res.ok && data?.ok) {
+        setStatusMessage("Snapshot synchronized with published database content.");
+        notifyServerLiveUpdate();
+      } else {
+        setStatusMessage(data?.report?.lastError || data?.error || "Synchronization failed.");
+      }
+    } catch {
+      setStatusMessage("Synchronization request failed.");
+    } finally {
+      setSyncBusy(false);
     }
   }
 
@@ -505,6 +625,7 @@ export function CmsWorkspace() {
     const data = await res.json();
     if (!res.ok || !data?.ok) return false;
     await loadAllData();
+    notifyServerLiveUpdate();
     return true;
   }
 
@@ -518,6 +639,7 @@ export function CmsWorkspace() {
     });
     if (!res.ok) return false;
     await loadAllData();
+    notifyServerLiveUpdate();
     return true;
   }
 
@@ -535,7 +657,11 @@ export function CmsWorkspace() {
       reader.readAsDataURL(file);
     });
 
-    if (file.size <= 140 * 1024 || file.type === "image/gif" || file.type === "image/x-icon") {
+    if (
+      file.size <= 140 * 1024 ||
+      file.type === "image/gif" ||
+      file.type === "image/x-icon"
+    ) {
       return rawDataUrl;
     }
 
@@ -547,10 +673,16 @@ export function CmsWorkspace() {
         el.src = rawDataUrl;
       });
       const maxDim = 1200;
-      const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+      const scale = Math.min(
+        1,
+        maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1),
+      );
       const canvas = document.createElement("canvas");
       canvas.width = Math.max(1, Math.round((img.naturalWidth || 800) * scale));
-      canvas.height = Math.max(1, Math.round((img.naturalHeight || 600) * scale));
+      canvas.height = Math.max(
+        1,
+        Math.round((img.naturalHeight || 600) * scale),
+      );
       const ctx = canvas.getContext("2d");
       if (!ctx) return rawDataUrl;
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
@@ -567,9 +699,18 @@ export function CmsWorkspace() {
     alt?: string,
     caption?: string,
   ): Promise<MediaAssetSummary | null> {
-    const allowedTypes = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/x-icon", "image/vnd.microsoft.icon"];
+    const allowedTypes = [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/gif",
+      "image/x-icon",
+      "image/vnd.microsoft.icon",
+    ];
     if (!allowedTypes.includes(file.type)) {
-      throw new Error("Unsupported image format. Upload PNG, JPEG, WEBP, GIF, or ICO.");
+      throw new Error(
+        "Unsupported image format. Upload PNG, JPEG, WEBP, GIF, or ICO.",
+      );
     }
     if (file.size === 0 || file.size > 2 * 1024 * 1024) {
       throw new Error("Image must be between 1 byte and 2 MB.");
@@ -962,6 +1103,20 @@ export function CmsWorkspace() {
               <Eye size={14} />
               <span>{serverMode ? "Preview Draft" : "View Website"}</span>
             </a>
+            {hasUnpublished && (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy || loading}
+                onClick={() => {
+                  void revertToPublished();
+                }}
+                style={{ fontSize: "var(--text-xs)" }}
+              >
+                <RotateCcw size={14} />
+                <span>Revert to Published</span>
+              </button>
+            )}
             <button
               type="button"
               className="btn-soft"
@@ -1030,6 +1185,10 @@ export function CmsWorkspace() {
             onPublish={publishLive}
             busy={busy}
             canManageEnquiries={!serverMode || isAdmin}
+            syncReport={syncReport}
+            syncBusy={syncBusy}
+            serverMode={serverMode}
+            onRetrySync={handleRetrySync}
           />
         )}
 
@@ -1042,6 +1201,30 @@ export function CmsWorkspace() {
             onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
             onSelectSubTab={(nextSub) => setSub(nextSub)}
             onJumpSection={navigate}
+          />
+        )}
+
+        {group === "footer" && (
+          <CmsFooterManager
+            draft={draft}
+            publishedContent={publishedContent}
+            onUpdateDraft={handleDraftChange}
+            onRevertToPublished={() => void revertToPublished()}
+            onSaveDraft={() => saveDraftNow()}
+            onPublish={() => publishLive()}
+            mediaAssets={mediaAssets}
+            onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+            isServerMode={serverMode}
+            hasUnpublished={hasUnpublished}
+            busy={busy}
+            showActions={false}
+          />
+        )}
+
+        {group === "navigation" && (
+          <CmsNavigationManager
+            draft={draft}
+            onUpdateDraft={handleDraftChange}
           />
         )}
 

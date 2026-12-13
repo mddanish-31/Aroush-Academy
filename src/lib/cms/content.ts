@@ -1,4 +1,4 @@
-import { heroContent } from "@/content";
+import { heroBaselineContent as heroContent } from "@/content/hero";
 import { landingContent } from "@/content/landing";
 import { MEDIA } from "@/content/media";
 import { siteSettings } from "@/content/site";
@@ -10,7 +10,13 @@ import {
   DEFAULT_CUSTOM_SECTIONS,
   DEFAULT_DESIGN_TOKENS,
   DEFAULT_ENQUIRY_FORM,
+  DEFAULT_FOOTER_ADMISSIONS_HEADING,
+  DEFAULT_FOOTER_ADMISSIONS_TEXT,
+  DEFAULT_FOOTER_BADGE_TEXT,
   DEFAULT_FOOTER_COLUMNS,
+  DEFAULT_FOOTER_CONFIG,
+  DEFAULT_FOOTER_CTA_HREF,
+  DEFAULT_FOOTER_CTA_LABEL,
   DEFAULT_FOOTER_DESCRIPTION,
   DEFAULT_FULL_FAQS,
   DEFAULT_GENERAL_CONFIG,
@@ -20,7 +26,9 @@ import {
   DEFAULT_SECTION_ORDER,
   DEFAULT_SECTION_VISIBILITY,
   DEFAULT_SEO_CONFIG,
+  LEGACY_COPYRIGHT_TEXT,
   LEGACY_DEFAULT_SECTION_ORDER,
+  LEGACY_FOOTER_COLUMN_PRESETS,
 } from "./defaults";
 
 export interface CmsContent {
@@ -40,6 +48,13 @@ export const initialCmsContent: CmsContent = {
     whatsappNumber: "",
     googleMapsUrl: "",
     footerDescription: DEFAULT_FOOTER_DESCRIPTION,
+    footerVisible: true,
+    footerAdmissionsHeading: DEFAULT_FOOTER_ADMISSIONS_HEADING,
+    footerAdmissionsText: DEFAULT_FOOTER_ADMISSIONS_TEXT,
+    footerCtaLabel: DEFAULT_FOOTER_CTA_LABEL,
+    footerCtaHref: DEFAULT_FOOTER_CTA_HREF,
+    footerBadgeText: DEFAULT_FOOTER_BADGE_TEXT,
+    footer: DEFAULT_FOOTER_CONFIG,
     copyrightText: DEFAULT_COPYRIGHT_TEXT,
     showPhotoCredits: true,
     footerColumns: DEFAULT_FOOTER_COLUMNS,
@@ -82,6 +97,17 @@ function validLink(value: string, allowTelMail = false): boolean {
   }
 }
 
+export function isValidExternalHttpUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  try {
+    const url = new URL(trimmed);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export function validImageSource(value: string): boolean {
   if (value === "") return true;
   if (value.startsWith("/api/media/") || (value.startsWith("/") && !value.startsWith("//"))) return true;
@@ -91,6 +117,43 @@ export function validImageSource(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function validRasterDataImage(value: string): boolean {
+  return /^data:image\/(?:png|jpeg|webp|gif|x-icon|vnd\.microsoft\.icon);base64,[A-Za-z0-9+/=]+$/i.test(value.trim());
+}
+
+export type FooterRouteKind = "homepage" | "other";
+
+export function normalizeRoutePathname(
+  rawPathname: string | null | undefined,
+): string {
+  const withoutQuery = (rawPathname ?? "/").trim().split(/[?#]/)[0] ?? "";
+  const collapsed = `/${withoutQuery}`.replace(/\/+/g, "/");
+  if (collapsed === "/") return "/";
+  const trimmed = collapsed.replace(/\/+$/, "");
+  return trimmed || "/";
+}
+
+export function classifyFooterRoute(
+  rawPathname: string | null | undefined,
+): FooterRouteKind {
+  const normalized = normalizeRoutePathname(rawPathname).toLowerCase();
+  return normalized === "/" ? "homepage" : "other";
+}
+
+export function shouldRenderFooterForPath(
+  site: SiteSettings,
+  rawPathname: string | null | undefined,
+  options?: { forceShow?: boolean },
+): boolean {
+  if (options?.forceShow) return true;
+  const routeKind = classifyFooterRoute(rawPathname);
+  const legacyVisible = site.footerVisible !== false;
+  const homeVisible = site.footer?.footerHomeVisible ?? legacyVisible;
+  const publicPagesVisible =
+    site.footer?.footerPublicPagesVisible ?? legacyVisible;
+  return routeKind === "homepage" ? homeVisible : publicPagesVisible;
 }
 
 function mergeDeep<T>(base: T, raw: unknown): T {
@@ -132,6 +195,33 @@ export function hydrateCmsContent(raw: unknown): CmsContent {
       };
     }
   }
+  if (isRecord(raw) && isRecord(raw.site)) {
+    const rawFooterCols = raw.site.footerColumns;
+    if (
+      LEGACY_FOOTER_COLUMN_PRESETS.some(
+        (preset) => JSON.stringify(rawFooterCols) === JSON.stringify(preset),
+      )
+    ) {
+      hydrated.site.footerColumns = structuredClone(DEFAULT_FOOTER_COLUMNS);
+    }
+    const rawFooter = isRecord(raw.site.footer) ? raw.site.footer : undefined;
+    const legacyFooterVisible =
+      typeof raw.site.footerVisible === "boolean" ? raw.site.footerVisible : true;
+    const footerObj = { ...DEFAULT_FOOTER_CONFIG, ...(hydrated.site.footer ?? {}) };
+    if (rawFooter?.footerHomeVisible === undefined) {
+      footerObj.footerHomeVisible = legacyFooterVisible;
+    }
+    if (rawFooter?.footerPublicPagesVisible === undefined) {
+      footerObj.footerPublicPagesVisible = legacyFooterVisible;
+    }
+    hydrated.site.footer = footerObj;
+    hydrated.site.footerVisible =
+      footerObj.footerHomeVisible !== false || footerObj.footerPublicPagesVisible !== false;
+  }
+  if (isRecord(raw) && isRecord(raw.site) && raw.site.copyrightText === LEGACY_COPYRIGHT_TEXT) {
+    hydrated.site.copyrightText = DEFAULT_COPYRIGHT_TEXT;
+  }
+  hydrated.site.footerVisible = hydrated.site.footerVisible ?? true;
   hydrated.landing.faqs = hydrated.landing.faqs.map((faq, idx) => ({
     ...faq,
     visible: faq.visible ?? true,
@@ -174,6 +264,160 @@ function boundedStr(value: unknown, max = 3000): boolean {
   return typeof value === "string" && value.length <= max;
 }
 
+export function validateFooterSiteSettings(
+  site: SiteSettings,
+  options?: { allowDataImage?: boolean },
+): string[] {
+  const errors: string[] = [];
+  if (site.footerVisible !== undefined && typeof site.footerVisible !== "boolean") {
+    errors.push("Footer visibility must be a boolean.");
+  }
+  if (site.footerAdmissionsHeading !== undefined && !boundedStr(site.footerAdmissionsHeading, 120)) {
+    errors.push("Admissions heading must be under 120 characters.");
+  }
+  if (site.footerAdmissionsText !== undefined && !boundedStr(site.footerAdmissionsText, 300)) {
+    errors.push("Admissions supporting text must be under 300 characters.");
+  }
+  if (site.footerCtaLabel !== undefined && !boundedStr(site.footerCtaLabel, 80)) {
+    errors.push("CTA button label must be under 80 characters.");
+  }
+  if (site.footerCtaHref !== undefined && (!boundedStr(site.footerCtaHref, 300) || !validLink(site.footerCtaHref, true))) {
+    errors.push("CTA destination must be a valid URL, /path, or #section anchor.");
+  }
+  if (site.footerBadgeText !== undefined && !boundedStr(site.footerBadgeText, 120)) {
+    errors.push("Brand badge text must be under 120 characters.");
+  }
+  if (site.copyrightText !== undefined && !boundedStr(site.copyrightText, 160)) {
+    errors.push("Copyright text must be under 160 characters.");
+  }
+  if (site.footerColumns) {
+    if (!Array.isArray(site.footerColumns) || site.footerColumns.length > 6) {
+      errors.push("Footer columns list is invalid.");
+    } else {
+      for (const col of site.footerColumns) {
+        if (!col || !boundedStr(col.title, 80) || !Array.isArray(col.links) || col.links.length > 15) {
+          errors.push("Footer column format or link limit exceeded.");
+          continue;
+        }
+        for (const ln of col.links) {
+          if (!ln || !boundedStr(ln.label, 120) || !validLink(ln.href, true)) {
+            errors.push(`Footer link "${ln?.label || "Untitled"}" has an invalid destination URL.`);
+          }
+          if (ln && ln.enabled !== undefined && typeof ln.enabled !== "boolean") {
+            errors.push(`Footer link "${ln.label || "Untitled"}" enabled flag is invalid.`);
+          }
+        }
+      }
+    }
+  }
+  if (!Array.isArray(site.socialLinks) || site.socialLinks.length > 12) {
+    errors.push("Social links list is invalid.");
+  } else {
+    for (const social of site.socialLinks) {
+      if (!social || !boundedStr(social.platform, 60) || !boundedStr(social.label, 160) || !validLink(social.url)) {
+        errors.push(`Social profile URL for ${social?.platform || "platform"} must start with https:// or http://.`);
+      } else if (social.enabled === true && !isValidExternalHttpUrl(social.url)) {
+        errors.push(`Enabled social platform "${social.platform || "Social"}" requires a valid https:// or http:// URL.`);
+      }
+    }
+  }
+
+  const f = site.footer;
+  if (f) {
+    if (f.footerHomeVisible !== undefined && typeof f.footerHomeVisible !== "boolean") {
+      errors.push("Homepage footer visibility must be a boolean.");
+    }
+    if (f.footerPublicPagesVisible !== undefined && typeof f.footerPublicPagesVisible !== "boolean") {
+      errors.push("Public pages footer visibility must be a boolean.");
+    }
+    const illUrl = f.illustrationUrl ?? "";
+    const illValid = illUrl === "" || validImageSource(illUrl) || (Boolean(options?.allowDataImage) && validRasterDataImage(illUrl));
+    if (!illValid) {
+      errors.push("Footer illustration must be an uploaded media asset, /path, or https:// image URL.");
+    }
+    if (f.illustrationWidthPx !== undefined && (!Number.isFinite(f.illustrationWidthPx) || f.illustrationWidthPx < 80 || f.illustrationWidthPx > 1600)) {
+      errors.push("Footer illustration width must be between 80px and 1600px.");
+    }
+    if (f.illustrationHeightPx !== undefined && (!Number.isFinite(f.illustrationHeightPx) || f.illustrationHeightPx < 0 || f.illustrationHeightPx > 800)) {
+      errors.push("Footer illustration height must be 0 (Auto) or between 1px and 800px.");
+    }
+    if (f.illustrationAlign !== undefined && !["left", "center", "right"].includes(f.illustrationAlign)) {
+      errors.push("Footer illustration alignment is invalid.");
+    }
+    if (f.wordmarkText !== undefined && !boundedStr(f.wordmarkText, 80)) {
+      errors.push("Footer wordmark text must be under 80 characters.");
+    }
+    if (f.wordmarkFontFamily !== undefined && !["besley", "fraunces", "manrope"].includes(f.wordmarkFontFamily)) {
+      errors.push("Footer wordmark font family must be Besley Heavy, Fraunces, or Manrope.");
+    }
+    if (f.wordmarkFontSizePx !== undefined && (!Number.isFinite(f.wordmarkFontSizePx) || f.wordmarkFontSizePx < 36 || f.wordmarkFontSizePx > 160)) {
+      errors.push("Footer wordmark base font size must be between 36px and 160px.");
+    }
+    if (f.wordmarkMaxWidthPx !== undefined && (!Number.isFinite(f.wordmarkMaxWidthPx) || (f.wordmarkMaxWidthPx !== 0 && (f.wordmarkMaxWidthPx < 280 || f.wordmarkMaxWidthPx > 1600)))) {
+      errors.push("Footer wordmark max width must be 0 (Auto) or between 280px and 1600px.");
+    }
+    if (f.wordmarkFontSizeScale !== undefined && (!Number.isFinite(f.wordmarkFontSizeScale) || f.wordmarkFontSizeScale < 60 || f.wordmarkFontSizeScale > 140)) {
+      errors.push("Footer wordmark scale must be between 60% and 140%.");
+    }
+    if (f.wordmarkFontWeight !== undefined && ![700, 800, 900].includes(f.wordmarkFontWeight)) {
+      errors.push("Footer wordmark font weight must be 700, 800, or 900.");
+    }
+    if (f.wordmarkLetterSpacingEm !== undefined && (!Number.isFinite(f.wordmarkLetterSpacingEm) || f.wordmarkLetterSpacingEm < -0.1 || f.wordmarkLetterSpacingEm > 0.2)) {
+      errors.push("Footer wordmark letter spacing must be between -0.10em and 0.20em.");
+    }
+    if (f.wordmarkAlign !== undefined && !["left", "center", "right"].includes(f.wordmarkAlign)) {
+      errors.push("Footer wordmark alignment must be left, center, or right.");
+    }
+    if (f.wordmarkDesktopSizePx !== undefined && (!Number.isFinite(f.wordmarkDesktopSizePx) || f.wordmarkDesktopSizePx < 36 || f.wordmarkDesktopSizePx > 160)) {
+      errors.push("Footer wordmark desktop max size must be between 36px and 160px.");
+    }
+    if (f.wordmarkTabletSizePx !== undefined && (!Number.isFinite(f.wordmarkTabletSizePx) || f.wordmarkTabletSizePx < 24 || f.wordmarkTabletSizePx > 120)) {
+      errors.push("Footer wordmark tablet max size must be between 24px and 120px.");
+    }
+    if (f.wordmarkMobileSizePx !== undefined && (!Number.isFinite(f.wordmarkMobileSizePx) || f.wordmarkMobileSizePx < 18 || f.wordmarkMobileSizePx > 72)) {
+      errors.push("Footer wordmark mobile max size must be between 18px and 72px.");
+    }
+    if (f.socialHeading !== undefined && !boundedStr(f.socialHeading, 60)) {
+      errors.push("Connect heading must be under 60 characters.");
+    }
+    if (f.copyrightYear !== undefined && !boundedStr(f.copyrightYear, 20)) {
+      errors.push("Copyright year must be under 20 characters.");
+    }
+    if (f.badgeIcon !== undefined && !["GraduationCap", "Award", "BookOpen", "ShieldCheck", "Sparkles"].includes(f.badgeIcon)) {
+      errors.push("Footer badge icon selection is invalid.");
+    }
+    if (f.design) {
+      const hexKeys: (keyof typeof f.design)[] = [
+        "bgColor",
+        "illustrationBgColor",
+        "textColor",
+        "secondaryTextColor",
+        "socialBgColor",
+        "socialFgColor",
+        "buttonBgColor",
+        "buttonTextColor",
+        "borderColor",
+      ];
+      for (const k of hexKeys) {
+        const val = f.design[k];
+        if (typeof val !== "string" || !isValidHexColor(val)) {
+          errors.push(`Footer color "${k}" must be a valid #RRGGBB hex code.`);
+        }
+      }
+      if (!["default", "sans", "serif"].includes(f.design.typography)) {
+        errors.push("Footer typography option is invalid.");
+      }
+      if (!["compact", "default", "spacious"].includes(f.design.spacing)) {
+        errors.push("Footer spacing option is invalid.");
+      }
+      if (!["default", "centered"].includes(f.design.alignment)) {
+        errors.push("Footer alignment option is invalid.");
+      }
+    }
+  }
+  return errors;
+}
+
 export function validateCmsContent(value: unknown): value is CmsContent {
   if (!isRecord(value)) return false;
   if (!isRecord(value.site) || !isRecord(value.hero) || !isRecord(value.landing) || !isRecord(value.media)) return false;
@@ -186,6 +430,7 @@ export function validateCmsContent(value: unknown): value is CmsContent {
   if (site.logoUrl && !validImageSource(site.logoUrl)) return false;
   if (site.faviconUrl && !validImageSource(site.faviconUrl)) return false;
   if (site.googleMapsUrl && !validLink(site.googleMapsUrl)) return false;
+  if (validateFooterSiteSettings(site).length > 0) return false;
   if (site.seo?.ogImageUrl && !validImageSource(site.seo.ogImageUrl)) return false;
   if (site.seo?.canonicalBaseUrl && !validLink(site.seo.canonicalBaseUrl)) return false;
   if (landing.sectionHeaders?.about?.campusMediaUrl && !validImageSource(landing.sectionHeaders.about.campusMediaUrl)) return false;
@@ -223,21 +468,6 @@ export function validateCmsContent(value: unknown): value is CmsContent {
         return false;
       }
     }
-  }
-
-  if (site.footerColumns) {
-    if (!Array.isArray(site.footerColumns) || site.footerColumns.length > 6) return false;
-    for (const col of site.footerColumns) {
-      if (!col || !boundedStr(col.title, 80) || !Array.isArray(col.links) || col.links.length > 15) return false;
-      for (const ln of col.links) {
-        if (!ln || !boundedStr(ln.label, 120) || !validLink(ln.href, true)) return false;
-      }
-    }
-  }
-
-  if (!Array.isArray(site.socialLinks) || site.socialLinks.length > 12) return false;
-  for (const social of site.socialLinks) {
-    if (!social || !boundedStr(social.platform, 60) || !boundedStr(social.label, 160) || !validLink(social.url)) return false;
   }
 
   if (!boundedStr(hero.headline, 300) || !boundedStr(hero.subheadline, 500)) return false;

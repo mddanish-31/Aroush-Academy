@@ -37,6 +37,64 @@ export interface FooterLinkItem {
   id: string;
   label: string;
   href: string;
+  enabled?: boolean;
+}
+
+export type FooterBadgeIcon =
+  | "GraduationCap"
+  | "Award"
+  | "BookOpen"
+  | "ShieldCheck"
+  | "Sparkles";
+
+export interface FooterDesignConfig {
+  bgColor: string;
+  illustrationBgColor: string;
+  textColor: string;
+  secondaryTextColor: string;
+  socialBgColor: string;
+  socialFgColor: string;
+  buttonBgColor: string;
+  buttonTextColor: string;
+  borderColor: string;
+  typography: "default" | "sans" | "serif";
+  spacing: "compact" | "default" | "spacious";
+  alignment: "default" | "centered";
+}
+
+export type FooterWordmarkFont = "besley" | "fraunces" | "manrope";
+
+export interface FooterConfig {
+  footerHomeVisible?: boolean;
+  footerPublicPagesVisible?: boolean;
+  illustrationUrl?: string;
+  illustrationVisible?: boolean;
+  illustrationWidthPx?: number;
+  illustrationHeightPx?: number;
+  illustrationAlign?: "left" | "center" | "right";
+  wordmarkVisible?: boolean;
+  wordmarkText?: string;
+  wordmarkFontFamily?: FooterWordmarkFont;
+  wordmarkFontSizePx?: number;
+  wordmarkMaxWidthPx?: number;
+  wordmarkFontSizeScale?: number;
+  wordmarkFontWeight?: 700 | 800 | 900;
+  wordmarkLetterSpacingEm?: number;
+  wordmarkAlign?: "left" | "center" | "right";
+  wordmarkDesktopSizePx?: number;
+  wordmarkTabletSizePx?: number;
+  wordmarkMobileSizePx?: number;
+  admissionsHeadingVisible?: boolean;
+  admissionsTextVisible?: boolean;
+  admissionsCtaVisible?: boolean;
+  socialVisible?: boolean;
+  socialHeading?: string;
+  copyrightVisible?: boolean;
+  copyrightAutoYear?: boolean;
+  copyrightYear?: string;
+  badgeVisible?: boolean;
+  badgeIcon?: FooterBadgeIcon;
+  design?: FooterDesignConfig;
 }
 
 export interface FooterColumn {
@@ -125,6 +183,13 @@ export interface SiteSettings {
   whatsappNumber?: string;
   googleMapsUrl?: string;
   footerDescription?: string;
+  footerVisible?: boolean;
+  footerAdmissionsHeading?: string;
+  footerAdmissionsText?: string;
+  footerCtaLabel?: string;
+  footerCtaHref?: string;
+  footerBadgeText?: string;
+  footer?: FooterConfig;
   copyrightText?: string;
   showPhotoCredits?: boolean;
   footerColumns?: FooterColumn[];

@@ -4,7 +4,12 @@ import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 import { CmsError, publishCms, readCmsEditor, rollbackCms, saveCmsDraft } from "@/lib/cms/store";
 
 function failure(error: unknown) {
-  if (error instanceof CmsError) return cmsJson({ ok: false, reason: error.reason }, error.status);
+  if (error instanceof CmsError) {
+    return cmsJson(
+      { ok: false, reason: error.reason, ...(error.detail ? { detail: error.detail } : {}) },
+      error.status
+    );
+  }
   if (error instanceof SyntaxError) return cmsJson({ ok: false, reason: "invalid_request" }, 400);
   if (error instanceof Error && error.message === "invalid_request") return cmsJson({ ok: false, reason: "invalid_request" }, 400);
   return cmsJson({ ok: false, reason: "server_error" }, 503);

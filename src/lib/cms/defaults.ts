@@ -7,6 +7,8 @@ import type {
   EnquiryFormConfig,
   FaqItem,
   FooterColumn,
+  FooterConfig,
+  FooterDesignConfig,
   GeneralSettingsConfig,
   OpeningHoursConfig,
   ReviewItem,
@@ -33,7 +35,7 @@ export const DEFAULT_DESIGN_TOKENS: DesignTokensConfig = {
   fontScale: "default",
 };
 
-export const DEFAULT_FOOTER_COLUMNS: FooterColumn[] = [
+export const LEGACY_DEFAULT_FOOTER_COLUMNS: FooterColumn[] = [
   {
     id: "programs",
     title: "Programs",
@@ -53,6 +55,38 @@ export const DEFAULT_FOOTER_COLUMNS: FooterColumn[] = [
       { id: "a-3", label: "Faculty Specialists", href: "/#faculty" },
       { id: "a-4", label: "Admission Enquiries", href: "/#enquiry" },
       { id: "a-5", label: "Frequently Asked Questions", href: "/faq" },
+    ],
+  },
+];
+
+export const LEGACY_V2_FOOTER_COLUMNS: FooterColumn[] = [
+  {
+    id: "navigation",
+    title: "Navigation",
+    links: [
+      { id: "nav-about", label: "About the Academy", href: "/#about" },
+      { id: "nav-programs", label: "Programs", href: "/#courses" },
+      { id: "nav-methodology", label: "Teaching Methodology", href: "/#mock-tests" },
+      { id: "nav-faculty", label: "Faculty", href: "/#faculty" },
+      { id: "nav-faqs", label: "FAQs", href: "/faq" },
+    ],
+  },
+];
+
+export const LEGACY_FOOTER_COLUMN_PRESETS: FooterColumn[][] = [
+  LEGACY_DEFAULT_FOOTER_COLUMNS,
+  LEGACY_V2_FOOTER_COLUMNS,
+];
+
+export const DEFAULT_FOOTER_COLUMNS: FooterColumn[] = [
+  {
+    id: "navigation",
+    title: "Navigation",
+    links: [
+      { id: "nav-about", label: "About Academy", href: "/#about" },
+      { id: "nav-programs", label: "Programs", href: "/#courses" },
+      { id: "nav-faculty", label: "Faculty", href: "/#faculty" },
+      { id: "nav-faqs", label: "FAQs", href: "/faq" },
     ],
   },
 ];
@@ -91,7 +125,67 @@ export const DEFAULT_GENERAL_CONFIG: GeneralSettingsConfig = {
 export const DEFAULT_FOOTER_DESCRIPTION =
   "Premier academic coaching for Class V-XII across ICSE, CBSE, and West Bengal Board curricula. Concept-first teaching with dedicated subject specialists and intensive mathematics under Azhar Sir.";
 
-export const DEFAULT_COPYRIGHT_TEXT = "2026 ArousH Academy (Azhar Sir). All rights reserved.";
+export const DEFAULT_FOOTER_ADMISSIONS_HEADING = "Admissions Desk";
+
+export const DEFAULT_FOOTER_ADMISSIONS_TEXT = "Interested in joining Aroush Academy?";
+
+export const DEFAULT_FOOTER_CTA_LABEL = "Enquire Now!";
+
+export const DEFAULT_FOOTER_CTA_HREF = "/#enquiry";
+
+export const DEFAULT_FOOTER_BADGE_TEXT = "Premier Coaching by Azhar Sir";
+
+export const LEGACY_COPYRIGHT_TEXT = "2026 ArousH Academy (Azhar Sir). All rights reserved.";
+
+export const DEFAULT_COPYRIGHT_TEXT = "2026 Aroush Academy";
+
+export const DEFAULT_FOOTER_DESIGN: FooterDesignConfig = {
+  bgColor: "#A9573B",
+  illustrationBgColor: "#F5F1E8",
+  textColor: "#F5F1E8",
+  secondaryTextColor: "#F5F1E8",
+  socialBgColor: "#F5F1E8",
+  socialFgColor: "#321B12",
+  buttonBgColor: "#DCCDBB",
+  buttonTextColor: "#321B12",
+  borderColor: "#DCCDBB",
+  typography: "default",
+  spacing: "default",
+  alignment: "default",
+};
+
+export const DEFAULT_FOOTER_CONFIG: FooterConfig = {
+  footerHomeVisible: true,
+  footerPublicPagesVisible: true,
+  illustrationUrl: "",
+  illustrationVisible: true,
+  illustrationWidthPx: 1200,
+  illustrationHeightPx: 0,
+  illustrationAlign: "center",
+  wordmarkVisible: true,
+  wordmarkText: "",
+  wordmarkFontFamily: "besley",
+  wordmarkFontSizePx: 100,
+  wordmarkMaxWidthPx: 1280,
+  wordmarkFontSizeScale: 100,
+  wordmarkFontWeight: 900,
+  wordmarkLetterSpacingEm: -0.045,
+  wordmarkAlign: "center",
+  wordmarkDesktopSizePx: 102,
+  wordmarkTabletSizePx: 60,
+  wordmarkMobileSizePx: 30,
+  admissionsHeadingVisible: true,
+  admissionsTextVisible: true,
+  admissionsCtaVisible: true,
+  socialVisible: true,
+  socialHeading: "Connect",
+  copyrightVisible: true,
+  copyrightAutoYear: false,
+  copyrightYear: "2026",
+  badgeVisible: true,
+  badgeIcon: "GraduationCap",
+  design: DEFAULT_FOOTER_DESIGN,
+};
 
 export const LEGACY_DEFAULT_SECTION_ORDER: string[] = [
   "hero",

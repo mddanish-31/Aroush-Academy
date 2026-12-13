@@ -75,5 +75,12 @@ export const termsDoc: LegalDoc = {
         "The academy must supply and approve its legal entity details, enrollment terms, fee and refund policy, grievance contact and any required privacy notices before production publication. This page does not replace those agreed terms.",
       ],
     },
+    {
+      id: "media-attributions",
+      heading: "Photography attributions",
+      paragraphs: [
+        "Representative stock campus and learning photographs used prior to full academy photography replacement are provided under open photography licences from Unsplash contributors: CDC, Charles Deluvio, Chokniti Khongchum, Element5 Digital, Green Chameleon, Hans Reniers, Jeswin Thomas, Kimberly Farmer, MChe Lee, Nguyen Dang Hoang Nhu, Roman Mager, and the Unsplash community.",
+      ],
+    },
   ],
 };

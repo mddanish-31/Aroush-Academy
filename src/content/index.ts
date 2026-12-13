@@ -1,9 +1,15 @@
-import { siteSettings } from "./site";
-import { MEDIA } from "./media";
+import {
+  CMS_GENERATED_SOURCE,
+  publishedHeroContent,
+  publishedLandingContent,
+  publishedMedia,
+  publishedPages,
+  publishedPrivacyDoc,
+  publishedSiteSettings,
+  publishedTermsDoc,
+} from "./generated";
 import type { MediaCollection } from "./media";
-import { privacyDoc, termsDoc } from "./legal";
-import { landingContent } from "./landing";
-import type { SiteSettings, LegalDoc, HeroContent, LandingContent } from "./types";
+import type { HeroContent, LandingContent, LegalDoc, SiteSettings } from "./types";
 
 export interface SiteContent {
   site: SiteSettings;
@@ -16,19 +22,13 @@ export interface SiteContent {
   };
 }
 
-export const heroContent: HeroContent = {
-  headline: "Clear the concept. Then decode the question.",
-  subheadline: "Coaching for Class V to XII in Park Circus, Kolkata. ICSE, CBSE and West Bengal Board.",
-  primaryCta: {
-    label: "Inquire for admissions",
-    href: "#enquiry",
-  },
-  secondaryCta: {
-    label: "Explore courses",
-    href: "#courses",
-  },
-  gallery: MEDIA.heroGallery,
-};
+export const siteSettings: SiteSettings = publishedSiteSettings;
+export const MEDIA: MediaCollection = publishedMedia;
+export const heroContent: HeroContent = publishedHeroContent;
+export const landingContent: LandingContent = publishedLandingContent;
+export const privacyDoc: LegalDoc = publishedPrivacyDoc;
+export const termsDoc: LegalDoc = publishedTermsDoc;
+export { CMS_GENERATED_SOURCE, publishedPages };
 
 export async function getSiteContent(): Promise<SiteContent> {
   return {
@@ -43,9 +43,6 @@ export async function getSiteContent(): Promise<SiteContent> {
   };
 }
 
+export type { MediaCollection } from "./media";
 export * from "./types";
-export * from "./media";
-export * from "./site";
-export * from "./landing";
-export * from "./legal";
 export * from "./enquiry";

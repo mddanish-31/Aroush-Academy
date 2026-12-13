@@ -1,14 +1,20 @@
 import "server-only";
 import { asc, eq } from "drizzle-orm";
 import { cacheTag } from "next/cache";
-import { db } from "@/db";
 import { audit_logs } from "@/db/schema/audit";
 import { cms_pages } from "@/db/schema/cms";
 import type { CmsPageData, CmsPageSeo, LegalSection } from "@/content/types";
 import type { SessionUser } from "@/lib/auth/session";
-import { DEFAULT_SYSTEM_PAGES } from "./defaults";
-import { validImageSource } from "./content";
+import { initialCmsContent, validImageSource } from "./content";
+import { mergeWithSystemPageDefaults, rowToCmsPage } from "./pagesMapper";
 import { revalidatePublicSite, withTimeout } from "./store";
+import { readFallbackCmsPages } from "./sync/snapshot";
+import { syncPublishedFromDatabase, verifyDatabaseMediaReferences } from "./sync/syncService";
+
+async function getDb() {
+  const { db } = await import("@/db");
+  return db;
+}
 
 const RESERVED_SLUGS = new Set([
   "api",
@@ -27,49 +33,23 @@ const RESERVED_SLUGS = new Set([
   "favicon.ico",
 ]);
 
-function rowToPage(row: typeof cms_pages.$inferSelect): CmsPageData {
-  return {
-    id: row.id,
-    slug: row.slug,
-    title: row.title,
-    eyebrow: row.eyebrow,
-    summary: row.summary,
-    sections: Array.isArray(row.sections) ? (row.sections as LegalSection[]) : [],
-    seo: (row.seo && typeof row.seo === "object" ? row.seo : { title: row.title, description: row.summary }) as CmsPageSeo,
-    status: row.status === "draft" ? "draft" : "published",
-    isSystem: row.is_system,
-    showInNav: row.show_in_nav,
-    navGroupId: row.nav_group_id,
-    lastUpdatedLabel: row.last_updated_label,
-  };
-}
-
-function mergeWithSystemDefaults(rows: (typeof cms_pages.$inferSelect)[]): CmsPageData[] {
-  const bySlug = new Map<string, CmsPageData>();
-  for (const sys of DEFAULT_SYSTEM_PAGES) {
-    bySlug.set(sys.slug, structuredClone(sys));
-  }
-  for (const row of rows) {
-    bySlug.set(row.slug, rowToPage(row));
-  }
-  return Array.from(bySlug.values());
-}
-
 export async function readPublishedPages(): Promise<CmsPageData[]> {
   "use cache";
   cacheTag("website-pages");
   if (!process.env.DATABASE_URL || process.env.NEXT_PHASE === "phase-production-build") {
-    return DEFAULT_SYSTEM_PAGES;
+    return readFallbackCmsPages().pages;
   }
   try {
-    const rows = await withTimeout(
+    const db = await getDb();
+    const rows = await withTimeout<(typeof cms_pages.$inferSelect)[] | null>(
       db.select().from(cms_pages).orderBy(asc(cms_pages.created_at)),
       7000,
-      []
+      null
     );
-    return mergeWithSystemDefaults(rows).filter((p) => p.status === "published");
+    if (!rows) return readFallbackCmsPages().pages;
+    return mergeWithSystemPageDefaults(rows).filter((p) => p.status === "published");
   } catch {
-    return DEFAULT_SYSTEM_PAGES;
+    return readFallbackCmsPages().pages;
   }
 }
 
@@ -79,8 +59,9 @@ export async function readPublishedPageBySlug(slug: string): Promise<CmsPageData
 }
 
 export async function readAllCmsPages(): Promise<CmsPageData[]> {
+  const db = await getDb();
   const rows = await db.select().from(cms_pages).orderBy(asc(cms_pages.created_at));
-  return mergeWithSystemDefaults(rows);
+  return mergeWithSystemPageDefaults(rows);
 }
 
 function validatePagePayload(input: Record<string, unknown>): { data?: Omit<CmsPageData, "id">; reason?: string } {
@@ -155,6 +136,14 @@ export async function upsertCmsPage(input: Record<string, unknown>, actor: Sessi
   if (!checked.data) return { ok: false as const, error: checked.reason ?? "Invalid page payload." };
   const page = checked.data;
 
+  if (page.status === "published") {
+    const missingMedia = await verifyDatabaseMediaReferences(initialCmsContent, [page]);
+    if (missingMedia.length > 0) {
+      return { ok: false as const, error: `Referenced media asset is missing: ${missingMedia.join(", ")}` };
+    }
+  }
+
+  const db = await getDb();
   const saved = await db.transaction(async (tx) => {
     const [existing] = await tx.select().from(cms_pages).where(eq(cms_pages.slug, page.slug)).limit(1);
     let row: typeof cms_pages.$inferSelect;
@@ -210,11 +199,15 @@ export async function upsertCmsPage(input: Record<string, unknown>, actor: Sessi
       source_portal: actor.role === "academy-admin" ? "admin" : "developer",
     });
 
-    return rowToPage(row);
+    return rowToCmsPage(row);
   });
 
+  const sync =
+    saved.status === "published"
+      ? await syncPublishedFromDatabase({ actor, auditAction: "cms_page_sync" })
+      : await syncPublishedFromDatabase({ actor, auditAction: "cms_page_sync" });
   revalidatePublicSite([`/${saved.slug}`]);
-  return { ok: true as const, page: saved };
+  return { ok: true as const, page: saved, sync };
 }
 
 export async function deleteCmsPage(slug: string, actor: SessionUser) {
@@ -222,6 +215,7 @@ export async function deleteCmsPage(slug: string, actor: SessionUser) {
   if (["faq", "privacy", "terms"].includes(clean)) {
     return { ok: false as const, error: "System pages cannot be deleted." };
   }
+  const db = await getDb();
   const [existing] = await db.select().from(cms_pages).where(eq(cms_pages.slug, clean)).limit(1);
   if (!existing) return { ok: false as const, error: "Page not found." };
   if (existing.is_system) return { ok: false as const, error: "System pages cannot be deleted." };
@@ -243,6 +237,7 @@ export async function deleteCmsPage(slug: string, actor: SessionUser) {
     });
   });
 
+  const sync = await syncPublishedFromDatabase({ actor, auditAction: "cms_page_sync" });
   revalidatePublicSite([`/${clean}`]);
-  return { ok: true as const };
+  return { ok: true as const, sync };
 }

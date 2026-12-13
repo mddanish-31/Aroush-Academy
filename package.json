@@ -39,11 +39,16 @@
     "db:test:auth": "node --env-file=.env.local --import tsx scripts/db-test-auth.ts",
     "dev:test-server": "node scripts/dev-test-server.mjs",
     "test:auth-http": "node --env-file=.env.local scripts/test-auth-http.mjs",
-    "db:test:admissions": "node --env-file=.env.local --import tsx scripts/db-test-admissions.ts"
+    "db:test:admissions": "node --env-file=.env.local --import tsx scripts/db-test-admissions.ts",
+    "cms:export": "node --conditions=react-server --import tsx scripts/cms-sync.ts export",
+    "cms:sync": "node --conditions=react-server --import tsx scripts/cms-sync.ts sync",
+    "cms:sync:verify": "node --conditions=react-server --import tsx scripts/cms-sync.ts verify",
+    "test:cms-sync": "node --conditions=react-server --import tsx scripts/verify-cms-sync.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.0",
     "drizzle-orm": "^0.45.4",
+    "gsap": "^3.15.1",
     "lucide-react": "^1.59.0",
     "next": "^16.4.6",
     "qrcode-svg": "^1.1.0",

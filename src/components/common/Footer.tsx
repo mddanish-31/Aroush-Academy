@@ -1,444 +1,483 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { Phone, Mail, MapPin, Clock, ExternalLink } from "lucide-react";
+import { usePathname } from "next/navigation";
+import {
+  Award,
+  BookOpen,
+  Globe,
+  GraduationCap,
+  Mail,
+  Phone,
+  ShieldCheck,
+  Sparkles,
+} from "lucide-react";
 import { openCookiePreferences } from "./CookieConsent";
+import { FooterIllustration } from "./FooterIllustration";
 import { MotionToggle } from "@/lib/motion/MotionProvider";
-import { siteSettings } from "@/content/site";
-import { MEDIA } from "@/content/media";
 import type { MediaCollection } from "@/content/media";
-import type { SiteSettings } from "@/content/types";
+import { siteSettings } from "@/content";
+import type { FooterBadgeIcon, SiteSettings, SocialLink } from "@/content/types";
+import {
+  isValidExternalHttpUrl,
+  shouldRenderFooterForPath,
+  validImageSource,
+  validRasterDataImage,
+} from "@/lib/cms/content";
 import {
   DEFAULT_COPYRIGHT_TEXT,
+  DEFAULT_FOOTER_ADMISSIONS_HEADING,
+  DEFAULT_FOOTER_ADMISSIONS_TEXT,
+  DEFAULT_FOOTER_BADGE_TEXT,
   DEFAULT_FOOTER_COLUMNS,
-  DEFAULT_FOOTER_DESCRIPTION,
+  DEFAULT_FOOTER_CONFIG,
+  DEFAULT_FOOTER_CTA_HREF,
+  DEFAULT_FOOTER_CTA_LABEL,
+  DEFAULT_FOOTER_DESIGN,
 } from "@/lib/cms/defaults";
+
+const BADGE_ICONS: Record<FooterBadgeIcon, React.ComponentType<{ size?: number; "aria-hidden"?: boolean }>> = {
+  GraduationCap,
+  Award,
+  BookOpen,
+  ShieldCheck,
+  Sparkles,
+};
+
+export function SocialGlyph({
+  platform,
+  size = 18,
+}: {
+  platform: string;
+  size?: number;
+}) {
+  const key = platform.trim().toLowerCase();
+  if (key.includes("linkedin")) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M6.94 8.5H3.56V19.5H6.94V8.5ZM5.25 3.5C4.14 3.5 3.25 4.39 3.25 5.5C3.25 6.6 4.14 7.5 5.25 7.5C6.35 7.5 7.25 6.6 7.25 5.5C7.25 4.39 6.35 3.5 5.25 3.5ZM20.44 13.02C20.44 9.88 18.76 8.22 16.16 8.22C14.36 8.22 13.42 9.21 12.96 9.93V8.5H9.59C9.64 9.48 9.59 19.5 9.59 19.5H12.96V13.36C12.96 13.02 12.99 12.69 13.09 12.45C13.36 11.78 13.97 11.09 15.01 11.09C16.35 11.09 17.07 12.11 17.07 13.6V19.5H20.44V13.02Z" />
+      </svg>
+    );
+  }
+  if (key.includes("instagram")) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.4" cy="6.6" r="1" fill="currentColor" stroke="none" />
+      </svg>
+    );
+  }
+  if (key.includes("youtube")) {
+    return (
+      <svg
+        width={size + 1}
+        height={size + 1}
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M21.58 7.19C21.35 6.33 20.67 5.65 19.81 5.42C18.25 5 12 5 12 5C12 5 5.75 5 4.19 5.42C3.33 5.65 2.65 6.33 2.42 7.19C2 8.75 2 12 2 12C2 12 2 15.25 2.42 16.81C2.65 17.67 3.33 18.35 4.19 18.58C5.75 19 12 19 12 19C12 19 18.25 19 19.81 18.58C20.67 18.35 21.35 17.67 21.58 16.81C22 15.25 22 12 22 12C22 12 22 8.75 21.58 7.19ZM10 15V9L15.2 12L10 15Z" />
+      </svg>
+    );
+  }
+  if (key.includes("whatsapp")) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M21 11.5C21 16.47 16.97 20.5 12 20.5C10.42 20.5 8.93 20.09 7.64 19.37L3 20.5L4.18 16.05C3.43 14.71 3 13.16 3 11.5C3 6.53 7.03 2.5 12 2.5C16.97 2.5 21 6.53 21 11.5Z" />
+        <path d="M9.3 8.8C9.5 8.5 9.8 8.5 10.1 8.6L10.9 9.5C11.1 9.8 11 10.2 10.8 10.5L10.4 10.9C10.9 11.9 11.9 12.8 12.9 13.4L13.3 13C13.6 12.8 14 12.7 14.3 12.9L15.2 13.7C15.4 14 15.3 14.4 15 14.7C14.3 15.3 13.1 15.5 12 15C10.4 14.2 9.1 12.8 8.4 11.2C8 10.2 8.4 9.2 9.3 8.8Z" />
+      </svg>
+    );
+  }
+  if (key.includes("facebook")) {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 24 24"
+        fill="currentColor"
+        aria-hidden="true"
+      >
+        <path d="M13.5 21V13.2H16.1L16.5 10.2H13.5V8.3C13.5 7.43 13.74 6.84 14.99 6.84H16.6V4.16C16.32 4.12 15.37 4.04 14.26 4.04C11.95 4.04 10.37 5.45 10.37 8.04V10.2H7.75V13.2H10.37V21H13.5Z" />
+      </svg>
+    );
+  }
+  return <Globe size={size} aria-hidden="true" />;
+}
+
+function resolveCopyrightLine(
+  rawText: string | undefined,
+  autoYear: boolean | undefined,
+  explicitYear: string | undefined,
+): string {
+  const base = (rawText?.trim() || DEFAULT_COPYRIGHT_TEXT).replace(
+    /^(?:\u00A9|\(c\))\s*/i,
+    "",
+  );
+  const year = autoYear
+    ? String(new Date().getFullYear())
+    : explicitYear?.trim() || "";
+  if (!year) return base;
+  if (/^\d{4}\b/.test(base)) {
+    return base.replace(/^\d{4}\b/, year);
+  }
+  return `${year} ${base}`;
+}
 
 export function Footer({
   settings = siteSettings,
-  media = MEDIA,
+  previewForceVisible = false,
+  pathname,
 }: {
   settings?: SiteSettings;
   media?: MediaCollection;
+  previewForceVisible?: boolean;
+  pathname?: string;
 }) {
-  const photoCredits = useMemo(() => {
-    const list: string[] = [];
-    media.heroGallery.forEach((m) => m.credit && list.push(m.credit));
-    media.campus.forEach((m) => m.credit && list.push(m.credit));
-    Object.values(media.courses).forEach((m) => m.credit && list.push(m.credit));
-    if (media.og.credit) list.push(media.og.credit);
-    return Array.from(new Set(list)).sort().join(", ");
-  }, [media]);
+  const currentPathname = usePathname() || "/";
+  const routePath = pathname ?? currentPathname;
+
+  if (!shouldRenderFooterForPath(settings, routePath, { forceShow: previewForceVisible })) {
+    return null;
+  }
+
+  const footerCfg = { ...DEFAULT_FOOTER_CONFIG, ...(settings.footer ?? {}) };
+  const design = { ...DEFAULT_FOOTER_DESIGN, ...(footerCfg.design ?? {}) };
 
   const columns =
     settings.footerColumns && settings.footerColumns.length > 0
       ? settings.footerColumns
       : DEFAULT_FOOTER_COLUMNS;
-  const footerDesc = settings.footerDescription || DEFAULT_FOOTER_DESCRIPTION;
-  const copyrightText = settings.copyrightText || DEFAULT_COPYRIGHT_TEXT;
-  const activeSocials = (settings.socialLinks ?? []).filter(
-    (s) => s.enabled === true && s.url.trim() !== "",
+  const navHeading = columns[0]?.title?.trim() || "Navigation";
+  const navLinks = columns
+    .flatMap((col) => col.links)
+    .filter((ln) => ln.enabled !== false);
+
+  const admissionsHeading =
+    settings.footerAdmissionsHeading?.trim() ||
+    DEFAULT_FOOTER_ADMISSIONS_HEADING;
+  const admissionsText =
+    settings.footerAdmissionsText?.trim() || DEFAULT_FOOTER_ADMISSIONS_TEXT;
+  const ctaLabel = settings.footerCtaLabel?.trim() || DEFAULT_FOOTER_CTA_LABEL;
+  const ctaHref = settings.footerCtaHref?.trim() || DEFAULT_FOOTER_CTA_HREF;
+  const badgeText =
+    settings.footerBadgeText?.trim() || DEFAULT_FOOTER_BADGE_TEXT;
+
+  const showAdmHeading = footerCfg.admissionsHeadingVisible !== false;
+  const showAdmText = footerCfg.admissionsTextVisible !== false;
+  const showAdmCta = footerCfg.admissionsCtaVisible !== false;
+  const showSocialBlock = footerCfg.socialVisible !== false;
+  const showCopyright = footerCfg.copyrightVisible !== false;
+  const showBadge = footerCfg.badgeVisible !== false;
+  const showIllustration = footerCfg.illustrationVisible !== false;
+  const showWordmark = footerCfg.wordmarkVisible !== false;
+
+  const cleanCopyright = resolveCopyrightLine(
+    settings.copyrightText,
+    footerCfg.copyrightAutoYear,
+    footerCfg.copyrightYear,
   );
-  const showCredits = settings.showPhotoCredits !== false && photoCredits.length > 0;
+
+  const whatsappDigits = (settings.whatsappNumber ?? "").replace(/\D/g, "");
+  const configuredSocials = (settings.socialLinks ?? []).filter(
+    (s) => s.enabled === true && isValidExternalHttpUrl(s.url),
+  );
+  const hasWhatsappEntry = configuredSocials.some((s) =>
+    s.platform.trim().toLowerCase().includes("whatsapp"),
+  );
+  const resolvedSocials: SocialLink[] =
+    whatsappDigits && !hasWhatsappEntry
+      ? [
+          ...configuredSocials,
+          {
+            platform: "WhatsApp",
+            url: `https://wa.me/${whatsappDigits}`,
+            label: `Message ${settings.siteName} on WhatsApp`,
+            enabled: true,
+          },
+        ]
+      : configuredSocials;
+
+  const brandWordmark = (
+    footerCfg.wordmarkText?.trim() ||
+    settings.siteName ||
+    "ArousH Academy"
+  ).toUpperCase();
+
+  const rawIllustrationUrl = footerCfg.illustrationUrl?.trim() ?? "";
+  const customIllustrationUrl =
+    rawIllustrationUrl &&
+    (validImageSource(rawIllustrationUrl) ||
+      validRasterDataImage(rawIllustrationUrl))
+      ? rawIllustrationUrl
+      : "";
+
+  const illustrationWidth = footerCfg.illustrationWidthPx ?? 1200;
+  const illustrationHeight = footerCfg.illustrationHeightPx ?? 0;
+  const illustrationMargin =
+    footerCfg.illustrationAlign === "left"
+      ? "0 auto 0 0"
+      : footerCfg.illustrationAlign === "right"
+        ? "0 0 0 auto"
+        : "0 auto";
+
+  const BadgeIcon =
+    BADGE_ICONS[footerCfg.badgeIcon ?? "GraduationCap"] ?? GraduationCap;
+
+  const wordmarkMaxW = footerCfg.wordmarkMaxWidthPx ?? 1280;
+  const wordmarkAlign = footerCfg.wordmarkAlign ?? "center";
+  const wordmarkStageMargin =
+    wordmarkAlign === "left"
+      ? "0 auto 0 0"
+      : wordmarkAlign === "right"
+        ? "0 0 0 auto"
+        : "0 auto";
+
+  const footerCssVars = {
+    "--footer-terracotta": design.bgColor,
+    "--footer-illustration-bg": design.illustrationBgColor,
+    "--footer-ivory": design.textColor,
+    "--footer-ivory-muted": design.secondaryTextColor,
+    "--footer-social-bg": design.socialBgColor,
+    "--footer-social-fg": design.socialFgColor,
+    "--footer-button-bg": design.buttonBgColor,
+    "--footer-button-fg": design.buttonTextColor,
+    "--footer-border-color": design.borderColor,
+    "--footer-ill-scale": String(illustrationWidth / 1200),
+    "--footer-wordmark-base-factor": String((footerCfg.wordmarkFontSizePx ?? 100) / 100),
+    "--footer-wordmark-scale": String((footerCfg.wordmarkFontSizeScale ?? 100) / 100),
+    "--footer-wordmark-weight": String(footerCfg.wordmarkFontWeight ?? 900),
+    "--footer-wordmark-tracking": `${footerCfg.wordmarkLetterSpacingEm ?? -0.045}em`,
+    "--footer-wordmark-desktop-max": `${(footerCfg.wordmarkDesktopSizePx ?? 102) / 16}rem`,
+    "--footer-wordmark-tablet-max": `${(footerCfg.wordmarkTabletSizePx ?? 60) / 16}rem`,
+    "--footer-wordmark-mobile-max": `${(footerCfg.wordmarkMobileSizePx ?? 30) / 16}rem`,
+    "--footer-wordmark-align": wordmarkAlign,
+  } as React.CSSProperties;
 
   return (
     <footer
       role="contentinfo"
-      style={{
-        backgroundColor: "var(--brand-limestone-light)",
-        borderTop: "1px solid var(--color-border)",
-        color: "var(--brand-ink)",
-      }}
+      className="aroush-footer"
+      data-footer-type={design.typography}
+      data-footer-spacing={design.spacing}
+      data-footer-align={design.alignment}
+      data-wordmark-font={footerCfg.wordmarkFontFamily ?? "besley"}
+      style={footerCssVars}
     >
-      <div
-        style={{
-          maxWidth: "1200px",
-          margin: "0 auto",
-          padding: "clamp(48px, 6vw, 72px) 24px 32px",
-        }}
-      >
-        <div
-          className="footer-editorial-grid"
-          style={{
-            paddingBottom: "40px",
-            borderBottom: "1px solid var(--color-border)",
-          }}
-        >
-          <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              {settings.logoUrl ? (
-                <Image
-                  src={settings.logoUrl}
-                  alt={settings.siteName}
-                  width={38}
-                  height={38}
-                  unoptimized
-                  style={{
-                    width: "38px",
-                    height: "38px",
-                    borderRadius: "var(--radius-md)",
-                    objectFit: "contain",
-                    backgroundColor: "var(--color-surface)",
-                    border: "1px solid var(--color-border)",
-                  }}
-                />
-              ) : (
-                <span
-                  aria-hidden="true"
-                  style={{
-                    width: "36px",
-                    height: "36px",
-                    borderRadius: "4px",
-                    backgroundColor: "var(--brand-brick)",
-                    color: "#FDFBF7",
-                    fontFamily: "var(--font-display)",
-                    fontSize: "20px",
-                    fontWeight: 700,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {settings.logoMark || "A"}
-                </span>
-              )}
-              <div>
-                <div
-                  style={{
-                    fontFamily: "var(--font-display)",
-                    fontSize: "19px",
-                    fontWeight: 700,
-                    color: "var(--brand-ink)",
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {settings.siteName}
-                </div>
-                {settings.headerSubtitle && (
-                  <div
-                    style={{
-                      fontSize: "12px",
-                      color: "var(--color-text-secondary)",
-                      fontWeight: 500,
-                    }}
-                  >
-                    {settings.headerSubtitle}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <p
-              style={{
-                fontSize: "0.84375rem",
-                lineHeight: 1.62,
-                color: "var(--color-text-secondary)",
-                margin: 0,
-                maxWidth: "34ch",
-              }}
-            >
-              {footerDesc}
-            </p>
-
+      {showIllustration && (
+        <div className="aroush-footer-art">
+          {customIllustrationUrl ? (
             <div
+              className="aroush-footer-custom-art-wrap"
               style={{
-                display: "flex",
-                alignItems: "flex-start",
-                gap: "8px",
-                fontSize: "0.8125rem",
-                lineHeight: 1.5,
-                color: "var(--color-text-secondary)",
-                paddingTop: "4px",
+                maxWidth: `${illustrationWidth}px`,
+                margin: illustrationMargin,
               }}
             >
-              <MapPin
-                size={15}
-                aria-hidden="true"
-                style={{ color: "var(--brand-brick-dark)", flexShrink: 0, marginTop: "2px" }}
+              <Image
+                src={customIllustrationUrl}
+                alt={`${settings.siteName} academic emblem`}
+                width={illustrationWidth}
+                height={illustrationHeight > 0 ? illustrationHeight : 320}
+                unoptimized
+                className="aroush-footer-custom-art"
+                style={{
+                  width: "100%",
+                  height:
+                    illustrationHeight > 0 ? `${illustrationHeight}px` : "auto",
+                  objectFit: illustrationHeight > 0 ? "contain" : undefined,
+                }}
               />
-              <div>
-                <div>{settings.address}</div>
-                {settings.googleMapsUrl && (
-                  <a
-                    href={settings.googleMapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      color: "var(--brand-brick-dark)",
-                      fontWeight: 600,
-                      textDecoration: "underline",
-                      fontSize: "12.5px",
-                      marginTop: "3px",
-                      display: "inline-block",
-                    }}
-                  >
-                    View on Google Maps
-                  </a>
-                )}
-              </div>
             </div>
-          </div>
+          ) : (
+            <FooterIllustration
+              bgColor={design.bgColor}
+              illustrationBgColor={design.illustrationBgColor}
+              illustrationHeight={illustrationHeight}
+              illustrationMargin={illustrationMargin}
+            />
+          )}
+        </div>
+      )}
 
-          {columns.slice(0, 2).map((col) => (
-            <div key={col.id}>
-              <h3
-                style={{
-                  fontSize: "0.71875rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: "var(--brand-ink)",
-                  margin: "0 0 14px 0",
-                }}
-              >
-                {col.title}
-              </h3>
-              <ul
-                style={{
-                  listStyle: "none",
-                  margin: 0,
-                  padding: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                }}
-              >
-                {col.links.map((ln) => (
+      <div className="aroush-footer-body">
+        <div className="aroush-footer-inner">
+          <div className="aroush-footer-cols">
+            <nav
+              className="aroush-footer-nav"
+              aria-labelledby="aroush-footer-nav-heading"
+            >
+              <div className="aroush-footer-col-head">
+                <h2
+                  id="aroush-footer-nav-heading"
+                  className="aroush-footer-heading"
+                >
+                  {navHeading}
+                </h2>
+                <span className="aroush-footer-underline" aria-hidden="true" />
+              </div>
+              <ul className="aroush-footer-nav-list">
+                {navLinks.map((ln) => (
                   <li key={ln.id}>
-                    <Link
-                      href={ln.href}
-                      className="nav-link"
-                      style={{
-                        fontSize: "0.84375rem",
-                        color: "var(--color-text-secondary)",
-                        textDecoration: "none",
-                      }}
-                    >
+                    <Link href={ln.href} className="aroush-footer-nav-link">
                       {ln.label}
                     </Link>
                   </li>
                 ))}
               </ul>
+            </nav>
+
+            <div className="aroush-footer-center">
+              {showAdmHeading && (
+                <div className="aroush-footer-col-head">
+                  <h2 className="aroush-footer-heading">{admissionsHeading}</h2>
+                  <span
+                    className="aroush-footer-underline"
+                    aria-hidden="true"
+                  />
+                </div>
+              )}
+              {showAdmText && (
+                <p className="aroush-footer-supporting">{admissionsText}</p>
+              )}
+              {showAdmCta && (
+                <Link href={ctaHref} className="aroush-footer-cta">
+                  {ctaLabel}
+                </Link>
+              )}
             </div>
-          ))}
 
-          <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
-            <div>
-              <h3
-                style={{
-                  fontSize: "11.5px",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: "var(--brand-ink)",
-                  margin: "0 0 12px 0",
-                }}
-              >
-                Admissions Desk
-              </h3>
-              <ul
-                style={{
-                  listStyle: "none",
-                  margin: 0,
-                  padding: 0,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: "10px",
-                  fontSize: "13.5px",
-                }}
-              >
-                <li>
-                  <a
-                    href={`tel:${settings.phone.replace(/\s+/g, "")}`}
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      color: "var(--brand-ink)",
-                      fontWeight: 600,
-                      textDecoration: "none",
-                    }}
-                  >
-                    <Phone size={14} aria-hidden="true" style={{ color: "var(--brand-brick-dark)" }} />
-                    <span>{settings.phone}</span>
-                  </a>
-                </li>
-                {settings.phoneSecondary && (
-                  <li>
-                    <a
-                      href={`tel:${settings.phoneSecondary.replace(/\s+/g, "")}`}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "8px",
-                        color: "var(--brand-ink)",
-                        fontWeight: 600,
-                        textDecoration: "none",
-                      }}
-                    >
-                      <Phone size={14} aria-hidden="true" style={{ color: "var(--brand-brick-dark)" }} />
-                      <span>{settings.phoneSecondary}</span>
-                    </a>
-                  </li>
-                )}
-                {settings.whatsappNumber && (
-                  <li>
-                    <a
-                      href={`https://wa.me/${settings.whatsappNumber.replace(/\D/g, "")}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "8px",
-                        color: "var(--brand-brick-dark)",
-                        fontWeight: 600,
-                        textDecoration: "none",
-                      }}
-                    >
-                      <Phone size={14} aria-hidden="true" />
-                      <span>WhatsApp: {settings.whatsappNumber}</span>
-                    </a>
-                  </li>
-                )}
-                <li>
-                  <a
-                    href={`mailto:${settings.email}`}
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "8px",
-                      color: "var(--brand-brick-dark)",
-                      fontWeight: 600,
-                      textDecoration: "underline",
-                      textUnderlineOffset: "3px",
-                    }}
-                  >
-                    <Mail size={14} aria-hidden="true" />
-                    <span>Email Admissions</span>
-                  </a>
-                </li>
-              </ul>
-
-              {settings.openingHours?.enabled && settings.openingHours.items.length > 0 && (
-                <div
-                  style={{
-                    marginTop: "14px",
-                    paddingTop: "12px",
-                    borderTop: "1px solid var(--color-border-subtle)",
-                    fontSize: "12.5px",
-                    color: "var(--color-text-secondary)",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "4px",
-                  }}
+            <div className="aroush-footer-right">
+              <div className="aroush-footer-col-head">
+                <h2 className="aroush-footer-heading">
+                  {footerCfg.socialHeading?.trim() || "Connect"}
+                </h2>
+                <span className="aroush-footer-underline" aria-hidden="true" />
+              </div>
+              {showSocialBlock && resolvedSocials.length > 0 && (
+                <ul
+                  role="list"
+                  className="aroush-footer-socials"
+                  aria-label="Social media links"
                 >
-                  <div
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "6px",
-                      fontWeight: 700,
-                      color: "var(--brand-ink)",
-                      marginBottom: "2px",
-                    }}
-                  >
-                    <Clock size={13} aria-hidden="true" style={{ color: "var(--brand-brick-dark)" }} />
-                    <span>{settings.openingHours.heading}</span>
-                  </div>
-                  {settings.openingHours.items.slice(0, 3).map((row) => (
-                    <div key={row.id} style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
-                      <span>{row.dayLabel}</span>
-                      <span style={{ fontWeight: 600, color: "var(--brand-ink)" }}>
-                        {row.closed ? "Closed" : row.hours}
-                      </span>
-                    </div>
+                  {resolvedSocials.map((s) => (
+                    <li key={`${s.platform}-${s.url}`}>
+                      <a
+                        href={s.url.trim()}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={
+                          s.label?.trim() ||
+                          `Visit ${settings.siteName} on ${s.platform}`
+                        }
+                        className="aroush-footer-social-btn"
+                      >
+                        <SocialGlyph platform={s.platform} />
+                      </a>
+                    </li>
                   ))}
-                </div>
+                </ul>
               )}
 
-              {activeSocials.length > 0 && (
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", marginTop: "14px" }}>
-                  {activeSocials.map((s) => (
-                    <a
-                      key={`${s.platform}-${s.url}`}
-                      href={s.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: "5px",
-                        padding: "5px 10px",
-                        borderRadius: "4px",
-                        border: "1px solid var(--color-border)",
-                        backgroundColor: "var(--color-surface)",
-                        fontSize: "12px",
-                        fontWeight: 600,
-                        color: "var(--brand-ink)",
-                        textDecoration: "none",
-                      }}
-                    >
-                      <span>{s.platform}</span>
-                      <ExternalLink size={11} aria-hidden="true" />
-                    </a>
-                  ))}
+              {showCopyright && (
+                <p className="aroush-footer-copyright">
+                  &copy; {cleanCopyright}
+                </p>
+              )}
+
+              {showBadge && (
+                <div className="aroush-footer-badge">
+                  <BadgeIcon size={16} aria-hidden={true} />
+                  <span>{badgeText}</span>
                 </div>
               )}
             </div>
+          </div>
 
-            <div
-              style={{
-                borderTop: "1px solid var(--color-border-subtle)",
-                paddingTop: "14px",
-                display: "flex",
-                flexDirection: "column",
-                gap: "8px",
-                fontSize: "13px",
-              }}
-            >
-              <Link href="/privacy" className="nav-link" style={{ color: "var(--color-text-secondary)", textDecoration: "none" }}>
+          <div className="aroush-footer-meta">
+            <div className="aroush-footer-meta-links">
+              <a
+                href={`tel:${settings.phone.replace(/\s+/g, "")}`}
+                className="aroush-footer-meta-link"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                }}
+              >
+                <Phone size={13} aria-hidden="true" />
+                <span>{settings.phone}</span>
+              </a>
+              <a
+                href={`mailto:${settings.email}`}
+                className="aroush-footer-meta-link"
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "5px",
+                }}
+              >
+                <Mail size={13} aria-hidden="true" />
+                <span>{settings.email}</span>
+              </a>
+              <Link href="/privacy" className="aroush-footer-meta-link">
                 Privacy Policy
               </Link>
-              <Link href="/terms" className="nav-link" style={{ color: "var(--color-text-secondary)", textDecoration: "none" }}>
+              <Link href="/terms" className="aroush-footer-meta-link">
                 Terms of Use and Conditions
               </Link>
               <button
                 type="button"
                 onClick={() => openCookiePreferences()}
-                style={{
-                  background: "none",
-                  border: "none",
-                  padding: 0,
-                  textAlign: "left",
-                  cursor: "pointer",
-                  fontSize: "13px",
-                  color: "var(--color-text-secondary)",
-                }}
+                className="aroush-footer-meta-link"
+                style={{ background: "none", border: "none", padding: 0 }}
               >
                 Cookie Settings
               </button>
             </div>
-          </div>
-        </div>
 
-        <div
-          style={{
-            paddingTop: "20px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: "12px",
-            fontSize: "12.5px",
-            color: "var(--color-text-secondary)",
-          }}
-        >
-          <span>&copy; {copyrightText}</span>
-          {showCredits && <span>Photos: Unsplash ({photoCredits})</span>}
-          <MotionToggle />
+            <MotionToggle className="aroush-footer-motion" />
+          </div>
+
+          {showWordmark && (
+            <div
+              className="aroush-footer-brand-stage"
+              style={{
+                maxWidth: wordmarkMaxW > 0 ? `${wordmarkMaxW}px` : undefined,
+                marginInline: wordmarkStageMargin,
+              }}
+            >
+              <p className="aroush-footer-wordmark">{brandWordmark}</p>
+            </div>
+          )}
         </div>
       </div>
     </footer>

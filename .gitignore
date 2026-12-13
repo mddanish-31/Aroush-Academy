@@ -42,3 +42,6 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 qa-output/
+.aroush-private-storage/
+.aroush-cms-media/
+.tmp-pg-app-*/

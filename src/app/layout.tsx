@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Fraunces, Manrope } from "next/font/google";
+import { Besley, Fraunces, Manrope } from "next/font/google";
 import "./globals.css";
 import { PublicSiteFrame } from "@/components/common/PublicSiteFrame";
 import { AuthProvider } from "@/lib/auth/AuthContext";
@@ -21,6 +21,13 @@ const manrope = Manrope({
   subsets: ["latin"],
   variable: "--font-manrope",
   display: "swap",
+});
+
+const besley = Besley({
+  subsets: ["latin"],
+  variable: "--font-footer-wordmark",
+  display: "swap",
+  fallback: ["Georgia", "serif"],
 });
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -86,7 +93,7 @@ export default async function RootLayout({
 }) {
   const cms = await getPublicCms();
   const { site } = cms;
-  const fontClasses = `${fraunces.variable} ${manrope.variable}`;
+  const fontClasses = `${fraunces.variable} ${manrope.variable} ${besley.variable}`;
   const themeStyle = buildThemeStyle(site.design);
 
   const jsonLd = JSON.stringify({

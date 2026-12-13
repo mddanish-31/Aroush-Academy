@@ -1,15 +1,23 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { createContext, Suspense, useContext, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { CookieConsent } from "./CookieConsent";
 import { PREVIEW_CHROME_EVENT } from "./PreviewChromeSync";
+import { siteSettings as syncedSiteSettings } from "@/content";
 import type { MediaCollection } from "@/content/media";
 import type { SiteSettings } from "@/content/types";
-import type { CmsContent } from "@/lib/cms/content";
+import { normalizeRoutePathname, type CmsContent } from "@/lib/cms/content";
 import { readDemoPublishedCms } from "@/lib/cms/demoClient";
 import { buildThemeStyle } from "@/lib/cms/themeVars";
+
+const PublishedSiteContext = createContext<SiteSettings>(syncedSiteSettings);
+
+export function usePublishedSite(): SiteSettings {
+  return useContext(PublishedSiteContext);
+}
 
 export function PublicSiteFrame({
   initialCms,
@@ -20,6 +28,7 @@ export function PublicSiteFrame({
   enableDemoSync: boolean;
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   const [demoCms, setDemoCms] = useState<CmsContent | null>(null);
   const [previewOverride, setPreviewOverride] = useState<{
     site: SiteSettings;
@@ -34,18 +43,28 @@ export function PublicSiteFrame({
       } | null>;
       const onPreviewRoute =
         typeof window !== "undefined" &&
-        window.location.pathname === "/developer/preview";
-      setPreviewOverride(onPreviewRoute && custom.detail ? custom.detail : null);
+        normalizeRoutePathname(window.location.pathname) === "/developer/preview";
+      setPreviewOverride(
+        onPreviewRoute && custom.detail ? custom.detail : null,
+      );
     };
     window.addEventListener(PREVIEW_CHROME_EVENT, onPreview);
     return () => window.removeEventListener(PREVIEW_CHROME_EVENT, onPreview);
   }, []);
 
   useEffect(() => {
-    if (!enableDemoSync) return;
+    if (!enableDemoSync) {
+      if (typeof BroadcastChannel === "undefined") return;
+      try {
+        const channel = new BroadcastChannel("aroush-cms-sync");
+        channel.onmessage = () => router.refresh();
+        return () => channel.close();
+      } catch {
+        return;
+      }
+    }
     const sync = () => {
-      const saved = readDemoPublishedCms();
-      if (saved) setDemoCms(saved);
+      setDemoCms(readDemoPublishedCms());
     };
     const timer = setTimeout(sync, 0);
     window.addEventListener("aroush-cms-updated", sync);
@@ -55,7 +74,7 @@ export function PublicSiteFrame({
       window.removeEventListener("aroush-cms-updated", sync);
       window.removeEventListener("storage", sync);
     };
-  }, [enableDemoSync]);
+  }, [enableDemoSync, router]);
 
   const baseCms = enableDemoSync && demoCms ? demoCms : initialCms;
   const activeSite = previewOverride ? previewOverride.site : baseCms.site;
@@ -87,28 +106,36 @@ export function PublicSiteFrame({
   }, [shouldApplyRootTheme, dynamicStyle]);
 
   return (
-    <div>
-      <a href="#main-content" className="skip-to-content">
-        Skip to content
-      </a>
-      <Suspense
-        fallback={
-          <header
-            style={{
-              height: "72px",
-              borderBottom: "1px solid var(--color-border)",
-              backgroundColor: "rgba(253, 251, 247, 0.94)",
-            }}
+    <PublishedSiteContext.Provider value={activeSite}>
+      <div>
+        <a href="#main-content" className="skip-to-content">
+          Skip to content
+        </a>
+        <Suspense
+          fallback={
+            <header
+              style={{
+                height: "72px",
+                borderBottom: "1px solid var(--color-border)",
+                backgroundColor: "rgba(253, 251, 247, 0.94)",
+              }}
+            />
+          }
+        >
+          <Header settings={activeSite} />
+        </Suspense>
+        <main id="main-content" tabIndex={-1}>
+          {children}
+        </main>
+        <Suspense fallback={null}>
+          <Footer
+            settings={activeSite}
+            media={activeMedia}
+            pathname={previewOverride ? "/" : undefined}
           />
-        }
-      >
-        <Header settings={activeSite} />
-      </Suspense>
-      <main id="main-content" tabIndex={-1}>
-        {children}
-      </main>
-      <Footer settings={activeSite} media={activeMedia} />
-      <CookieConsent />
-    </div>
+        </Suspense>
+        <CookieConsent />
+      </div>
+    </PublishedSiteContext.Provider>
   );
 }

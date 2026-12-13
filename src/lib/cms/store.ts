@@ -1,17 +1,28 @@
 import "server-only";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { cacheTag, revalidatePath, revalidateTag } from "next/cache";
-import { db } from "@/db";
 import { audit_logs } from "@/db/schema/audit";
-import { cms_documents, cms_revisions } from "@/db/schema/cms";
+import { cms_documents, cms_pages, cms_revisions } from "@/db/schema/cms";
 import type { SessionUser } from "@/lib/auth/session";
 import { hydrateCmsContent, initialCmsContent, validateCmsContent, type CmsContent } from "./content";
+import { mergeWithSystemPageDefaults } from "./pagesMapper";
+import { readFallbackCmsContent } from "./sync/snapshot";
+import { syncPublishedFromDatabase, verifyDatabaseMediaReferences } from "./sync/syncService";
 
 const key = "website";
 
+async function getDb() {
+  const { db } = await import("@/db");
+  return db;
+}
+
 export class CmsError extends Error {
-  constructor(public reason: "invalid_request" | "conflict" | "not_found", public status: number) {
-    super(reason);
+  constructor(
+    public reason: "invalid_request" | "conflict" | "not_found" | "media_missing",
+    public status: number,
+    public detail?: string
+  ) {
+    super(detail ?? reason);
   }
 }
 
@@ -67,6 +78,13 @@ export function revalidatePublicSite(extraPaths: string[] = []) {
   revalidatePath("/faq");
   revalidatePath("/privacy");
   revalidatePath("/terms");
+  revalidatePath("/dashboard");
+  revalidatePath("/cms");
+  revalidatePath("/developer");
+  revalidatePath("/developer/preview");
+  revalidatePath("/login");
+  revalidatePath("/register");
+  revalidatePath("/activate");
   revalidatePath("/[slug]", "page");
   revalidatePath("/sitemap.xml");
   revalidatePath("/robots.txt");
@@ -79,25 +97,27 @@ export async function readPublishedCms(): Promise<CmsContent> {
   "use cache";
   cacheTag("website-cms");
   if (!process.env.DATABASE_URL || process.env.NEXT_PHASE === "phase-production-build") {
-    return initialCmsContent;
+    return readFallbackCmsContent().content;
   }
   try {
-    const rows = await withTimeout(
+    const db = await getDb();
+    const rows = await withTimeout<{ published: unknown }[] | null>(
       db.select({ published: cms_documents.published }).from(cms_documents).where(eq(cms_documents.key, key)).limit(1),
       7000,
-      []
+      null
     );
+    if (!rows || rows.length === 0) return readFallbackCmsContent().content;
     const [document] = rows;
-    if (!document) return initialCmsContent;
     const hydrated = hydrateCmsContent(document.published);
-    if (!validateCmsContent(hydrated)) return initialCmsContent;
+    if (!validateCmsContent(hydrated)) return readFallbackCmsContent().content;
     return hydrated;
   } catch {
-    return initialCmsContent;
+    return readFallbackCmsContent().content;
   }
 }
 
 export async function readCmsEditor() {
+  const db = await getDb();
   const [document] = await db.select().from(cms_documents).where(eq(cms_documents.key, key)).limit(1);
   const history = document
     ? await db
@@ -129,6 +149,7 @@ export async function saveCmsDraft(value: unknown, expectedVersion: unknown, act
     throw new CmsError("invalid_request", 400);
   }
   const version = Number(expectedVersion);
+  const db = await getDb();
   return db.transaction(async (tx) => {
     const [current] = await tx.select().from(cms_documents).where(eq(cms_documents.key, key)).for("update").limit(1);
     if ((!current && version !== 0) || (current && current.version !== version)) {
@@ -162,12 +183,22 @@ export async function publishCms(expectedVersion: unknown, actor: SessionUser) {
   if (!Number.isInteger(expectedVersion) || Number(expectedVersion) < 1) {
     throw new CmsError("invalid_request", 400);
   }
+  const db = await getDb();
   const result = await db.transaction(async (tx) => {
     const [current] = await tx.select().from(cms_documents).where(eq(cms_documents.key, key)).for("update").limit(1);
     if (!current) throw new CmsError("not_found", 404);
     if (current.version !== expectedVersion) throw new CmsError("conflict", 409);
     const hydrated = hydrateCmsContent(current.draft);
     if (!validateCmsContent(hydrated)) throw new CmsError("invalid_request", 400);
+    const pageRows = await tx.select().from(cms_pages).orderBy(asc(cms_pages.created_at));
+    const missingMedia = await verifyDatabaseMediaReferences(hydrated, mergeWithSystemPageDefaults(pageRows));
+    if (missingMedia.length > 0) {
+      throw new CmsError(
+        "media_missing",
+        400,
+        `Referenced media asset is missing: ${missingMedia.join(", ")}`
+      );
+    }
     const next = current.version + 1;
     await tx
       .update(cms_documents)
@@ -183,14 +214,16 @@ export async function publishCms(expectedVersion: unknown, actor: SessionUser) {
     await tx.insert(audit_logs).values(audit(actor, "cms_published", next));
     return { version: next, publishedVersion: next, draft: hydrated };
   });
+  const sync = await syncPublishedFromDatabase({ actor, auditAction: "cms_sync" });
   revalidatePublicSite();
-  return result;
+  return { ...result, sync };
 }
 
 export async function rollbackCms(revisionId: unknown, expectedVersion: unknown, actor: SessionUser) {
   if (typeof revisionId !== "string" || !/^[0-9a-f-]{36}$/i.test(revisionId) || !Number.isInteger(expectedVersion)) {
     throw new CmsError("invalid_request", 400);
   }
+  const db = await getDb();
   const result = await db.transaction(async (tx) => {
     const [current] = await tx.select().from(cms_documents).where(eq(cms_documents.key, key)).for("update").limit(1);
     if (!current) throw new CmsError("not_found", 404);
@@ -199,6 +232,15 @@ export async function rollbackCms(revisionId: unknown, expectedVersion: unknown,
     if (!revision || revision.document_key !== key) throw new CmsError("not_found", 404);
     const hydrated = hydrateCmsContent(revision.snapshot);
     if (!validateCmsContent(hydrated)) throw new CmsError("invalid_request", 400);
+    const pageRows = await tx.select().from(cms_pages).orderBy(asc(cms_pages.created_at));
+    const missingMedia = await verifyDatabaseMediaReferences(hydrated, mergeWithSystemPageDefaults(pageRows));
+    if (missingMedia.length > 0) {
+      throw new CmsError(
+        "media_missing",
+        400,
+        `Referenced media asset is missing: ${missingMedia.join(", ")}`
+      );
+    }
     const next = current.version + 1;
     await tx
       .update(cms_documents)
@@ -214,6 +256,7 @@ export async function rollbackCms(revisionId: unknown, expectedVersion: unknown,
     await tx.insert(audit_logs).values(audit(actor, "cms_rolled_back", next));
     return { version: next, publishedVersion: next, draft: hydrated };
   });
+  const sync = await syncPublishedFromDatabase({ actor, auditAction: "cms_sync" });
   revalidatePublicSite();
-  return result;
+  return { ...result, sync };
 }
