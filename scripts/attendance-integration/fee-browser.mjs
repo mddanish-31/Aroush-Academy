@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { launchHeadlessChromium } from "./browserLauncher.mjs";
 
 export async function verifyFeeBrowser(base, fixture) {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchHeadlessChromium();
   try {
     for (const width of [1440, 390]) {
       const contexts = [];

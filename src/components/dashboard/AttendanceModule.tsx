@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useDemoStorage, DEMO_STORAGE_KEYS } from "@/lib/demoStorage";
 import { recordCreate, recordUpdate } from "@/lib/auditService";
+import { calculateAttendanceStats } from "@/lib/attendanceCalculations";
 
 interface AttendanceModuleProps {
   role: UserRole;
@@ -80,12 +81,19 @@ export function AttendanceModule({
   }, [role, faculty, currentTeacherId, teacherEnrollments, enrollments]);
 
   
+  const activeWard = useMemo(
+    () => students.find((s) => s.id === currentStudentId) || null,
+    [students, currentStudentId],
+  );
+
   const [isMarkModalOpen, setIsMarkModalOpen] = useState(false);
   const [markDate, setMarkDate] = useState<string>(getTodayLocalDate());
-  const [markStudentId, setMarkStudentId] = useState(students[0]?.id || "std-101");
+  const [markStudentId, setMarkStudentId] = useState(
+    selectableStudents[0]?.id || students[0]?.id || "",
+  );
   const [markSubject, setMarkSubject] = useState("Mathematics");
   const [markStatus, setMarkStatus] = useState<
-    "present" | "absent" | "excused"
+    "present" | "absent" | "late" | "excused"
   >("present");
   const [markRemarks, setMarkRemarks] = useState("");
   const [markError, setMarkError] = useState<string | null>(null);
@@ -95,7 +103,9 @@ export function AttendanceModule({
 
   
   const [editRecord, setEditRecord] = useState<AttendanceRecord | null>(null);
-  const [editStatus, setEditStatus] = useState<"present" | "absent">("present");
+  const [editStatus, setEditStatus] = useState<
+    "present" | "absent" | "late" | "excused"
+  >("present");
   const [editDate, setEditDate] = useState<string>("");
   const [editError, setEditError] = useState<string | null>(null);
 
@@ -117,6 +127,11 @@ export function AttendanceModule({
     e.preventDefault();
     if (!editRecord) return;
     setEditError(null);
+
+    if (role === "teacher" && editRecord.teacherId !== currentTeacherId) {
+      setEditError("Permission denied: You can only update attendance records for your own batches.");
+      return;
+    }
 
     const targetDate = (editDate || editRecord.date).trim();
     if (!targetDate) {
@@ -204,17 +219,14 @@ export function AttendanceModule({
   ]);
 
   
-  const totalClasses = visibleRecords.length;
-  const presentCount = visibleRecords.filter(
-    (r) => r.status === "present",
-  ).length;
-  const excusedCount = visibleRecords.filter(
-    (r) => r.status === "excused",
-  ).length;
-  const attendanceRate =
-    totalClasses > 0
-      ? Math.round(((presentCount + excusedCount) / totalClasses) * 100)
-      : 0;
+  const attendanceStats = useMemo(
+    () => calculateAttendanceStats(visibleRecords),
+    [visibleRecords],
+  );
+  const totalClasses = attendanceStats.totalClasses;
+  const presentCount = attendanceStats.attendedClasses;
+  const excusedCount = attendanceStats.excused;
+  const attendanceRate = Math.round(attendanceStats.percentage);
 
   const handleMarkAttendance = (e: React.FormEvent) => {
     e.preventDefault();
@@ -231,13 +243,22 @@ export function AttendanceModule({
     const matchedEnrollment = enrollments.find(
       (enr) =>
         enr.studentId === markStudentId &&
+        enr.status === "active" &&
         enr.subjectName.toLowerCase() === markSubject.toLowerCase(),
     );
-    const batch =
-      matchedEnrollment?.batchName ||
-      (student.classGrade === "Class X"
-        ? "Batch Alpha (Class IX-X)"
-        : "Batch Higher Secondary (Class XI-XII)");
+    if (!matchedEnrollment) {
+      setMarkError(
+        `${student.name} does not have an active enrolment in ${markSubject}.`,
+      );
+      return;
+    }
+    if (role === "teacher" && matchedEnrollment.teacherId !== currentTeacherId) {
+      setMarkError(
+        `Permission denied: ${student.name}'s ${markSubject} batch is assigned to another faculty member.`,
+      );
+      return;
+    }
+    const batch = matchedEnrollment.batchName;
 
     
     const isDuplicate = records.some(
@@ -377,7 +398,9 @@ export function AttendanceModule({
               }}
             >
               {role === "parent"
-                ? "Verified session attendance records for linked ward Taha Rahman (AA-2026-101)."
+                ? activeWard
+                  ? `Verified session attendance records for linked ward ${activeWard.name} (AA-2026-${activeWard.id.replace("std-", "")}).`
+                  : "Verified session attendance records for your linked ward."
                 : role === "student"
                   ? "Physical & classroom attendance history across all enrolled subjects."
                   : "Real-time session attendance logging and automated monthly compliance metrics."}
@@ -439,7 +462,7 @@ export function AttendanceModule({
             <span
               style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}
             >
-              Target: $\ge$ 80%
+              Target: &gt;= 80%
             </span>
           </div>
           <div
@@ -472,7 +495,7 @@ export function AttendanceModule({
             <span
               style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}
             >
-              October 2026
+              Cumulative logged sessions
             </span>
           </div>
           <div
@@ -510,22 +533,6 @@ export function AttendanceModule({
           </div>
         </div>
       </Card>
-
-      {actionSuccessNotice && (
-        <div
-          style={{
-            backgroundColor: "var(--color-success-bg)",
-            border: "1px solid var(--color-success-border)",
-            borderRadius: "var(--radius-md)",
-            padding: "var(--space-3)",
-            fontSize: "var(--text-xs)",
-            color: "var(--color-primary)",
-          }}
-          role="status"
-        >
-          <Check size={14} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} /> {actionSuccessNotice} (Stored in local demo session state)
-        </div>
-      )}
 
       <div
         style={{
@@ -714,6 +721,10 @@ export function AttendanceModule({
                         <Badge variant="success" size="sm">
                           Present
                         </Badge>
+                      ) : r.status === "late" ? (
+                        <Badge variant="accent" size="sm">
+                          Late
+                        </Badge>
                       ) : r.status === "excused" ? (
                         <Badge variant="neutral" size="sm">
                           Excused
@@ -739,9 +750,7 @@ export function AttendanceModule({
                           size="sm"
                           onClick={() => {
                             setEditRecord(r);
-                            setEditStatus(
-                              r.status === "absent" ? "absent" : "present",
-                            );
+                            setEditStatus(r.status);
                             setEditDate(r.date);
                             setEditError(null);
                           }}
@@ -1173,85 +1182,46 @@ export function AttendanceModule({
                 >
                   Status:
                 </label>
-                <div style={{ display: "flex", gap: "var(--space-2)" }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditStatus("present");
-                      setEditError(null);
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: "10px 14px",
-                      borderRadius: "var(--radius-sm)",
-                      border:
-                        editStatus === "present"
-                          ? "2px solid var(--color-success)"
-                          : "1px solid var(--color-border)",
-                      backgroundColor:
-                        editStatus === "present"
-                          ? "var(--color-success)"
-                          : "var(--color-surface)",
-                      color:
-                        editStatus === "present"
-                          ? "var(--brand-white)"
-                          : "var(--color-primary)",
-                      fontSize: "var(--text-xs)",
-                      fontWeight: editStatus === "present" ? 700 : 500,
-                      cursor: "pointer",
-                      boxShadow:
-                        editStatus === "present"
-                          ? "var(--shadow-sm)"
-                          : "none",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: "6px",
-                      transition: "all 0.15s ease",
-                    }}
-                  >
-                    <span><Check size={14} /></span>
-                    <span>Present</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditStatus("absent");
-                      setEditError(null);
-                    }}
-                    style={{
-                      flex: 1,
-                      padding: "10px 14px",
-                      borderRadius: "var(--radius-sm)",
-                      border:
-                        editStatus === "absent"
-                          ? "2px solid var(--color-danger)"
-                          : "1px solid var(--color-border)",
-                      backgroundColor:
-                        editStatus === "absent"
-                          ? "var(--color-danger)"
-                          : "var(--color-surface)",
-                      color:
-                        editStatus === "absent"
-                          ? "var(--brand-white)"
-                          : "var(--color-primary)",
-                      fontSize: "var(--text-xs)",
-                      fontWeight: editStatus === "absent" ? 700 : 500,
-                      cursor: "pointer",
-                      boxShadow:
-                        editStatus === "absent"
-                          ? "var(--shadow-sm)"
-                          : "none",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      gap: "6px",
-                      transition: "all 0.15s ease",
-                    }}
-                  >
-                    <span><X size={14} /></span>
-                    <span>Absent</span>
-                  </button>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)" }}>
+                  {(
+                    [
+                      { value: "present", label: "Present", accent: "var(--color-success)", icon: <Check size={14} /> },
+                      { value: "absent", label: "Absent", accent: "var(--color-danger)", icon: <X size={14} /> },
+                      { value: "late", label: "Late", accent: "var(--color-accent)", icon: <Check size={14} /> },
+                      { value: "excused", label: "Excused", accent: "var(--color-neutral-dark)", icon: <Check size={14} /> },
+                    ] as const
+                  ).map((opt) => {
+                    const isSelected = editStatus === opt.value;
+                    return (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        onClick={() => {
+                          setEditStatus(opt.value);
+                          setEditError(null);
+                        }}
+                        style={{
+                          padding: "10px 14px",
+                          borderRadius: "var(--radius-sm)",
+                          border: isSelected ? `2px solid ${opt.accent}` : "1px solid var(--color-border)",
+                          backgroundColor: isSelected ? opt.accent : "var(--color-surface)",
+                          color: isSelected ? "var(--brand-white)" : "var(--color-primary)",
+                          fontSize: "var(--text-xs)",
+                          fontWeight: isSelected ? 700 : 500,
+                          cursor: "pointer",
+                          boxShadow: isSelected ? "var(--shadow-sm)" : "none",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          gap: "6px",
+                          transition: "all 0.15s ease",
+                        }}
+                      >
+                        <span>{opt.icon}</span>
+                        <span>{opt.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

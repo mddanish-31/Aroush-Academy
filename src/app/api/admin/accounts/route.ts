@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema/identity";
 import { getCurrentUser } from "@/lib/auth/guard";
+import { isServerAuthMode } from "@/lib/auth/mode";
 
 export async function GET() {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return NextResponse.json({ ok: false }, { status: 404 });
+  if (!isServerAuthMode()) return NextResponse.json({ ok: false }, { status: 404 });
   try {
     const user = await getCurrentUser();
     if (!user) return NextResponse.json({ ok: false }, { status: 401 });

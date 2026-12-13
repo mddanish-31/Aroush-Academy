@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePublishedSite } from "@/components/common/PublicSiteFrame";
 import { PaymentTransaction, MonthlyFeeObligation, StudentProfile, SubjectEnrollment, VerifiedFeeReceipt } from "@/types";
 import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
@@ -26,6 +27,7 @@ export function FeeReceiptModal({
   remainingBalanceAfterPayment,
   receipt,
 }: FeeReceiptModalProps) {
+  const publishedSite = usePublishedSite();
   React.useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -114,7 +116,7 @@ export function FeeReceiptModal({
                 A
               </div>
               <h2 style={{ fontSize: "16px", fontWeight: 700, letterSpacing: "0.06em", color: "var(--brand-white)", margin: 0, textTransform: "uppercase" }}>
-                ArousH Academy
+                {publishedSite.siteName}
               </h2>
             </div>
             <p style={{ fontSize: "11px", color: "var(--brand-limestone)", margin: "4px 0 0" }}>
@@ -287,7 +289,7 @@ export function FeeReceiptModal({
               ? " Authorized cash payment received in classroom session and recorded in academy ledger."
               : " Online transaction recorded from parent UPI/NEFT submission (Manual Entry - Not validated by an automated payment gateway)."}
             <br />
-            This is an illustrative digital receipt generated from ArousH Academy session records. Computer-generated voucher; no physical signature required.
+            This is an illustrative digital receipt generated from {publishedSite.siteName} session records. Computer-generated voucher; no physical signature required.
             <div style={{ marginTop: "4px", fontWeight: 600, color: "var(--color-primary)" }}>
               Demo copy, not a legal record
             </div>

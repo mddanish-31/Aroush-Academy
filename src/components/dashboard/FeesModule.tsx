@@ -192,7 +192,8 @@ export function FeesModule({
   
   const effectiveStudent = useMemo(() => {
     if (role === "student") {
-      return students.find((s) => s.id === studentId) || students[0];
+      if (!studentId) return null;
+      return students.find((s) => s.id === studentId) || null;
     }
     if (role === "parent") {
       return parentStudent || null;
@@ -1014,7 +1015,7 @@ export function FeesModule({
     );
   }
 
-  if (role === "parent" && !effectiveStudent) {
+  if ((role === "parent" || role === "student") && !effectiveStudent) {
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
         <Card padding="lg">

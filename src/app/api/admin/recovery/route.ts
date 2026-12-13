@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { issueRecovery } from "@/lib/auth/credentials";
 import { getCurrentUser } from "@/lib/auth/guard";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 
 export async function POST(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return NextResponse.json({ ok: false }, { status: 404 });
+  if (!isServerAuthMode()) return NextResponse.json({ ok: false }, { status: 404 });
   if (!sameOrigin(request)) return NextResponse.json({ ok: false }, { status: 403 });
   try {
     const admin = await getCurrentUser();

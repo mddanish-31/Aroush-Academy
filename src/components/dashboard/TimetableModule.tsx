@@ -193,6 +193,10 @@ export function TimetableModule({
 
   
   const openEditModal = (slot: TimetableSlot) => {
+    if (role === "teacher" && slot.teacherId !== currentTeacherId) {
+      showNotification("You can only modify sessions assigned to your faculty profile.");
+      return;
+    }
     setEditingSlotId(slot.id);
     setFormScheduleType(slot.scheduleType || "recurring");
     setFormDay(slot.dayOfWeek);
@@ -213,6 +217,18 @@ export function TimetableModule({
   const handleSaveSchedule = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (role === "teacher" && formTeacherId !== currentTeacherId) {
+      setFormError("Permission denied: Teachers can only schedule classes under their own profile.");
+      return;
+    }
+    if (role === "teacher" && editingSlotId) {
+      const existingSlot = slots.find((s) => s.id === editingSlotId);
+      if (existingSlot && existingSlot.teacherId !== currentTeacherId) {
+        setFormError("Permission denied: You cannot edit another faculty member's routine.");
+        return;
+      }
+    }
 
     const teacherObj = faculty.find((t) => t.id === formTeacherId);
     const teacherName = teacherObj ? teacherObj.name : "Faculty";
@@ -351,6 +367,10 @@ export function TimetableModule({
 
   
   const handleToggleCancelSlot = (slot: TimetableSlot) => {
+    if (role === "teacher" && slot.teacherId !== currentTeacherId) {
+      showNotification("Permission denied: You cannot change another teacher's timetable slot.");
+      return;
+    }
     const newStatus = slot.status === "cancelled" ? "active" : "cancelled";
     setSlots((prev) =>
       prev.map((s) => (s.id === slot.id ? { ...s, status: newStatus } : s))

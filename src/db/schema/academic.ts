@@ -40,13 +40,43 @@ export const academic_posts = pgTable("academic_posts", {
   title: varchar("title", { length: 160 }).notNull(),
   body: text("body").notNull(),
   audience: varchar("audience", { length: 20 }).notNull().default("all"),
+  status: varchar("status", { length: 20 }).notNull().default("published"),
+  resource_type: varchar("resource_type", { length: 60 }).notNull().default("PDF Notes"),
+  file_name: varchar("file_name", { length: 255 }),
+  mime_type: varchar("mime_type", { length: 120 }),
+  file_size_bytes: integer("file_size_bytes"),
+  storage_key: varchar("storage_key", { length: 255 }),
   due_on: date("due_on"),
   published_at: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+  updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  deleted_at: timestamp("deleted_at", { withTimezone: true }),
   author_id: uuid("author_id").notNull().references(() => users.id, { onDelete: "restrict" }),
 }, (table) => [
   check("academic_posts_kind", sql`${table.kind} in ('notice', 'material', 'homework')`),
   check("academic_posts_audience", sql`${table.audience} in ('all', 'teachers', 'students', 'parents')`),
+  check("academic_posts_status", sql`${table.status} in ('draft', 'published')`),
   index("idx_academic_posts_batch_time").on(table.batch_id, table.published_at.desc()),
+]);
+
+export const homework_submissions = pgTable("homework_submissions", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  post_id: uuid("post_id").notNull().references(() => academic_posts.id, { onDelete: "restrict" }),
+  student_id: uuid("student_id").notNull().references(() => students.id, { onDelete: "restrict" }),
+  answer_text: text("answer_text").notNull().default(""),
+  file_name: varchar("file_name", { length: 255 }),
+  mime_type: varchar("mime_type", { length: 120 }),
+  file_size_bytes: integer("file_size_bytes"),
+  storage_key: varchar("storage_key", { length: 255 }),
+  status: varchar("status", { length: 20 }).notNull().default("submitted"),
+  feedback: text("feedback"),
+  reviewed_by_id: uuid("reviewed_by_id").references(() => users.id, { onDelete: "set null" }),
+  submitted_at: timestamp("submitted_at", { withTimezone: true }).notNull().defaultNow(),
+  reviewed_at: timestamp("reviewed_at", { withTimezone: true }),
+  updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  check("homework_submissions_status", sql`${table.status} in ('submitted', 'reviewed')`),
+  uniqueIndex("idx_homework_submission_post_student").on(table.post_id, table.student_id),
+  index("idx_homework_submission_student").on(table.student_id, table.submitted_at.desc()),
 ]);
 
 export const assessments = pgTable("assessments", {

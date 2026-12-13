@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/guard";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 import { changePayee } from "@/lib/finance/payee";
 import { financeFailure } from "@/lib/finance/rules";
@@ -7,7 +8,7 @@ import { financeFailure } from "@/lib/finance/rules";
 const response = (body: object, status: number) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 export async function PUT(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return response({ ok: false, reason: "not_found" }, 404);
+  if (!isServerAuthMode()) return response({ ok: false, reason: "not_found" }, 404);
   if (!sameOrigin(request)) return response({ ok: false, reason: "forbidden" }, 403);
   try {
     const user = await getCurrentUser();

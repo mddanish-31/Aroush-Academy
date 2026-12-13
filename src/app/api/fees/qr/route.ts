@@ -1,13 +1,14 @@
 import QRCode from "qrcode-svg";
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/guard";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { readFees } from "@/lib/finance/ledger";
 import { isMoney, isUuid } from "@/lib/finance/rules";
 
 export async function GET(request: NextRequest) {
   const headers = { "Cache-Control": "private, no-store" };
   try {
-    if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return NextResponse.json({ ok: false }, { status: 404, headers });
+    if (!isServerAuthMode()) return NextResponse.json({ ok: false }, { status: 404, headers });
     const actor = await getCurrentUser();
     if (!actor || (actor.role !== "academy-admin" && actor.role !== "student" && actor.role !== "parent")) return NextResponse.json({ ok: false }, { status: actor ? 403 : 401, headers });
     const id = request.nextUrl.searchParams.get("obligationId");

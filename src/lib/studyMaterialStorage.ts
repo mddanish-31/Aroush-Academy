@@ -512,12 +512,38 @@ export function isMaterialVisibleToRole(
       return false;
     }
     
-    const matClass = (material.classGrade || "").trim().toLowerCase();
-    const stdClass = (context.student.classGrade || "").trim().toLowerCase();
-    if (matClass && stdClass && matClass !== stdClass) {
+    const rawBatch = (material.batchName || "").trim();
+    const isUnscopedBatch =
+      !rawBatch ||
+      rawBatch.toLowerCase() === "all" ||
+      rawBatch.toLowerCase() === "all batches" ||
+      rawBatch.toLowerCase() === "all batches in class" ||
+      rawBatch.toLowerCase() === "all batches in this class" ||
+      rawBatch.toLowerCase().startsWith("all batches");
+
+    const enrolledBatchMatches = Boolean(
+      !isUnscopedBatch &&
+        context.enrolledBatches &&
+        context.enrolledBatches.some((b) => b.trim().toLowerCase() === rawBatch.toLowerCase())
+    );
+
+    if (!isUnscopedBatch && !enrolledBatchMatches) {
       return false;
     }
-    
+
+    const matClass = (material.classGrade || "").trim().toLowerCase();
+    const stdClass = (context.student.classGrade || "").trim().toLowerCase();
+    const matClassContainsStd =
+      Boolean(matClass && stdClass) &&
+      (matClass === stdClass ||
+        (matClass.includes("ix-x") && (stdClass === "class ix" || stdClass === "class x")) ||
+        (matClass.includes("xi-xii") && (stdClass === "class xi" || stdClass === "class xii")) ||
+        (matClass.includes("v-viii") &&
+          ["class v", "class vi", "class vii", "class viii"].includes(stdClass)));
+    if (matClass && stdClass && !matClassContainsStd && !enrolledBatchMatches) {
+      return false;
+    }
+
     if (context.enrolledSubjects && context.enrolledSubjects.length > 0) {
       const isEnrolled = context.enrolledSubjects.some((enrolledSubj) =>
         subjectsMatch(material.subject || "", enrolledSubj)
@@ -528,24 +554,7 @@ export function isMaterialVisibleToRole(
     } else {
       return false;
     }
-    
-    const rawBatch = (material.batchName || "").trim();
-    const isUnscopedBatch =
-      !rawBatch ||
-      rawBatch.toLowerCase() === "all" ||
-      rawBatch.toLowerCase() === "all batches" ||
-      rawBatch.toLowerCase() === "all batches in class" ||
-      rawBatch.toLowerCase() === "all batches in this class" ||
-      rawBatch.toLowerCase().startsWith("all batches");
 
-    if (!isUnscopedBatch) {
-      if (
-        !context.enrolledBatches ||
-        !context.enrolledBatches.some((b) => b.trim().toLowerCase() === rawBatch.toLowerCase())
-      ) {
-        return false;
-      }
-    }
     return true;
   }
 
@@ -557,16 +566,12 @@ export function canManageMaterial(
   material: StudyMaterialItem,
   role: UserRole,
   currentTeacherId?: string,
-  teacherAssignedSubjects?: string[]
+  _teacherAssignedSubjects?: string[]
 ): boolean {
+  void _teacherAssignedSubjects;
   if (role === "academy-admin") return true;
   if (role === "teacher") {
-    if (currentTeacherId && material.teacherId === currentTeacherId) return true;
-    if (teacherAssignedSubjects && teacherAssignedSubjects.length > 0) {
-      return teacherAssignedSubjects.some((assigned) =>
-        subjectsMatch(material.subject || "", assigned)
-      );
-    }
+    return Boolean(currentTeacherId && material.teacherId === currentTeacherId);
   }
   return false;
 }

@@ -208,7 +208,7 @@ export function AssessmentsModule({
   
   const [isRecordModalOpen, setIsRecordModalOpen] = useState<boolean>(false);
   const [recordExamId, setRecordExamId] = useState<string>(assessments[0]?.id || "exam-1");
-  const [recordStudentId, setRecordStudentId] = useState<string>(() => students[0]?.id || "std-101");
+  const [recordStudentId, setRecordStudentId] = useState<string>(() => teacherStudents[0]?.id || students[0]?.id || "");
   const [recordMarksInput, setRecordMarksInput] = useState<string>("45");
   const [recordFeedbackInput, setRecordFeedbackInput] = useState<string>("");
   const [recordStatusInput, setRecordStatusInput] = useState<"evaluated" | "absent" | "pending">("evaluated");
@@ -298,7 +298,7 @@ export function AssessmentsModule({
     const totalAssessments = visibleAssessments.length;
 
     
-    const todayStr = "2026-10-15";
+    const todayStr = new Date().toISOString().split("T")[0];
     const upcomingCount = visibleAssessments.filter(
       (a) => a.status === "scheduled" || (a.date >= todayStr && a.status === "draft")
     ).length;
@@ -873,6 +873,19 @@ export function AssessmentsModule({
     const student = students.find((s) => s.id === recordStudentId);
     if (!student) return;
 
+    const isStudentEnrolledInSubject = enrollments.some(
+      (enr) =>
+        enr.studentId === student.id &&
+        enr.status === "active" &&
+        enr.subjectName.trim().toLowerCase() === targetExam.subject.trim().toLowerCase()
+    );
+    if (!isStudentEnrolledInSubject) {
+      setRecordError(
+        `${student.name} does not have an active enrolment in ${targetExam.subject}.`
+      );
+      return;
+    }
+
     setAssessments((prev) =>
       prev.map((exam) => {
         if (exam.id === recordExamId) {
@@ -968,7 +981,10 @@ export function AssessmentsModule({
       const result = calculateResult(selectedExam, userAnswers, submissionType);
 
       
-      setExamResults((prev) => [result, ...prev.filter((r) => r.examId !== selectedExam.id)]);
+      setExamResults((prev) => [
+        result,
+        ...prev.filter((r) => !(r.examId === selectedExam.id && r.studentId === result.studentId)),
+      ]);
       setActiveResult(result);
       setIsConfirmSubmitOpen(false);
       setExamViewState("result");
@@ -2140,7 +2156,7 @@ export function AssessmentsModule({
                             >
                               Marks Ledger
                             </Button>
-                          ) : exam.type === "online-mock-exam" ? (
+                          ) : exam.type === "online-mock-exam" && role === "student" ? (
                             <Button
                               variant="primary"
                               size="sm"
@@ -2151,6 +2167,10 @@ export function AssessmentsModule({
                             >
                               Take Exam →
                             </Button>
+                          ) : exam.type === "online-mock-exam" && role === "parent" ? (
+                            <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
+                              Student Attempt Only
+                            </span>
                           ) : (
                             <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>-</span>
                           )}
@@ -2251,7 +2271,7 @@ export function AssessmentsModule({
                         <div>Date: <strong>{exam.date}</strong> &bull; Total Marks: <strong>{exam.totalMarks}</strong></div>
                         <div>Batch: {exam.batch} &bull; Class: <strong>{exam.classGrade}</strong></div>
                         <div>
-                          Evaluator: <strong>{exam.teacherId === "tch-azhar" ? "Azhar Sir" : exam.teacherId === "tch-alvi" ? "Dr. Tariq Alvi" : "Prof. N. Roy"}</strong>
+                          Evaluator: <strong>{faculty.find((f) => f.id === exam.teacherId)?.name || "Faculty"}</strong>
                         </div>
                       </div>
 
@@ -2353,7 +2373,7 @@ export function AssessmentsModule({
                       </div>
 
                       <div style={{ display: "flex", gap: "6px" }}>
-                        {exam.type === "online-mock-exam" ? (
+                        {exam.type === "online-mock-exam" && role !== "parent" ? (
                           <Button
                             variant="primary"
                             size="sm"
@@ -2364,6 +2384,14 @@ export function AssessmentsModule({
                             }}
                           >
                             {role === "student" ? "Take Mock Exam →" : "Preview Exam Engine →"}
+                          </Button>
+                        ) : exam.type === "online-mock-exam" && role === "parent" ? (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setActiveTab("results")}
+                          >
+                            View Child Result →
                           </Button>
                         ) : canEdit ? (
                           <Button

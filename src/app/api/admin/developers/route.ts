@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/guard";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 import { provisionDeveloper } from "@/lib/cms/provision";
 import { CmsError } from "@/lib/cms/store";
@@ -7,7 +8,7 @@ import { CmsError } from "@/lib/cms/store";
 const reply = (body: object, status: number) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 export async function POST(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return reply({ ok: false, reason: "not_found" }, 404);
+  if (!isServerAuthMode()) return reply({ ok: false, reason: "not_found" }, 404);
   if (!sameOrigin(request)) return reply({ ok: false, reason: "forbidden" }, 403);
   try {
     const user = await getCurrentUser();

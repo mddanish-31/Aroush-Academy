@@ -6,7 +6,11 @@ process.env.NEXT_PUBLIC_AUTH_MODE = "server";
 process.env.NEXT_TELEMETRY_DISABLED = "1";
 
 const app = next({
-  dev: true, webpack: true, hostname: "127.0.0.1", port: config.httpPort,
+  dev: true,
+  webpack: true,
+  dir: config.workDir,
+  hostname: "127.0.0.1",
+  port: config.httpPort,
 });
 await app.prepare();
 const handle = app.getRequestHandler();

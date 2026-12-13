@@ -1,5 +1,5 @@
 "use client";
-import { Lock, BookOpen, FileText, Paperclip, Info, ExternalLink, Download } from "lucide-react";
+import { Lock, BookOpen, FileText, Paperclip, Info, ExternalLink, Download, X } from "lucide-react";
 
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import {
@@ -701,7 +701,7 @@ export function StudyMaterialsModule({
 
   const handleRemoveResourceType = (typeToRemove: string) => {
     if (resourceTypes.length <= 1) {
-      alert("At least one resource type must remain configured.");
+      setTypeSettingsError("At least one resource type must remain configured.");
       return;
     }
 
@@ -1800,9 +1800,12 @@ export function StudyMaterialsModule({
                   color: "var(--color-neutral-dark)",
                   cursor: isUploading ? "not-allowed" : "pointer",
                   padding: "4px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 

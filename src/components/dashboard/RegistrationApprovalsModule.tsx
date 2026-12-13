@@ -82,11 +82,13 @@ export function RegistrationApprovalsModule() {
     
     const targetName = req.role === "parent" ? (req.wardName || req.name) : req.name;
     const cleanTarget = targetName.toLowerCase().trim();
+    const cleanIdentifier = req.identifier.toLowerCase().trim();
     const candidate = students.find(
       (s) =>
-        s.name.toLowerCase().includes(cleanTarget) ||
-        cleanTarget.includes(s.name.toLowerCase()) ||
-        (req.classGrade && s.classGrade.toLowerCase() === req.classGrade.toLowerCase())
+        (s.linkedUserIdentifier && s.linkedUserIdentifier.toLowerCase().trim() === cleanIdentifier) ||
+        s.guardianPhone.toLowerCase().trim() === cleanIdentifier ||
+        s.name.toLowerCase() === cleanTarget ||
+        (cleanTarget.length >= 4 && s.name.toLowerCase().includes(cleanTarget))
     );
 
     setMatchedStudentId(req.linkedStudentId || candidate?.id || "");
@@ -172,10 +174,18 @@ export function RegistrationApprovalsModule() {
 
   const handleConfirmReject = async () => {
     if (!rejectModalReq || processingId) return;
+    const trimmedReason = rejectionReason.trim();
+    if (!trimmedReason) {
+      setActionNotice({
+        type: "error",
+        text: "Please enter a rejection reason before confirming.",
+      });
+      return;
+    }
     const req = rejectModalReq;
     setProcessingId(req.id);
     try {
-      const res = await rejectRegistration(req.id, rejectionReason.trim());
+      const res = await rejectRegistration(req.id, trimmedReason);
       if (res.success) {
         recordReject({
           action: "Reject Registration Request",
@@ -828,6 +838,7 @@ export function RegistrationApprovalsModule() {
                 type="button"
                 variant="primary"
                 size="sm"
+                disabled={!rejectionReason.trim() || Boolean(processingId)}
                 onClick={handleConfirmReject}
                 style={{ backgroundColor: "var(--color-danger)", borderColor: "var(--color-danger)" }}
               >

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import QRCode from "qrcode-svg";
 import { Info } from "lucide-react";
+import { usePublishedSite } from "@/components/common/PublicSiteFrame";
 import { StudentProfile, SubjectEnrollment, StudentIdCardRecord } from "@/types";
 import { Button } from "../ui/Button";
 
@@ -27,10 +28,11 @@ export function DigitalIdCard({
   autoPrint = false,
   onAutoPrintComplete,
 }: DigitalIdCardProps) {
+  const publishedSite = usePublishedSite();
   const [activeSide, setActiveSide] = useState<"front" | "back">("front");
 
   
-  const cardStatus = cardRecord?.status || "approved";
+  const cardStatus = cardRecord?.status || "draft";
   const isOfficiallyIssued = cardStatus === "approved";
   const studentFormattedId = cardRecord?.studentFormattedId || `AA-2026-${student.id.replace("std-", "")}`;
   const academicSession = cardRecord?.session || "2026-2027";
@@ -305,7 +307,7 @@ export function DigitalIdCard({
                 lineHeight: 1.2,
               }}
             >
-              ArousH Academy
+              {publishedSite.siteName}
             </h3>
             <p
               style={{
@@ -745,9 +747,9 @@ export function DigitalIdCard({
           Campus &amp; Registry Office
         </div>
         <div style={{ fontSize: "9px", color: isPrintVersion ? "var(--color-text-secondary)" : "var(--brand-limestone)", lineHeight: 1.4 }}>
-          {cardRecord?.campusName || "AROUSH Academy"} · Park Circus Center<br />
-          {cardRecord?.campusAddress || "48/2 Circus Avenue, Park Circus, Kolkata, West Bengal 700017"}<br />
-          Helpline: {cardRecord?.campusPhone || "+91 98830 11221"} · {cardRecord?.campusEmail || "contact@aroush.academy"}
+          {cardRecord?.campusName || publishedSite.siteName} · Park Circus Center<br />
+          {cardRecord?.campusAddress || publishedSite.address}<br />
+          Helpline: {cardRecord?.campusPhone || publishedSite.phone} · {cardRecord?.campusEmail || publishedSite.email}
         </div>
       </div>
 
@@ -761,7 +763,7 @@ export function DigitalIdCard({
         }}
       >
         <p style={{ margin: "0 0 3px" }}>
-          1. This card is non-transferable and remains the property of AROUSH Academy.
+          1. This card is non-transferable and remains the property of {cardRecord?.campusName || publishedSite.siteName}.
         </p>
         <p style={{ margin: "0 0 3px" }}>
           2. Must be presented upon entry to classrooms, libraries, and exam halls.

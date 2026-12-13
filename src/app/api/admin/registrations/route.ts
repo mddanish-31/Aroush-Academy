@@ -5,9 +5,10 @@ import { registrations } from "@/db/schema/admissions";
 import { parents } from "@/db/schema/people";
 import { users } from "@/db/schema/identity";
 import { getCurrentUser } from "@/lib/auth/guard";
+import { isServerAuthMode } from "@/lib/auth/mode";
 
 export async function GET(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") {
+  if (!isServerAuthMode()) {
     return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404 });
   }
 

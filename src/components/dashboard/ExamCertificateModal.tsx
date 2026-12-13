@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { usePublishedSite } from "@/components/common/PublicSiteFrame";
 import { AcademicCertificateData } from "@/types";
 import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
@@ -18,6 +19,7 @@ export function ExamCertificateModal({
   certificate,
   isIssued = false,
 }: ExamCertificateModalProps) {
+  const publishedSite = usePublishedSite();
   React.useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -124,7 +126,7 @@ export function ExamCertificateModal({
               marginBottom: "2px",
             }}
           >
-            ArousH Academy of Coaching &amp; Excellence
+            {publishedSite.siteName} of Coaching &amp; Excellence
           </div>
           <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)", marginBottom: "var(--space-3)" }}>
             Park Circus Academic Center - Est. 2018 - Kolkata
@@ -252,7 +254,7 @@ export function ExamCertificateModal({
               AA
             </div>
             <div style={{ fontSize: "9px", color: "var(--color-neutral-dark)", marginTop: "2px" }}>
-              ArousH Academy
+              {publishedSite.siteName}
             </div>
           </div>
 

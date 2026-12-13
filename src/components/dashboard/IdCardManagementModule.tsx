@@ -1,7 +1,7 @@
 "use client";
 import { Search } from "lucide-react";
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import {
   StudentProfile,
   SubjectEnrollment,
@@ -133,6 +133,39 @@ export function IdCardManagementModule({
     validThru: "2027-03-31",
   });
   const [formErrors, setFormErrors] = useState<string[]>([]);
+
+  useEffect(() => {
+    const hasOpenModal =
+      isFormModalOpen ||
+      Boolean(previewData) ||
+      Boolean(approveConfirmTarget) ||
+      Boolean(rejectTarget) ||
+      Boolean(deactivateTarget) ||
+      Boolean(renewTarget) ||
+      Boolean(historyTarget);
+    if (!hasOpenModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsFormModalOpen(false);
+        setPreviewData(null);
+        setApproveConfirmTarget(null);
+        setRejectTarget(null);
+        setDeactivateTarget(null);
+        setRenewTarget(null);
+        setHistoryTarget(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [
+    isFormModalOpen,
+    previewData,
+    approveConfirmTarget,
+    rejectTarget,
+    deactivateTarget,
+    renewTarget,
+    historyTarget,
+  ]);
 
   
   const metrics = useMemo(() => {
@@ -326,6 +359,14 @@ export function IdCardManagementModule({
 
     if (!file.type.startsWith("image/")) {
       setFormErrors(["Uploaded file must be a valid image (PNG, JPG, WebP)."]);
+      e.target.value = "";
+      return;
+    }
+
+    const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+    if (file.size > MAX_PHOTO_BYTES) {
+      setFormErrors(["Uploaded photo exceeds the 2 MB maximum size limit."]);
+      e.target.value = "";
       return;
     }
 

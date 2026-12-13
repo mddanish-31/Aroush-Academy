@@ -13,6 +13,7 @@ import { ServerSetup } from "./ServerSetup";
 import { ServerAssignments } from "./ServerAssignments";
 import { ServerFees } from "./ServerFees";
 import { ServerAcademic } from "./ServerAcademic";
+import { ServerAuditLogs } from "./ServerAuditLogs";
 
 const RegistrationsModule = dynamic(() =>
   import("./RegistrationsModule").then((module) => module.RegistrationsModule)
@@ -101,6 +102,7 @@ export function ServerDashboardShell({ navigation }: { navigation: Record<UserRo
         {tab === "Account" ? <ServerAccount admin={user.role === "academy-admin"} />
           : user.role === "academy-admin" && (tab === "Website Content" || tab === "Website CMS") ? <Card><h2>Website CMS</h2><p>Manage website sections, pages, classes, faculty, enquiries, media library, SEO, and design settings.</p><Button href="/cms">Open Website CMS</Button></Card>
           : user.role === "academy-admin" && tab === "Overview & Fee Ledger" ? <ServerFees role="academy-admin" />
+          : user.role === "academy-admin" && tab === "Audit Logs" ? <ServerAuditLogs />
           : user.role === "student" && tab === "Fee Receipts & History" && profile ? <ServerFees role="student" studentId={profile.id} />
           : user.role === "parent" && tab === "Fee Receipts & Ledger" && profile ? <ServerFees key={profile.id} role="parent" studentId={profile.id} />
           : user.role === "academy-admin" && (tab === "Academic Setup & Batches" || tab === "Students & Faculty Directory") ? <ServerSetup />
@@ -109,11 +111,13 @@ export function ServerDashboardShell({ navigation }: { navigation: Record<UserRo
           : user.role === "parent" && tab === "Child's Subjects" && profile ? <ServerAssignments key={profile.id} role="parent" studentId={profile.id} />
           : (user.role === "student" || user.role === "parent") && tab === "Attendance Record" && profile
           ? <ServerAttendance key={profile.id} studentId={profile.id} />
-          : user.role === "teacher" && tab === "Attendance" ? <ServerAcademic role="teacher" view="attendance" />
+          : (user.role === "teacher" && tab === "Attendance") || (user.role === "academy-admin" && tab === "Attendance Tracking") ? <ServerAcademic role={user.role} view="attendance" />
           : user.role !== "developer" && (user.role === "academy-admin" && tab === "Timetable & Rooms" || user.role === "teacher" && tab === "Timetable & Batches" || user.role === "student" && tab === "Timetable & Schedule" || user.role === "parent" && tab === "Timetable & Schedule") ? <ServerAcademic key={profile?.id ?? user.id} role={user.role} studentId={user.role === "parent" ? profile?.id : undefined} view="timetable" />
-          : user.role !== "developer" && (tab === "Study Materials" || tab === "Notices & Circulars" || tab === "Notices") ? <ServerAcademic key={profile?.id ?? user.id} role={user.role} studentId={user.role === "parent" ? profile?.id : undefined} view="posts" />
-          : user.role !== "developer" && (tab === "Test Series & Marks" || tab === "Tests & Marks") ? <ServerAcademic key={profile?.id ?? user.id} role={user.role} studentId={user.role === "parent" ? profile?.id : undefined} view="results" />
+          : user.role !== "developer" && tab === "Study Materials" ? <ServerAcademic key={profile?.id ?? user.id} role={user.role} studentId={user.role === "parent" ? profile?.id : undefined} view="materials" />
+          : user.role !== "developer" && (tab === "Notices & Circulars" || tab === "Notices") ? <ServerAcademic key={profile?.id ?? user.id} role={user.role} studentId={user.role === "parent" ? profile?.id : undefined} view="notices" />
+          : user.role !== "developer" && (tab === "Test Series & Marks" || tab === "Tests & Marks" || (user.role === "academy-admin" && tab === "Examinations")) ? <ServerAcademic key={profile?.id ?? user.id} role={user.role} studentId={user.role === "parent" ? profile?.id : undefined} view="results" />
           : user.role !== "developer" && tab === "Student remarks" ? <ServerAcademic key={profile?.id ?? user.id} role={user.role} studentId={user.role === "parent" ? profile?.id : undefined} view="remarks" />
+          : user.role !== "developer" && user.role !== "academy-admin" && tab === "Overview" ? <ServerAcademic key={profile?.id ?? user.id} role={user.role} studentId={user.role === "parent" ? profile?.id : undefined} view="overview" />
           : user.role === "academy-admin" && (tab === "Registrations" || tab === "Registration Approvals") ? <RegistrationsModule /> : (
           <Card>
             <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-3)" }}>{tab}</h2>
@@ -123,11 +127,7 @@ export function ServerDashboardShell({ navigation }: { navigation: Record<UserRo
                 {profile.admissionNumber && <p>Admission number: {profile.admissionNumber}</p>}
               </div>
             )}
-            <p role="status">{tab.startsWith("Overview")
-              ? (user.role === "teacher"
-                ? "Attendance, timetable, study materials and academic records are currently unavailable."
-                : "Attendance, fees, results and other academic records are currently unavailable.")
-              : "This module is currently unavailable for your account."}</p>
+            <p role="status">This module is currently unavailable in server mode.</p>
           </Card>
         )}
       </div>

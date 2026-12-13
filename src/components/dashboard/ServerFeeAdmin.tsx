@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { kolkataToday, parseRupees, rupees, type FeeData } from "./feeTypes";
+import { ServerReceiptsCard } from "./ServerReceiptsCard";
 
 type Props = { data: FeeData; busy: boolean; send: (path: string, method: string, payload: Record<string, unknown>) => Promise<void> };
 const field = (event: FormEvent<HTMLFormElement>) => new FormData(event.currentTarget);
@@ -67,7 +68,7 @@ export function ServerFeeAdmin({ data, busy, send }: Props) {
         <Button variant="secondary" disabled={busy} onClick={() => { const input = document.querySelector<HTMLInputElement>(`#reason-${item.id}`)!; const reason = input.value.trim(); if (reason.length < 2) { input.setCustomValidity("Enter a rejection reason with at least two characters."); input.reportValidity(); return; } void send("/api/fees", "PATCH", { id: item.id, decision: "reject", reason }); }}>Reject</Button>
       </div>
     </li>)}</ul> : <p role="status">No submissions awaiting review.</p>}</Card>
-    <Card><h3>Receipts</h3>{data.receipts.length ? <ul>{data.receipts.map((item) => <li key={item.receiptNumber}>{item.receiptNumber}: {item.studentName}, {rupees(item.amountPaise)}, {item.method}, {item.collectedOn}</li>)}</ul> : <p>No receipts on this page.</p>}</Card>
+    <ServerReceiptsCard receipts={data.receipts} />
     {data.adjustments.length > 0 && <Card><h3>Adjustment history</h3><ul>{data.adjustments.map((item) => <li key={item.id}>{item.kind}: {rupees(item.amountPaise)}, {item.reason}</li>)}</ul></Card>}
   </>;
 }

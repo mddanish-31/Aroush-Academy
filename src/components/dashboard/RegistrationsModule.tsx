@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth/AuthContext";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { useMotion } from "@/lib/motion/MotionProvider";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -52,7 +53,7 @@ function formatSubmittedDate(isoString: string): string {
 export function RegistrationsModule() {
   const { user } = useAuth();
   const { motion } = useMotion();
-  const isServerMode = process.env.NEXT_PUBLIC_AUTH_MODE === "server";
+  const isServerMode = isServerAuthMode();
 
   const transitionValue =
     motion === "reduced"

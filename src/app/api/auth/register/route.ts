@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { registerStudent, RegisterStudentInput } from "@/lib/admissions/register";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 
 export async function POST(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") {
+  if (!isServerAuthMode()) {
     return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404 });
   }
 

@@ -12,6 +12,7 @@ import { recordCreate } from "@/lib/auditService";
 
 interface NoticesModuleProps {
   role: UserRole;
+  currentTeacherName?: string;
 }
 
 function formatNoticeDate(dateStr: string): string {
@@ -53,7 +54,7 @@ function formatTargetRoles(roles: UserRole[]): string {
     .join(", ");
 }
 
-export function NoticesModule({ role }: NoticesModuleProps) {
+export function NoticesModule({ role, currentTeacherName }: NoticesModuleProps) {
   const [notices, setNotices] = useDemoStorage<NoticeItem[]>(
     DEMO_STORAGE_KEYS.NOTICES,
     SAMPLE_NOTICES
@@ -100,7 +101,11 @@ export function NoticesModule({ role }: NoticesModuleProps) {
     if (!titleInput.trim() || !contentInput.trim()) return;
 
     const authorName =
-      role === "teacher" ? "Azhar Sir (Faculty)" : "Academy Administration";
+      role === "teacher"
+        ? currentTeacherName
+          ? `${currentTeacherName} (Faculty)`
+          : "Faculty"
+        : "Academy Administration";
 
     const newNotice: NoticeItem = {
       id: `not-new-${Date.now()}`,

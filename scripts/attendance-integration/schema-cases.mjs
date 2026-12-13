@@ -20,10 +20,10 @@ export async function verifySchema(pool, fixture) {
     await rejects(valid.map((value, i) => i === index ? id(999) : value), "23503");
   }
   await rejects(valid.map((value, i) => i === 3 ? "2026-02-30" : value), "22008");
-  await assert.rejects(pool.query("DELETE FROM batches WHERE id=$1", [id(401)]), (error) => error.code === "23503");
+  await assert.rejects(pool.query("DELETE FROM batches WHERE id=$1", [id(401)]), (error) => error.code === "23503" || error.code === "23001");
   await pool.query("INSERT INTO users (id,identifier,password_hash,role,name) VALUES ($1,'recorder@attendance.example.test','unused','teacher','Test Recorder')", [id(910)]);
   await pool.query(insert, [id(911), accounts.a.studentId, id(401), shift(today, -11), "absent", id(910)]);
-  await assert.rejects(pool.query("DELETE FROM users WHERE id=$1", [id(910)]), (error) => error.code === "23503");
+  await assert.rejects(pool.query("DELETE FROM users WHERE id=$1", [id(910)]), (error) => error.code === "23503" || error.code === "23001");
   await pool.query("DELETE FROM attendance WHERE id=$1", [id(911)]);
   await pool.query("DELETE FROM users WHERE id=$1", [id(910)]);
   console.log("PASS: PostgreSQL enforces attendance primary/unique keys, allowed statuses, NOT NULL, real dates, all foreign keys and restricted deletes");

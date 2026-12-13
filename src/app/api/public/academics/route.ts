@@ -2,11 +2,12 @@ import { NextResponse, connection } from "next/server";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { academic_boards, academic_classes } from "@/db/schema/taxonomy";
+import { isServerAuthMode } from "@/lib/auth/mode";
 
 export async function GET() {
   await connection();
 
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") {
+  if (!isServerAuthMode()) {
     return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404 });
   }
 

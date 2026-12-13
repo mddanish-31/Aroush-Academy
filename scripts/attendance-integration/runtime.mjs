@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { createServer, connect } from "node:net";
 import { randomBytes } from "node:crypto";
 import { neonConfig, Pool } from "@neondatabase/serverless";
@@ -19,9 +20,13 @@ export async function freePort() {
 }
 
 export async function startDatabase() {
-  const bin = process.env.LOCAL_POSTGRES_BIN ?? "/opt/homebrew/opt/postgresql@17/bin";
-  assert.ok(existsSync(join(bin, "initdb")), "A local PostgreSQL installation is required");
-  const root = mkdtempSync("/private/tmp/aroush-attendance-pg-");
+  const exe = (name) => (process.platform === "win32" ? `${name}.exe` : name);
+  const defaultPgBin = process.platform === "win32"
+    ? "C:\\Program Files\\PostgreSQL\\18\\bin"
+    : "/opt/homebrew/opt/postgresql@17/bin";
+  const bin = process.env.LOCAL_POSTGRES_BIN ?? defaultPgBin;
+  assert.ok(existsSync(join(bin, exe("initdb"))), "A local PostgreSQL installation is required");
+  const root = mkdtempSync(join(tmpdir(), "aroush-attendance-pg-"));
   const marker = randomBytes(16).toString("hex");
   writeFileSync(join(root, "owner"), marker, { mode: 0o600 });
   const data = join(root, "data");
@@ -38,17 +43,20 @@ export async function startDatabase() {
     for (const socket of clients) socket.terminate();
     if (bridge) await new Promise((resolve) => bridge.close(resolve));
     if (existsSync(join(data, "postmaster.pid"))) {
-      execFileSync(join(bin, "pg_ctl"), ["-D", data, "-m", "fast", "-w", "stop"], { stdio: "pipe" });
+      execFileSync(join(bin, exe("pg_ctl")), ["-D", data, "-m", "fast", "-w", "stop"], { stdio: "pipe" });
     }
-    rmSync(root, { recursive: true, force: true });
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     console.log("PASS: stopped and removed only the task-owned PostgreSQL cluster, local bridge and temporary app workspace");
   };
   try {
-    execFileSync(join(bin, "initdb"), ["-D", data, "-U", "attendance_owner", "--auth-host=scram-sha-256",
+    execFileSync(join(bin, exe("initdb")), ["-D", data, "-U", "attendance_owner", "--auth-host=scram-sha-256",
       "--auth-local=trust", "--pwfile", pwfile, "--no-locale", "-E", "UTF8"], { stdio: "pipe" });
     port = await freePort();
-    execFileSync(join(bin, "pg_ctl"), ["-D", data, "-l", join(root, "postgres.log"), "-w", "start", "-o",
-      `-h 127.0.0.1 -p ${port} -k ${root} -c timezone=UTC -c unix_socket_permissions=0700`], { stdio: "pipe" });
+    const pgOpts = process.platform === "win32"
+      ? `-h 127.0.0.1 -p ${port} -c timezone=UTC`
+      : `-h 127.0.0.1 -p ${port} -k ${root} -c timezone=UTC -c unix_socket_permissions=0700`;
+    execFileSync(join(bin, exe("pg_ctl")), ["-D", data, "-l", join(root, "postgres.log"), "-w", "start", "-o",
+      pgOpts], { stdio: "ignore" });
     bridge = new WebSocketServer({ host: "127.0.0.1", port: 0 });
     await new Promise((resolve, reject) => { bridge.once("listening", resolve); bridge.once("error", reject); });
     bridge.on("connection", (socket) => {

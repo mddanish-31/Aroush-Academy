@@ -6,13 +6,14 @@ import { batches, enrollments } from "@/db/schema/cohorts";
 import { students, teachers } from "@/db/schema/people";
 import { academic_boards, academic_classes, academic_subjects } from "@/db/schema/taxonomy";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { getCurrentIdentity } from "@/lib/auth/profile";
 
 const response = (body: object, status: number) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export async function GET(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return response({ ok: false, reason: "not_found" }, 404);
+  if (!isServerAuthMode()) return response({ ok: false, reason: "not_found" }, 404);
   try {
     const token = (await cookies()).get(SESSION_COOKIE)?.value;
     const identity = token ? await getCurrentIdentity(token) : null;

@@ -5,6 +5,7 @@ import Image from "next/image";
 import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
 import { kolkataToday, parseRupees, rupees, type FeeData, type Obligation } from "./feeTypes";
+import { ServerReceiptsCard } from "./ServerReceiptsCard";
 
 type Props = { data: FeeData; busy: boolean; studentId?: string; page: number; send: (path: string, method: string, payload: Record<string, unknown>) => Promise<void> };
 
@@ -56,6 +57,6 @@ export function ServerFeePayer({ data, busy, studentId, page, send }: Props) {
       {data.payments.filter((payment) => payment.obligationId === item.id).map((payment) => <p key={payment.id}>Collected {rupees(payment.amountPaise)} by {payment.method} on {payment.collectedOn}.</p>)}
       {data.adjustments.filter((adjustment) => adjustment.obligationId === item.id).map((adjustment) => <p key={adjustment.id}>{adjustment.kind}: {rupees(adjustment.amountPaise)}. {adjustment.reason}</p>)}
     </Card>)}
-    <Card><h3>Receipts</h3>{data.receipts.length ? <ul>{data.receipts.map((receipt) => <li key={receipt.receiptNumber}>{receipt.receiptNumber}: {receipt.studentName}, {rupees(receipt.amountPaise)} by {receipt.method} on {receipt.collectedOn}</li>)}</ul> : <p role="status">No receipts on this page.</p>}</Card>
+    <ServerReceiptsCard receipts={data.receipts} />
   </>;
 }

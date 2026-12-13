@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/guard";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 import { createSetup, listSetup, setupDatabaseError, updateSetup } from "@/lib/academy/setup";
 
 const response = (body: object, status: number) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 async function admin() {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return { error: response({ ok: false, reason: "not_found" }, 404) };
+  if (!isServerAuthMode()) return { error: response({ ok: false, reason: "not_found" }, 404) };
   const user = await getCurrentUser();
   if (!user) return { error: response({ ok: false, reason: "unauthorized" }, 401) };
   if (user.role !== "academy-admin") return { error: response({ ok: false, reason: "forbidden" }, 403) };

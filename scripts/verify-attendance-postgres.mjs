@@ -15,6 +15,7 @@ import { verifySetupBrowser } from "./attendance-integration/setup-browser.mjs";
 import { verifyFees } from "./attendance-integration/fee-cases.mjs";
 import { verifyFeeBrowser } from "./attendance-integration/fee-browser.mjs";
 import { verifyAcademic } from "./attendance-integration/academic-cases.mjs";
+import { verifyMaterialsAndFourPortalE2E } from "./attendance-integration/materials-cases.mjs";
 
 const runtime = await startDatabase();
 let http;
@@ -34,9 +35,9 @@ try {
   await runtime.pool.query("GRANT UPDATE ON users TO attendance_app");
   await runtime.pool.query("GRANT INSERT ON users, students, parents, parent_student_links, registrations, teachers, password_reset_tokens, audit_logs, academic_classes, academic_boards, academic_subjects, teacher_subjects, batches, enrollments TO attendance_app");
   await runtime.pool.query("GRANT INSERT ON fee_obligations, fee_adjustments, payment_submissions, fee_payments, fee_allocations, fee_receipts, settings TO attendance_app");
-  await runtime.pool.query("GRANT INSERT ON attendance, attendance_corrections, timetable_events, academic_posts, academic_remarks, assessments, assessment_marks TO attendance_app");
+  await runtime.pool.query("GRANT INSERT ON attendance, attendance_corrections, timetable_events, academic_posts, academic_remarks, assessments, assessment_marks, homework_submissions TO attendance_app");
   await runtime.pool.query("GRANT UPDATE ON fee_obligations, payment_submissions, settings TO attendance_app");
-  await runtime.pool.query("GRANT UPDATE ON attendance, timetable_events, assessments, assessment_marks TO attendance_app");
+  await runtime.pool.query("GRANT UPDATE ON attendance, timetable_events, assessments, assessment_marks, academic_posts, homework_submissions TO attendance_app");
   await runtime.pool.query("GRANT UPDATE ON batches, academic_classes, academic_boards, academic_subjects, teachers, students, enrollments TO attendance_app");
   await runtime.pool.query("GRANT UPDATE, DELETE ON teacher_subjects TO attendance_app");
   await runtime.pool.query("GRANT UPDATE ON registrations, password_reset_tokens TO attendance_app");
@@ -55,6 +56,7 @@ try {
   await verifyFees(runtime.pool, http.baseUrl, fixture);
   await verifyFeeBrowser(http.baseUrl, fixture);
   await verifyAcademic(runtime.pool, http.baseUrl, fixture);
+  await verifyMaterialsAndFourPortalE2E(runtime.pool, http.baseUrl, fixture, runtime.root);
   console.log("PASS: disposable PostgreSQL attendance integration completed");
 } finally {
   await http?.stop();

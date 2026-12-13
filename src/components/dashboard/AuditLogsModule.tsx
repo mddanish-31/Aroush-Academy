@@ -1,5 +1,5 @@
 "use client";
-import { Lock, Download, Search, Info } from "lucide-react";
+import { Lock, Download, Search, Info, X } from "lucide-react";
 
 import React, { useState, useMemo } from "react";
 import {
@@ -66,7 +66,9 @@ export function AuditLogsModule({ role = "academy-admin" }: AuditLogsModuleProps
       if (filterDateRange !== "all") {
         const logDate = new Date(log.timestamp);
         if (isNaN(logDate.getTime())) {
-        } else if (filterDateRange === "today") {
+          return false;
+        }
+        if (filterDateRange === "today") {
           if (!log.timestamp.startsWith(todayStr)) return false;
         } else if (filterDateRange === "week") {
           if (logDate < weekAgo) return false;
@@ -93,10 +95,11 @@ export function AuditLogsModule({ role = "academy-admin" }: AuditLogsModuleProps
   }, [logs, filterType, filterActionType, filterRole, filterDateRange, filterOutcome, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredLogs.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
   const paginatedLogs = useMemo(() => {
-    const start = (currentPage - 1) * PAGE_SIZE;
+    const start = (safePage - 1) * PAGE_SIZE;
     return filteredLogs.slice(start, start + PAGE_SIZE);
-  }, [filteredLogs, currentPage]);
+  }, [filteredLogs, safePage]);
 
   const metrics = useMemo(() => {
     const todayStr = new Date().toISOString().slice(0, 10);
@@ -435,9 +438,12 @@ export function AuditLogsModule({ role = "academy-admin" }: AuditLogsModuleProps
                     fontSize: "12px",
                     color: "var(--color-neutral-dark)",
                     padding: "2px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    justifyContent: "center",
                   }}
                 >
-                  
+                  <X size={14} aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -799,8 +805,8 @@ export function AuditLogsModule({ role = "academy-admin" }: AuditLogsModuleProps
           }}
         >
           <div>
-            Showing <strong>{filteredLogs.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}</strong>-
-            <strong>{Math.min(currentPage * PAGE_SIZE, filteredLogs.length)}</strong> of <strong>{filteredLogs.length}</strong> events
+            Showing <strong>{filteredLogs.length === 0 ? 0 : (safePage - 1) * PAGE_SIZE + 1}</strong>-
+            <strong>{Math.min(safePage * PAGE_SIZE, filteredLogs.length)}</strong> of <strong>{filteredLogs.length}</strong> events
             {isFiltered && ` (filtered from ${logs.length} total)`}
           </div>
 
@@ -808,20 +814,20 @@ export function AuditLogsModule({ role = "academy-admin" }: AuditLogsModuleProps
             <Button
               variant="secondary"
               size="sm"
-              disabled={currentPage <= 1}
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, Math.min(totalPages, p) - 1))}
               style={{ height: "28px", padding: "0 10px", fontSize: "11px" }}
             >
               &larr; Previous
             </Button>
             <span>
-              Page <strong>{currentPage}</strong> of <strong>{totalPages}</strong>
+              Page <strong>{safePage}</strong> of <strong>{totalPages}</strong>
             </span>
             <Button
               variant="secondary"
               size="sm"
-              disabled={currentPage >= totalPages}
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, Math.max(1, p) + 1))}
               style={{ height: "28px", padding: "0 10px", fontSize: "11px" }}
             >
               Next &rarr;

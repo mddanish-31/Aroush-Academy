@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { readAttendance } from "@/lib/attendance/readAttendance";
 import type { AttendanceReadError } from "@/lib/attendance/attendanceTypes";
 
@@ -12,7 +13,7 @@ const errorStatus: Record<AttendanceReadError, number> = {
 };
 
 export async function GET(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") {
+  if (!isServerAuthMode()) {
     return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404, headers });
   }
   const token = request.cookies.get(SESSION_COOKIE)?.value;

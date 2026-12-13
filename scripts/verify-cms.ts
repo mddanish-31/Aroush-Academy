@@ -1,8 +1,23 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { contrastRatioHex } from "../src/lib/cms/contrast";
-import { hydrateCmsContent, initialCmsContent, validateCmsContent } from "../src/lib/cms/content";
-import { DEFAULT_DESIGN_TOKENS } from "../src/lib/cms/defaults";
+import {
+  classifyFooterRoute,
+  hydrateCmsContent,
+  initialCmsContent,
+  normalizeRoutePathname,
+  shouldRenderFooterForPath,
+  validateCmsContent,
+  validateFooterSiteSettings,
+} from "../src/lib/cms/content";
+import {
+  DEFAULT_COPYRIGHT_TEXT,
+  DEFAULT_DESIGN_TOKENS,
+  DEFAULT_FOOTER_COLUMNS,
+  LEGACY_COPYRIGHT_TEXT,
+  LEGACY_DEFAULT_FOOTER_COLUMNS,
+  LEGACY_V2_FOOTER_COLUMNS,
+} from "../src/lib/cms/defaults";
 import {
   computeEnquiryCounts,
   enquiriesToCsv,
@@ -148,6 +163,182 @@ assert(
   "buildThemeStyle outputs derived hover and sidebar tokens"
 );
 
+assert(
+  DEFAULT_FOOTER_COLUMNS[0]?.links.length === 4 &&
+    DEFAULT_FOOTER_COLUMNS[0].links.map((l) => l.label).join("|") ===
+      "About Academy|Programs|Faculty|FAQs",
+  "Refined DEFAULT_FOOTER_COLUMNS defines exact 4 navigation links"
+);
+
+const upgradedFooter = hydrateCmsContent({
+  ...hydrated,
+  site: {
+    ...hydrated.site,
+    footerColumns: LEGACY_DEFAULT_FOOTER_COLUMNS,
+    copyrightText: LEGACY_COPYRIGHT_TEXT,
+  },
+});
+assert(
+  upgradedFooter.site.footerColumns?.[0]?.title === "Navigation" &&
+    upgradedFooter.site.copyrightText === DEFAULT_COPYRIGHT_TEXT,
+  "hydrateCmsContent auto-upgrades unmodified legacy footer columns and copyright"
+);
+
+const upgradedV2Footer = hydrateCmsContent({
+  ...hydrated,
+  site: {
+    ...hydrated.site,
+    footerColumns: LEGACY_V2_FOOTER_COLUMNS,
+  },
+});
+assert(
+  upgradedV2Footer.site.footerColumns?.[0]?.links.length === 4 &&
+    upgradedV2Footer.site.footerColumns[0].links[0]?.label === "About Academy",
+  "hydrateCmsContent auto-upgrades prior 5-link footer preset to 4 concise links"
+);
+
+const invalidFooterCta = structuredClone(hydrated);
+invalidFooterCta.site.footerCtaHref = "javascript:alert(1)";
+assert(!validateCmsContent(invalidFooterCta), "validateCmsContent rejects unsafe footerCtaHref");
+
+assert(
+  contrastRatioHex("#F5F1E8", "#A9573B") >= 4.5 && contrastRatioHex("#321B12", "#DCCDBB") >= 4.5,
+  "Footer palette Warm Ivory on Terracotta and Deep Espresso on Soft Beige pass WCAG 4.5:1"
+);
+
+assert(
+  hydrated.site.footer?.design?.bgColor === "#A9573B" &&
+    hydrated.site.footer?.wordmarkFontWeight === 900 &&
+    hydrated.site.footer?.badgeIcon === "GraduationCap",
+  "hydrateCmsContent backfills full FooterConfig and Terracotta design palette onto legacy payloads"
+);
+
+const invalidEnabledSocial = structuredClone(hydrated);
+invalidEnabledSocial.site.socialLinks = [
+  { platform: "LinkedIn", url: "not-a-valid-url", label: "Connect", enabled: true },
+];
+const socialErrs = validateFooterSiteSettings(invalidEnabledSocial.site);
+assert(
+  socialErrs.length > 0 && !validateCmsContent(invalidEnabledSocial),
+  "validateFooterSiteSettings rejects enabled social platform with invalid URL"
+);
+
+const invalidFooterHex = structuredClone(hydrated);
+invalidFooterHex.site.footer!.design!.bgColor = "blue";
+assert(!validateCmsContent(invalidFooterHex), "validateCmsContent rejects invalid footer design hex color");
+
+const validCustomFooter = structuredClone(hydrated);
+validCustomFooter.site.footer!.illustrationUrl = "/api/media/123e4567-e89b-12d3-a456-426614174000";
+validCustomFooter.site.footer!.copyrightAutoYear = true;
+validCustomFooter.site.footer!.footerHomeVisible = true;
+validCustomFooter.site.footer!.footerPublicPagesVisible = false;
+validCustomFooter.site.footer!.wordmarkFontFamily = "besley";
+validCustomFooter.site.footer!.wordmarkDesktopSizePx = 104;
+validCustomFooter.site.footerColumns![0].links[0].enabled = false;
+assert(validateCmsContent(validCustomFooter), "validateCmsContent accepts uploaded footer illustration, typography, and split visibility toggles");
+
+const legacyHiddenMigrated = hydrateCmsContent({
+  site: {
+    siteName: "ArousH Academy",
+    tagline: "Tag",
+    address: "Addr",
+    phone: "123",
+    email: "a@b.com",
+    footerVisible: false,
+    socialLinks: [],
+    featureFlags: { showPricing: false, showSampleReviews: false },
+    navGroups: [],
+  },
+});
+assert(
+  legacyHiddenMigrated.site.footer?.footerHomeVisible === false &&
+    legacyHiddenMigrated.site.footer?.footerPublicPagesVisible === false,
+  "hydrateCmsContent preserves legacy footerVisible=false across both independent toggles"
+);
+
+const invalidWordmarkSize = structuredClone(hydrated);
+invalidWordmarkSize.site.footer!.wordmarkMobileSizePx = 999;
+assert(!validateCmsContent(invalidWordmarkSize), "validateCmsContent rejects out-of-range wordmarkMobileSizePx");
+
+assert(
+  normalizeRoutePathname("/") === "/" &&
+    normalizeRoutePathname("//") === "/" &&
+    normalizeRoutePathname("/?utm=1#about") === "/" &&
+    normalizeRoutePathname("/faq/") === "/faq" &&
+    normalizeRoutePathname("/programs/class-10/") === "/programs/class-10",
+  "normalizeRoutePathname normalizes trailing slashes, duplicate slashes, and queries"
+);
+
+assert(
+  classifyFooterRoute("/") === "homepage" &&
+    classifyFooterRoute("//") === "homepage" &&
+    classifyFooterRoute("/?utm=1#about") === "homepage" &&
+    classifyFooterRoute("/about") === "other" &&
+    classifyFooterRoute("/about-academy") === "other" &&
+    classifyFooterRoute("/faq/") === "other" &&
+    classifyFooterRoute("/privacy") === "other" &&
+    classifyFooterRoute("/terms") === "other" &&
+    classifyFooterRoute("/cms") === "other" &&
+    classifyFooterRoute("/cms/settings/") === "other" &&
+    classifyFooterRoute("/dashboard") === "other" &&
+    classifyFooterRoute("/dashboard/fees") === "other" &&
+    classifyFooterRoute("/developer") === "other" &&
+    classifyFooterRoute("/cms-about") === "other" &&
+    classifyFooterRoute("/programs/icse/class-10") === "other" &&
+    classifyFooterRoute("/future-route/nested") === "other",
+  "classifyFooterRoute treats homepage / as sole exception and every other route globally as other"
+);
+
+const visA = structuredClone(hydrated.site);
+visA.footer!.footerHomeVisible = true;
+visA.footer!.footerPublicPagesVisible = false;
+assert(
+  shouldRenderFooterForPath(visA, "/") === true &&
+    shouldRenderFooterForPath(visA, "/about") === false &&
+    shouldRenderFooterForPath(visA, "/programs/icse") === false &&
+    shouldRenderFooterForPath(visA, "/cms-about") === false &&
+    shouldRenderFooterForPath(visA, "/faq") === false &&
+    shouldRenderFooterForPath(visA, "/privacy") === false &&
+    shouldRenderFooterForPath(visA, "/terms") === false &&
+    shouldRenderFooterForPath(visA, "/cms") === false &&
+    shouldRenderFooterForPath(visA, "/dashboard") === false &&
+    shouldRenderFooterForPath(visA, "/cms", { forceShow: true }) === true,
+  "Visibility matrix A (Home ON, Other OFF) renders only on / and hides every other route including /dashboard and /cms"
+);
+
+const visB = structuredClone(hydrated.site);
+visB.footer!.footerHomeVisible = false;
+visB.footer!.footerPublicPagesVisible = true;
+assert(
+  shouldRenderFooterForPath(visB, "/") === false &&
+    shouldRenderFooterForPath(visB, "/about") === true &&
+    shouldRenderFooterForPath(visB, "/programs/icse") === true &&
+    shouldRenderFooterForPath(visB, "/cms-about") === true &&
+    shouldRenderFooterForPath(visB, "/faq/") === true &&
+    shouldRenderFooterForPath(visB, "/privacy") === true &&
+    shouldRenderFooterForPath(visB, "/terms") === true &&
+    shouldRenderFooterForPath(visB, "/cms") === true &&
+    shouldRenderFooterForPath(visB, "/dashboard") === true &&
+    shouldRenderFooterForPath(visB, "/", { forceShow: true }) === true,
+  "Visibility matrix B (Home OFF, Other ON) hides only / while showing on every other route"
+);
+
+const visOff = structuredClone(hydrated.site);
+visOff.footer!.footerHomeVisible = false;
+visOff.footer!.footerPublicPagesVisible = false;
+assert(
+  shouldRenderFooterForPath(visOff, "/") === false &&
+    shouldRenderFooterForPath(visOff, "/about") === false &&
+    shouldRenderFooterForPath(visOff, "/faq") === false &&
+    shouldRenderFooterForPath(visOff, "/privacy") === false &&
+    shouldRenderFooterForPath(visOff, "/terms") === false &&
+    shouldRenderFooterForPath(visOff, "/programs/icse") === false &&
+    shouldRenderFooterForPath(visOff, "/cms") === false &&
+    shouldRenderFooterForPath(visOff, "/dashboard") === false &&
+    shouldRenderFooterForPath(visOff, "/", { forceShow: true }) === true,
+  "Visibility matrix D (Both OFF) hides footer on / and every other route including /cms and /dashboard while forceShow preview remains available"
+);
+
 const cmsDirFiles = [
   "src/components/cms/CmsWorkspace.tsx",
   "src/components/cms/CmsPrimitives.tsx",
@@ -158,6 +349,8 @@ const cmsDirFiles = [
   "src/components/cms/sections/CmsMethodologyFeaturesEditor.tsx",
   "src/components/cms/sections/CmsFacultyExperienceEditor.tsx",
   "src/components/cms/sections/CmsFaqEnquiryEditor.tsx",
+  "src/components/cms/sections/CmsFooterManager.tsx",
+  "src/components/cms/sections/CmsFooterDesignPanel.tsx",
   "src/components/cms/sections/CmsNavigationManager.tsx",
   "src/components/cms/sections/CmsPagesManager.tsx",
   "src/components/cms/sections/CmsEnquiriesTab.tsx",
@@ -175,6 +368,7 @@ const cmsDirFiles = [
   "src/components/landing/FaqPreview.tsx",
   "src/components/landing/EnquirySection.tsx",
   "src/components/common/Footer.tsx",
+  "src/components/common/FooterIllustration.tsx",
   "src/components/common/PublicSiteFrame.tsx",
   "src/components/common/PreviewChromeSync.tsx",
   "src/components/common/DemoPageClientGate.tsx",

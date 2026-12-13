@@ -73,6 +73,7 @@ const FeesModule = dynamic(() =>
 );
 
 import { useDemoStorage, DEMO_STORAGE_KEYS } from "@/lib/demoStorage";
+import { calculateAttendanceStats } from "@/lib/attendanceCalculations";
 import {
   SAMPLE_BATCHES,
   SAMPLE_ATTENDANCE,
@@ -92,130 +93,6 @@ import {
 interface DashboardShellProps {
   initialRole?: UserRole;
 }
-
-const ROLE_METRICS: Record<UserRole, MetricItem[]> = {
-  developer: [],
-  "academy-admin": [
-    {
-      id: "enrolled",
-      label: "Academy Enrollments",
-      value: "9 Active",
-      delta: "5 Students",
-      deltaType: "positive",
-    },
-    {
-      id: "fees",
-      label: "Monthly Target",
-      value: "₹13,800",
-      delta: "Oct 2026",
-      deltaType: "neutral",
-    },
-    {
-      id: "collected",
-      label: "Realized Collection",
-      value: "₹3,900",
-      delta: "28.3% collected",
-      deltaType: "positive",
-    },
-    {
-      id: "overdue",
-      label: "Overdue (Sep 2026)",
-      value: "₹1,400",
-      delta: "1 Student pending",
-      deltaType: "warning",
-    },
-  ],
-  teacher: [
-    {
-      id: "my-students",
-      label: "Assigned Students",
-      value: "4 Students",
-      delta: "Active Batches",
-      deltaType: "positive",
-    },
-    {
-      id: "active-batches",
-      label: "Assigned Batches",
-      value: "2 Batches",
-      delta: "Weekly Schedule",
-      deltaType: "neutral",
-    },
-    {
-      id: "attendance-overview",
-      label: "Attendance Marked",
-      value: "86%",
-      delta: "Class Records",
-      deltaType: "positive",
-    },
-    {
-      id: "assessments-materials",
-      label: "Tests & Materials",
-      value: "5 Active",
-      delta: "Teaching Resources",
-      deltaType: "neutral",
-    },
-  ],
-  student: [
-    {
-      id: "enrolled-subs",
-      label: "Enrolled Subjects",
-      value: "2 Subjects",
-      delta: "Maths & Physics",
-      deltaType: "positive",
-    },
-    {
-      id: "oct-target",
-      label: "October Fee Target",
-      value: "₹2,900",
-      delta: "Oct 2026",
-      deltaType: "neutral",
-    },
-    {
-      id: "oct-paid",
-      label: "October Cleared",
-      value: "₹2,900",
-      delta: "100% Cleared",
-      deltaType: "positive",
-    },
-    {
-      id: "attendance-rate",
-      label: "Attendance Record",
-      value: "96%",
-      delta: "Consistent",
-      deltaType: "positive",
-    },
-  ],
-  parent: [
-    {
-      id: "linked-ward",
-      label: "Linked Ward",
-      value: "Taha Rahman",
-      delta: "Class X • ICSE",
-      deltaType: "positive",
-    },
-    {
-      id: "ward-subs",
-      label: "Ward's Subjects",
-      value: "2 Enrolled",
-      delta: "Maths & Physics",
-      deltaType: "positive",
-    },
-    {
-      id: "fee-status",
-      label: "Oct Fee Standing",
-      value: "₹2,900 Paid",
-      delta: "₹0 Balance Due",
-      deltaType: "positive",
-    },
-    {
-      id: "attendance",
-      label: "Monthly Attendance",
-      value: "96.5%",
-      delta: "2 Leaves Excused",
-      deltaType: "neutral",
-    },
-  ],
-};
 
 const IS_SERVER_AUTH_MODE = process.env.NEXT_PUBLIC_AUTH_MODE === "server" || process.env.NODE_ENV === "production";
 
@@ -464,6 +341,7 @@ function DemoDashboardShell({
 
   
   const [selectedStudentId, setSelectedStudentId] = useState<string>("std-101");
+  const [selectedParentStudentId, setSelectedParentStudentId] = useState<string>("");
 
   
   const [receiptModal, setReceiptModal] = useState<{
@@ -487,11 +365,15 @@ function DemoDashboardShell({
     autoPrint = false,
     cardRecord?: StudentIdCardRecord,
   ) => {
+    const resolvedRecord =
+      cardRecord || idCardRecords.find((c) => c.studentId === student.id) || null;
+    const canPrintForRole =
+      activeRole === "academy-admin" ||
+      activeRole === "teacher" ||
+      resolvedRecord?.status === "approved";
     setIdCardModalStudent(student);
-    setIdCardModalRecord(
-      cardRecord || idCardRecords.find((c) => c.studentId === student.id) || null,
-    );
-    setAutoPrintIdCard(autoPrint);
+    setIdCardModalRecord(resolvedRecord);
+    setAutoPrintIdCard(autoPrint && canPrintForRole);
   };
 
 
@@ -564,14 +446,8 @@ function DemoDashboardShell({
   }, [timetableSlots, currentTeacher.id]);
 
   const teacherAttendanceRecords = useMemo(() => {
-    return attendanceRecords.filter(
-      (a) =>
-        a.teacherId === currentTeacher.id ||
-        (currentTeacher.assignedSubjects || []).some(
-          (sub) => sub.toLowerCase() === a.subject.toLowerCase(),
-        ),
-    );
-  }, [attendanceRecords, currentTeacher.id, currentTeacher.assignedSubjects]);
+    return attendanceRecords.filter((a) => a.teacherId === currentTeacher.id);
+  }, [attendanceRecords, currentTeacher.id]);
 
   const teacherAssessments = useMemo(() => {
     return assessments.filter((a) => a.teacherId === currentTeacher.id);
@@ -638,7 +514,9 @@ function DemoDashboardShell({
 
   const studentEnrollments = useMemo(() => {
     if (!currentStudent) return [];
-    return enrollments.filter((e) => e.studentId === currentStudent.id);
+    return enrollments.filter(
+      (e) => e.studentId === currentStudent.id && e.status === "active",
+    );
   }, [enrollments, currentStudent]);
 
   const studentSummaries = useMemo(() => {
@@ -671,27 +549,45 @@ function DemoDashboardShell({
   }, [studentEnrollments, studentSummaries]);
 
   
-  const parentStudent = useMemo<StudentProfile | null>(() => {
+  const studentAttendanceStats = useMemo(() => {
+    if (!currentStudent) {
+      return { totalClasses: 0, attendedClasses: 0, absentClasses: 0, present: 0, late: 0, excused: 0, percentage: 0 };
+    }
+    return calculateAttendanceStats(
+      attendanceRecords.filter((r) => r.studentId === currentStudent.id),
+    );
+  }, [attendanceRecords, currentStudent]);
+
+  const parentLinkedStudents = useMemo<StudentProfile[]>(() => {
     if (isAuthenticated && activeRole === "parent") {
       const linkedIds =
         user?.linkedStudentIds ||
-        (user?.linkedStudentId ? [user.linkedStudentId] : (user?.profileId ? [user.profileId] : []));
+        (user?.linkedStudentId
+          ? [user.linkedStudentId]
+          : user?.profileId
+            ? [user.profileId]
+            : []);
       if (linkedIds && linkedIds.length > 0) {
-        return students.find((s) => linkedIds.includes(s.id)) || null;
+        return students.filter((s) => linkedIds.includes(s.id));
       }
-      return null;
+      return [];
     }
-    return students.find((s) => s.id === "std-101") || null;
-  }, [
-    isAuthenticated,
-    activeRole,
-    user,
-    students,
-  ]);
+    const defaultWard = students.find((s) => s.id === "std-101");
+    return defaultWard ? [defaultWard] : [];
+  }, [isAuthenticated, activeRole, user, students]);
+
+  const parentStudent = useMemo<StudentProfile | null>(() => {
+    if (parentLinkedStudents.length === 0) return null;
+    if (selectedParentStudentId) {
+      const chosen = parentLinkedStudents.find((s) => s.id === selectedParentStudentId);
+      if (chosen) return chosen;
+    }
+    return parentLinkedStudents[0] || null;
+  }, [parentLinkedStudents, selectedParentStudentId]);
 
   const parentEnrollments = useMemo(() => {
     if (!parentStudent) return [];
-    return enrollments.filter((e) => e.studentId === parentStudent.id);
+    return enrollments.filter((e) => e.studentId === parentStudent.id && e.status === "active");
   }, [enrollments, parentStudent]);
 
   const parentSummaries = useMemo(() => {
@@ -705,6 +601,55 @@ function DemoDashboardShell({
     if (!parentStudent) return [];
     return payments.filter((p) => p.studentId === parentStudent.id);
   }, [payments, parentStudent]);
+
+  const parentKPIs = useMemo(() => {
+    const paid = parentSummaries.reduce((acc, curr) => acc + curr.currentMonthPaid, 0);
+    const balance = parentSummaries.reduce((acc, curr) => acc + curr.currentMonthBalance, 0);
+    const attendanceStats = parentStudent
+      ? calculateAttendanceStats(attendanceRecords.filter((r) => r.studentId === parentStudent.id))
+      : { totalClasses: 0, attendedClasses: 0, absentClasses: 0, present: 0, late: 0, excused: 0, percentage: 0 };
+    return { paid, balance, attendanceStats };
+  }, [parentSummaries, parentStudent, attendanceRecords]);
+
+  const adminMetrics = useMemo<MetricItem[]>(() => {
+    const activeStudentsCount = students.filter((s) => s.studentStatus !== "inactive").length;
+    const activeEnrollmentsCount = enrollments.filter((e) => e.status === "active").length;
+    const activeFacultyCount = faculty.filter((f) => f.status === "active").length;
+    const totalCollected = allSummaries.reduce((acc, s) => acc + s.currentMonthPaid, 0);
+    const totalBalance = allSummaries.reduce((acc, s) => acc + s.currentMonthBalance, 0);
+    const overallAtt = calculateAttendanceStats(attendanceRecords);
+
+    return [
+      {
+        id: "admin-students",
+        label: "Active Students",
+        value: `${activeStudentsCount}`,
+        delta: `${activeEnrollmentsCount} Subject Enrolments`,
+        deltaType: "positive",
+      },
+      {
+        id: "admin-faculty",
+        label: "Active Faculty",
+        value: `${activeFacultyCount}`,
+        delta: `${batches.length} Configured Batches`,
+        deltaType: "neutral",
+      },
+      {
+        id: "admin-fees",
+        label: "Fee Collections",
+        value: `₹${totalCollected.toLocaleString()}`,
+        delta: totalBalance === 0 ? "All Dues Cleared" : `₹${totalBalance.toLocaleString()} Pending`,
+        deltaType: totalBalance === 0 ? "positive" : "warning",
+      },
+      {
+        id: "admin-attendance",
+        label: "Attendance Compliance",
+        value: overallAtt.totalClasses > 0 ? `${Math.round(overallAtt.percentage)}%` : "N/A",
+        delta: `${overallAtt.totalClasses} Logged Sessions`,
+        deltaType: overallAtt.percentage >= 80 ? "positive" : "neutral",
+      },
+    ];
+  }, [students, enrollments, faculty, batches, allSummaries, attendanceRecords]);
 
   
   const openReceiptModal = (tx: PaymentTransaction) => {
@@ -897,15 +842,48 @@ function DemoDashboardShell({
           </select>
         )}
         {activeRole === "parent" && (
-          <span
-            style={{
-              fontSize: "11px",
-              color: "var(--color-primary)",
-              fontWeight: 600,
-            }}
-          >
-            Ward: Taha Rahman (AA-2026-101)
-          </span>
+          parentLinkedStudents.length > 1 ? (
+            <select
+              aria-label="Select linked ward"
+              value={parentStudent?.id || ""}
+              onChange={(e) => setSelectedParentStudentId(e.target.value)}
+              style={{
+                fontSize: "var(--text-xs)",
+                padding: "4px 8px",
+                borderRadius: "var(--radius-sm)",
+                border: "1px solid var(--color-border)",
+                backgroundColor: "var(--color-surface)",
+                color: "var(--color-primary)",
+                fontWeight: 600,
+              }}
+            >
+              {parentLinkedStudents.map((ward) => {
+                const wardFormattedId =
+                  idCardRecords.find((c) => c.studentId === ward.id)?.studentFormattedId ||
+                  `AA-2026-${ward.id.replace("std-", "")}`;
+                return (
+                  <option key={ward.id} value={ward.id}>
+                    Ward: {ward.name} ({wardFormattedId})
+                  </option>
+                );
+              })}
+            </select>
+          ) : (
+            <span
+              style={{
+                fontSize: "11px",
+                color: "var(--color-primary)",
+                fontWeight: 600,
+              }}
+            >
+              {parentStudent
+                ? `Ward: ${parentStudent.name} (${
+                    idCardRecords.find((c) => c.studentId === parentStudent.id)?.studentFormattedId ||
+                    `AA-2026-${parentStudent.id.replace("std-", "")}`
+                  })`
+                : "Ward: Unlinked"}
+            </span>
+          )
         )}
       </div>
 
@@ -1693,9 +1671,18 @@ function DemoDashboardShell({
                         metric={{
                           id: "s-att",
                           label: "Academic Attendance",
-                          value: "96.0%",
-                          delta: "Consistent",
-                          deltaType: "positive",
+                          value:
+                            studentAttendanceStats.totalClasses > 0
+                              ? `${Math.round(studentAttendanceStats.percentage)}%`
+                              : "N/A",
+                          delta:
+                            studentAttendanceStats.totalClasses > 0
+                              ? `${studentAttendanceStats.attendedClasses}/${studentAttendanceStats.totalClasses} Sessions`
+                              : "No Sessions Logged",
+                          deltaType:
+                            studentAttendanceStats.percentage >= 80
+                              ? "positive"
+                              : "neutral",
                         }}
                       />
                     </>
@@ -1767,18 +1754,27 @@ function DemoDashboardShell({
                         metric={{
                           id: "p-fees",
                           label: "October Fee Standing",
-                          value: "₹2,900 Paid",
-                          delta: "₹0 Outstanding",
-                          deltaType: "positive",
+                          value: `₹${parentKPIs.paid.toLocaleString()} Paid`,
+                          delta:
+                            parentKPIs.balance === 0
+                              ? "₹0 Outstanding"
+                              : `₹${parentKPIs.balance.toLocaleString()} Pending`,
+                          deltaType: parentKPIs.balance === 0 ? "positive" : "warning",
                         }}
                       />
                       <MetricCard
                         metric={{
                           id: "p-att",
                           label: "Monthly Attendance",
-                          value: "96.5%",
-                          delta: "2 Excused Leaves",
-                          deltaType: "neutral",
+                          value:
+                            parentKPIs.attendanceStats.totalClasses > 0
+                              ? `${Math.round(parentKPIs.attendanceStats.percentage)}%`
+                              : "N/A",
+                          delta: `${parentKPIs.attendanceStats.excused} Excused Leaves`,
+                          deltaType:
+                            parentKPIs.attendanceStats.percentage >= 80
+                              ? "positive"
+                              : "neutral",
                         }}
                       />
                     </>
@@ -1823,7 +1819,7 @@ function DemoDashboardShell({
                     </>
                   )
                 ) : (
-                  ROLE_METRICS["academy-admin"].map((m) => (
+                  adminMetrics.map((m) => (
                     <MetricCard key={m.id} metric={m} />
                   ))
                 )}
@@ -2481,7 +2477,12 @@ function DemoDashboardShell({
                     currentTeacherId={currentTeacher.id}
                   />
                 )}
-                {activeTab === "Notices" && <NoticesModule role="teacher" />}
+                {activeTab === "Notices" && (
+                  <NoticesModule
+                    role="teacher"
+                    currentTeacherName={currentTeacher.name}
+                  />
+                )}
                 {(activeTab === "Online Classroom" ||
                   activeTab === "Live Classrooms") && (
                   <ClassroomModule
@@ -3553,8 +3554,10 @@ function DemoDashboardShell({
                             margin: "4px 0 2px",
                           }}
                         >
-                          Mrs. Amina Rahman &bull; Guardian of{" "}
-                          {parentStudent.name}
+                          {isAuthenticated && user?.name
+                            ? user.name
+                            : parentStudent.guardianName}{" "}
+                          &bull; Guardian of {parentStudent.name}
                         </h2>
                         <div
                           style={{
@@ -3564,7 +3567,9 @@ function DemoDashboardShell({
                         >
                           Linked Student ID:{" "}
                           <strong style={{ color: "var(--color-primary)" }}>
-                            AA-2026-101
+                            {idCardRecords.find((c) => c.studentId === parentStudent.id)
+                              ?.studentFormattedId ||
+                              `AA-2026-${parentStudent.id.replace("std-", "")}`}
                           </strong>{" "}
                           &bull; {parentStudent.classGrade} (
                           {parentStudent.board}) &bull; Contact:{" "}
@@ -3576,10 +3581,17 @@ function DemoDashboardShell({
                         <Button
                           variant="accent"
                           size="sm"
+                          disabled={
+                            idCardRecords.find((c) => c.studentId === parentStudent.id)?.status !==
+                            "approved"
+                          }
                           onClick={() => openIdCardModal(parentStudent, true)}
                           type="button"
                         >
-                          Print Student ID
+                          {idCardRecords.find((c) => c.studentId === parentStudent.id)?.status ===
+                          "approved"
+                            ? "Print Student ID"
+                            : "ID Pending Approval"}
                         </Button>
                       </div>
                     </div>
@@ -4474,14 +4486,21 @@ function DemoDashboardShell({
               </div>
               <button
                 type="button"
+                aria-label="Close fee history"
                 onClick={() => setHistoryModal(null)}
                 style={{
                   fontSize: "var(--text-lg)",
                   color: "var(--color-neutral-dark)",
                   cursor: "pointer",
+                  background: "transparent",
+                  border: "none",
+                  padding: "4px",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
                 }}
               >
-                
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 

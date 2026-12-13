@@ -5,12 +5,19 @@ import { batches, enrollments } from "@/db/schema/cohorts";
 import type { ServerIdentity } from "@/lib/auth/profileTypes";
 
 export class AcademicError extends Error {
-  constructor(public reason: "invalid_request" | "forbidden" | "conflict" | "incomplete_setup", public status: 400 | 403 | 409) { super(reason); }
+  constructor(
+    public reason: "invalid_request" | "forbidden" | "conflict" | "incomplete_setup" | "not_found" | "file_missing" | "token_expired",
+    public status: 400 | 403 | 404 | 409,
+    public detail?: string,
+  ) {
+    super(detail ?? reason);
+  }
 }
 
-export const invalid = (): never => { throw new AcademicError("invalid_request", 400); };
-export const forbidden = (): never => { throw new AcademicError("forbidden", 403); };
-export const conflict = (): never => { throw new AcademicError("conflict", 409); };
+export const invalid = (detail?: string): never => { throw new AcademicError("invalid_request", 400, detail); };
+export const forbidden = (detail?: string): never => { throw new AcademicError("forbidden", 403, detail); };
+export const notFound = (detail?: string): never => { throw new AcademicError("not_found", 404, detail); };
+export const conflict = (detail?: string): never => { throw new AcademicError("conflict", 409, detail); };
 export const uuid = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 export const textValue = (value: unknown, max: number): value is string => typeof value === "string" && value.trim().length > 0 && value.trim().length <= max;
 export const calendarDate = (value: unknown): value is string => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;

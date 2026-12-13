@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isServerAuthMode } from "@/lib/auth/mode";
 import { getCurrentIdentity } from "@/lib/auth/profile";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
 import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
@@ -12,7 +13,7 @@ import { readAcademic } from "@/lib/academic/read";
 const response = (body: object, status: number) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
 
 async function identity(request: NextRequest) {
-  if (process.env.NEXT_PUBLIC_AUTH_MODE !== "server") return { error: response({ ok: false, reason: "not_found" }, 404) };
+  if (!isServerAuthMode()) return { error: response({ ok: false, reason: "not_found" }, 404) };
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   if (!token) return { error: response({ ok: false, reason: "unauthorized" }, 401) };
   const user = await getCurrentIdentity(token);

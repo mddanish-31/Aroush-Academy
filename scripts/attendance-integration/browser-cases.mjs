@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
+import { launchHeadlessChromium } from "./browserLauncher.mjs";
 
 export async function verifyBrowser(base, fixture) {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await launchHeadlessChromium();
   try {
     for (const width of [1440, 390]) {
       const context = await browser.newContext({ viewport: { width, height: 900 } });
@@ -61,7 +61,7 @@ export async function verifyBrowser(base, fixture) {
       if (await cookieChoice.isVisible()) await cookieChoice.click();
       await cookieChoice.waitFor({ state: "hidden" });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await page.screenshot({ path: `/private/tmp/aroush-account-attendance-${width}.png`, fullPage: true });
+      await page.screenshot({ path: `${process.env.TEMP || "/tmp"}/aroush-account-attendance-${width}.png`, fullPage: true });
       assert.deepEqual(errors, []);
       await context.close();
 

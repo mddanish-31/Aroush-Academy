@@ -11,7 +11,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { Reveal } from "@/components/common/Reveal";
-import { siteSettings as defaultSiteSettings } from "@/content/site";
+import { siteSettings as defaultSiteSettings } from "@/content";
 import { submitEnquiry } from "@/content/enquiry";
 import type { LandingContent, SiteSettings } from "@/content/types";
 import {

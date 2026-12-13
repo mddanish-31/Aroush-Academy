@@ -164,6 +164,10 @@ export function ClassroomModule({
 
   
   const openEditModal = (session: ClassroomSession) => {
+    if (role === "teacher" && session.teacherId !== currentTeacherId) {
+      showNotification("Permission denied: You can only edit online sessions you created.");
+      return;
+    }
     setEditingSessionId(session.id);
     setFormTopic(session.topic);
     setFormSubject(session.subject);
@@ -190,6 +194,18 @@ export function ClassroomModule({
   const handleSaveSchedule = (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+
+    if (role === "teacher" && formTeacherId !== currentTeacherId) {
+      setFormError("Permission denied: Teachers can only schedule online sessions under their own profile.");
+      return;
+    }
+    if (role === "teacher" && editingSessionId) {
+      const existingSession = sessions.find((s) => s.id === editingSessionId);
+      if (existingSession && existingSession.teacherId !== currentTeacherId) {
+        setFormError("Permission denied: You cannot modify another faculty member's online session.");
+        return;
+      }
+    }
 
     
     const validation = validateOnlineClassPayload({
@@ -305,6 +321,10 @@ export function ClassroomModule({
 
   
   const handleCancelSession = (session: ClassroomSession) => {
+    if (role === "teacher" && session.teacherId !== currentTeacherId) {
+      showNotification("Permission denied: You cannot cancel another teacher's online session.");
+      return;
+    }
     setSessions((prev) =>
       prev.map((s) => (s.id === session.id ? { ...s, status: "cancelled" } : s))
     );
@@ -330,6 +350,10 @@ export function ClassroomModule({
   };
 
   const handleCompleteSession = (session: ClassroomSession) => {
+    if (role === "teacher" && session.teacherId !== currentTeacherId) {
+      showNotification("Permission denied: You cannot complete another teacher's online session.");
+      return;
+    }
     setSessions((prev) =>
       prev.map((s) => (s.id === session.id ? { ...s, status: "completed" } : s))
     );
@@ -355,6 +379,10 @@ export function ClassroomModule({
   };
 
   const handleReactivateSession = (session: ClassroomSession) => {
+    if (role === "teacher" && session.teacherId !== currentTeacherId) {
+      showNotification("Permission denied: You cannot reactivate another teacher's online session.");
+      return;
+    }
     setSessions((prev) =>
       prev.map((s) => (s.id === session.id ? { ...s, status: "scheduled" } : s))
     );
