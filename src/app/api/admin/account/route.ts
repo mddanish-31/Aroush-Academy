@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { audit_logs } from "@/db/schema/audit";
 import { users } from "@/db/schema/identity";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
 import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 
 export async function GET() {
@@ -38,7 +38,8 @@ export async function PATCH(request: NextRequest) {
     const access = await requireCmsUser();
     if (access.error) return access.error;
 
-    const body = (await readJsonBounded(request, 8192)) as Record<string, unknown>;
+    const body = await readJsonRecord(request, 8192);
+    if (!body) return cmsJson({ ok: false, error: "Invalid request payload." }, 400);
     const name = typeof body.name === "string" ? body.name.trim() : "";
     const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
 

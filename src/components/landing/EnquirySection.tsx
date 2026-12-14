@@ -20,6 +20,11 @@ import {
   DEFAULT_SECTION_HEADERS,
 } from "@/lib/cms/defaults";
 
+function requiredLabel(label: string) {
+  const trimmed = label.trim();
+  return trimmed.endsWith("*") ? trimmed : `${trimmed} *`;
+}
+
 export function EnquirySection({
   siteSettings = defaultSiteSettings,
   landing,
@@ -649,7 +654,7 @@ export function EnquirySection({
 
                     <div>
                       <label htmlFor="student-name" style={labelStyle}>
-                        {formCfg.studentNameLabel} *
+                        {requiredLabel(formCfg.studentNameLabel)}
                       </label>
                       <input
                         id="student-name"
@@ -698,7 +703,7 @@ export function EnquirySection({
 
                     <div>
                       <label htmlFor="contact-number" style={labelStyle}>
-                        {formCfg.contactNumberLabel} *
+                        {requiredLabel(formCfg.contactNumberLabel)}
                       </label>
                       <input
                         id="contact-number"
@@ -754,8 +759,9 @@ export function EnquirySection({
                     {formCfg.showEmailField && (
                       <div>
                         <label htmlFor="enquiry-email" style={labelStyle}>
-                          {formCfg.emailLabel}
-                          {formCfg.requireEmail ? " *" : ""}
+                          {formCfg.requireEmail
+                            ? requiredLabel(formCfg.emailLabel)
+                            : formCfg.emailLabel}
                         </label>
                         <input
                           id="enquiry-email"

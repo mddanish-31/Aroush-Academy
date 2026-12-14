@@ -100,6 +100,7 @@ async function FaqContent() {
                     .map((item) => (
                       <details
                         key={item.id}
+                        className="faq-item"
                         style={{
                           backgroundColor: "var(--color-surface)",
                           border: "1px solid var(--color-border)",
@@ -121,10 +122,10 @@ async function FaqContent() {
                           }}
                         >
                           <span>{item.question}</span>
-                          <ChevronDown size={16} style={{ color: "var(--brand-brick)", flexShrink: 0, marginLeft: "var(--space-2)" }} />
+                          <ChevronDown aria-hidden="true" className="faq-chevron" size={16} style={{ color: "var(--brand-brick)", flexShrink: 0, marginLeft: "var(--space-2)" }} />
                         </summary>
 
-                        <div style={{ marginTop: "var(--space-3)", paddingTop: "var(--space-3)", borderTop: "1px solid var(--color-border-subtle)", cursor: "default" }}>
+                        <div className="faq-answer" style={{ marginTop: "var(--space-3)", paddingTop: "var(--space-3)", borderTop: "1px solid var(--color-border-subtle)", cursor: "default" }}>
                           <p style={{ fontSize: "var(--text-sm)", color: "var(--color-text-secondary)", lineHeight: 1.6, margin: 0 }}>
                             {item.answer}
                           </p>

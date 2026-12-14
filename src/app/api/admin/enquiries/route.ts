@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
 import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 import {
   deleteEnquiry,
@@ -43,7 +43,8 @@ export async function PATCH(request: NextRequest) {
     const access = await requireCmsUser(true);
     if (access.error) return access.error;
 
-    const body = (await readJsonBounded(request, 16384)) as Record<string, unknown>;
+    const body = await readJsonRecord(request, 16384);
+    if (!body) return cmsJson({ ok: false, error: "Invalid request payload." }, 400);
     const id = typeof body.id === "string" ? body.id : "";
     const result = await updateEnquiry(
       id,

@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
 import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 import { deleteCmsPage, readAllCmsPages, upsertCmsPage } from "@/lib/cms/pagesStore";
 
@@ -19,11 +19,11 @@ export async function POST(request: NextRequest) {
   try {
     const access = await requireCmsUser();
     if (access.error) return access.error;
-    const body = await readJsonBounded(request, 256000);
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
+    const body = await readJsonRecord(request, 256000);
+    if (!body) {
       return cmsJson({ ok: false, error: "Invalid request payload." }, 400);
     }
-    const res = await upsertCmsPage(body as Record<string, unknown>, access.user!);
+    const res = await upsertCmsPage(body, access.user!);
     if (!res.ok) return cmsJson(res, 400);
     return cmsJson(res, 200);
   } catch {

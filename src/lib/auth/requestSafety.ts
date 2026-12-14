@@ -42,3 +42,13 @@ export async function readJsonBounded(request: NextRequest, maxBytes = 8192): Pr
   }
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
 }
+
+export async function readJsonRecord(request: NextRequest, maxBytes = 8192): Promise<Record<string, unknown> | null> {
+  try {
+    const body = await readJsonBounded(request, maxBytes);
+    if (!body || typeof body !== "object" || Array.isArray(body)) return null;
+    return body as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}

@@ -69,6 +69,21 @@ export async function readFees(actor: Actor, studentId: unknown, page: number, p
     payee: payee.value, payeeVersion: actor.role === "academy-admin" ? payee.version : undefined, hasMore: rows.length > 30 };
 }
 
+export async function readFeeQrTarget(actor: Actor, obligationId: string, studentId: unknown) {
+  const scope = await payerStudent(actor, studentId);
+  const [payee, obligations, adjustments, allocations] = await Promise.all([
+    getPayee(),
+    db.select({ amountPaise: fee_obligations.amount_paise }).from(fee_obligations).where(scope ? and(eq(fee_obligations.id, obligationId), eq(fee_obligations.student_id, scope)) : eq(fee_obligations.id, obligationId)).limit(1),
+    db.select({ amount: sql<number>`coalesce(sum(${fee_adjustments.amount_paise}), 0)::int` }).from(fee_adjustments).where(eq(fee_adjustments.obligation_id, obligationId)),
+    db.select({ amount: sql<number>`coalesce(sum(${fee_allocations.amount_paise}), 0)::int` }).from(fee_allocations).where(eq(fee_allocations.obligation_id, obligationId)),
+  ]);
+  const [obligation] = obligations;
+  return {
+    payee: payee.value,
+    balancePaise: obligation ? obligation.amountPaise - adjustments[0].amount - allocations[0].amount : null,
+  };
+}
+
 async function postPayment(tx: FinanceTx, actor: Actor, obligationId: string, amount: number, method: "cash" | "upi", collectedOn: string, requestKey: string, submissionId?: string, referenceId?: string) {
   const { obligation, balance } = await lockedBalance(tx, obligationId);
   if (amount > balance) return fail("conflict", 409);

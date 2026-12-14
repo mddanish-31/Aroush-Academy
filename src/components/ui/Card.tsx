@@ -23,12 +23,7 @@ export function Card({
   };
 
   const cardStyle: React.CSSProperties = {
-    backgroundColor: "var(--color-surface)",
-    border: "1px solid var(--color-border)",
-    borderRadius: "var(--radius-lg)",
-    boxShadow: "var(--shadow-sm)",
     padding: paddingMap[padding],
-    transition: "transform var(--transition-base), box-shadow var(--transition-base), border-color var(--transition-base)",
     ...(interactive
       ? {
           cursor: "pointer",

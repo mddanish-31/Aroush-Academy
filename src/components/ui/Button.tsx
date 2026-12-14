@@ -42,7 +42,6 @@ export function Button({
     cursor: disabled ? "not-allowed" : "pointer",
     opacity: disabled ? 0.58 : 1,
     textDecoration: "none",
-    border: "1px solid transparent",
     letterSpacing: "-0.01em",
   };
 
@@ -67,46 +66,12 @@ export function Button({
     },
   };
 
-  const variantStyles: Record<ButtonVariant, React.CSSProperties> = {
-    primary: {
-      backgroundColor: "var(--brand-brick)",
-      color: "var(--brand-white)",
-      borderColor: "var(--brand-brick)",
-      boxShadow: "var(--shadow-sm)",
-    },
-    accent: {
-      backgroundColor: "var(--brand-sage-dark)",
-      color: "var(--brand-white)",
-      borderColor: "var(--brand-sage-dark)",
-      boxShadow: "var(--shadow-sm)",
-    },
-    secondary: {
-      backgroundColor: "var(--color-surface)",
-      color: "var(--brand-ink)",
-      borderColor: "var(--brand-sage-border)",
-      boxShadow: "var(--shadow-sm)",
-    },
-    outline: {
-      backgroundColor: "transparent",
-      color: "var(--brand-brick-dark)",
-      borderColor: "var(--brand-brick)",
-    },
-    soft: {
-      backgroundColor: "var(--brand-limestone-muted)",
-      color: "var(--brand-ink)",
-      borderColor: "var(--brand-limestone-strong)",
-    },
-    ghost: {
-      backgroundColor: "transparent",
-      color: "var(--brand-ink)",
-      borderColor: "transparent",
-    },
-  };
+  const hasShadow = variant === "primary" || variant === "accent" || variant === "secondary";
 
   const combinedStyles: React.CSSProperties = {
     ...baseStyles,
     ...sizeStyles[size],
-    ...variantStyles[variant],
+    ...(hasShadow ? { boxShadow: "var(--shadow-sm)" } : {}),
     ...style,
   };
 

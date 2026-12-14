@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { login_attempts } from "@/db/schema/identity";
 import { isCmsDatabaseEnabled } from "@/lib/auth/mode";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
 import { submitPublicEnquiry } from "@/lib/cms/enquiriesStore";
 import { readPublishedCms } from "@/lib/cms/store";
 
@@ -45,8 +45,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await readJsonBounded(request, 16384);
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
+    const payload = await readJsonRecord(request, 16384);
+    if (!payload) {
       return NextResponse.json({ ok: false, error: "Invalid submission." }, { status: 400 });
     }
 
@@ -58,7 +58,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const payload = body as Record<string, unknown>;
     if (cms.landing.enquiryForm?.requireEmail && (!payload.email || String(payload.email).trim() === "")) {
       return NextResponse.json({ ok: false, error: "Please provide a parent or student email address." }, { status: 400 });
     }

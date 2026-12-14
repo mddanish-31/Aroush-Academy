@@ -263,7 +263,6 @@ export function HeroGallery({ items }: HeroGalleryProps) {
               width={cfg.width}
               height={cfg.height}
               unoptimized={!item.url.includes("images.unsplash.com")}
-              preload={!isClone && index < 2}
               loading={!isClone && index < 2 ? "eager" : "lazy"}
               draggable={false}
               sizes="(max-width: 768px) 300px, 420px"
