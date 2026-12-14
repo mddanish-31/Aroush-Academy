@@ -18,7 +18,7 @@ Parents select from the children in the server response. Selection is presentati
 
 `npm run test:auth-profiles` exercises real Drizzle query generation and session validation using an in-memory query adapter. It does not execute PostgreSQL or contact a hosted database.
 
-`npm run test:auth-profiles:browser` uses an isolated Chrome profile against a dedicated local Next.js server. It intercepts all API responses, blocks external browser requests, checks role identity and empty/error states, tests authorized child selection, and traps demo storage access. `PROFILE_TEST_URL` defaults to `http://127.0.0.1:3017` and accepts only localhost. `PROFILE_TEST_BROWSER` defaults to `chrome`.
+Previously, `test:auth-profiles:browser` launched an isolated Chrome profile with a fabricated cookie and HTTP route interception (defaulting to `http://127.0.0.1:3017`).
 
 Start a dedicated server with disposable localhost database settings:
 
@@ -32,4 +32,4 @@ Real PostgreSQL execution, real account/profile provisioning and the production 
 
 The read-only attendance endpoint and its student/parent view were subsequently implemented. See `docs/backend/attendance-read.md` and `docs/backend/account-access.md`. This historical note does not claim Phase 1 is complete.
 
-The mock browser procedure above is now historical: its fabricated cookie cannot pass the server-side `/dashboard` session guard. Do not use `test:auth-profiles:browser` as a current acceptance check until it uses a real database session. The disposable PostgreSQL browser cases in `npm run test:attendance-postgres` exercise the current login and dashboard path instead.
+The mock browser harness (`scripts/verify-auth-profile-browser.mjs`) and its `package.json` entry (`test:auth-profiles:browser`) were retired and removed because the fabricated cookie cannot pass the server-side `/dashboard` session guard. Use `npm run test:auth-profiles` for unit session/client validation and `npm run test:attendance-postgres` for disposable PostgreSQL Chromium login and dashboard verification.
