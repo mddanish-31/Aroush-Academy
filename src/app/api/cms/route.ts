@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 import { CmsError, publishCms, readCmsEditor, rollbackCms, saveCmsDraft } from "@/lib/cms/store";
 
@@ -10,7 +10,8 @@ function failure(error: unknown) {
       error.status
     );
   }
-  if (error instanceof SyntaxError) return cmsJson({ ok: false, reason: "invalid_request" }, 400);
+  if (error instanceof PayloadTooLargeError) return cmsJson({ ok: false, reason: "payload_too_large" }, 413);
+  if (error instanceof SyntaxError || error instanceof TypeError) return cmsJson({ ok: false, reason: "invalid_request" }, 400);
   if (error instanceof Error && error.message === "invalid_request") return cmsJson({ ok: false, reason: "invalid_request" }, 400);
   return cmsJson({ ok: false, reason: "server_error" }, 503);
 }

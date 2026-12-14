@@ -81,22 +81,45 @@ export async function registerStudent(
     return { ok: false, error: "Invalid registration details" };
   }
 
-  const clientIp = ip && ip.trim() !== "" ? ip.trim() : "127.0.0.1";
-  const rateLimitIdentifier = "register:" + clientIp;
+  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  if (!uuidPattern.test(input.class_id) || !uuidPattern.test(input.board_id)) {
+    return { ok: false, error: "Invalid registration details" };
+  }
+
+  const clientIp = ip && ip.trim() !== "" && ip.trim() !== "unknown" ? ip.trim().slice(0, 45) : "unknown";
+  const hasKnownIp = clientIp !== "unknown";
+  const ipRateKey = `register:${clientIp}`;
+  const studentRateKey = `register:id:${studentIdentifier}`.slice(0, 255);
+  const guardianRateKey = `register:guardian:${guardianIdentifier}`.slice(0, 255);
   const oneHourAgo = sql`now() - interval '1 hour'`;
 
-  const ipCountResult = await targetDb
-    .select({ count: sql<number>`count(*)::int` })
-    .from(login_attempts)
-    .where(
-      and(
-        eq(login_attempts.identifier, rateLimitIdentifier),
-        gte(login_attempts.created_at, oneHourAgo)
-      )
-    );
+  const guardianEmail = input.guardian_email ? normalizeIdentifier(input.guardian_email) : null;
+  if (input.guardian_email != null && (typeof input.guardian_email !== "string" || !guardianEmail?.includes("@") ||
+    guardianEmail.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail))) {
+    return { ok: false, error: "Invalid registration details" };
+  }
 
-  const ipAttempts = ipCountResult[0]?.count ?? 0;
-  if (ipAttempts >= 5) {
+  const hasRateLimitRoom = async (client: Pick<DbClient, "select">) => {
+    if (hasKnownIp) {
+      const [row] = await client
+        .select({ count: sql<number>`count(*)::int` })
+        .from(login_attempts)
+        .where(and(eq(login_attempts.identifier, ipRateKey), gte(login_attempts.created_at, oneHourAgo)));
+      return (row?.count ?? 0) < 5;
+    }
+    const [studentRow] = await client
+      .select({ count: sql<number>`count(*)::int` })
+      .from(login_attempts)
+      .where(and(eq(login_attempts.identifier, studentRateKey), gte(login_attempts.created_at, oneHourAgo)));
+    if ((studentRow?.count ?? 0) >= 5) return false;
+    const [guardianRow] = await client
+      .select({ count: sql<number>`count(*)::int` })
+      .from(login_attempts)
+      .where(and(eq(login_attempts.identifier, guardianRateKey), gte(login_attempts.created_at, oneHourAgo)));
+    return (guardianRow?.count ?? 0) < 5;
+  };
+
+  if (!await hasRateLimitRoom(targetDb)) {
     return { ok: false, error: "Too many registration attempts. Please try again later." };
   }
 
@@ -120,47 +143,70 @@ export async function registerStudent(
     return { ok: false, error: "Invalid registration details" };
   }
 
-  const existingUsers = await targetDb
-    .select({ identifier: users.identifier, email: users.email, phone: users.phone, role: users.role })
-    .from(users)
-    .where(or(eq(users.identifier, studentIdentifier), eq(users.email, studentIdentifier), eq(users.phone, studentIdentifier), eq(users.identifier, guardianIdentifier), eq(users.phone, guardianIdentifier)));
+  const hasIdentityConflict = async (client: Pick<DbClient, "select">) => {
+    const existingUsers = await client
+      .select({ identifier: users.identifier, email: users.email, phone: users.phone, role: users.role })
+      .from(users)
+      .where(or(
+        eq(users.identifier, studentIdentifier),
+        eq(users.email, studentIdentifier),
+        eq(users.phone, studentIdentifier),
+        eq(users.identifier, guardianIdentifier),
+        eq(users.phone, guardianIdentifier)
+      ));
 
-  for (const existingUser of existingUsers) {
-    if ([existingUser.identifier, existingUser.email, existingUser.phone].includes(studentIdentifier)) {
-      return { ok: false, error: "Registration request could not be processed" };
+    for (const existingUser of existingUsers) {
+      if ([existingUser.identifier, existingUser.email, existingUser.phone].includes(studentIdentifier)) {
+        return true;
+      }
+      if (existingUser.role !== "parent" && [existingUser.identifier, existingUser.phone].includes(guardianIdentifier)) {
+        return true;
+      }
     }
-    if (existingUser.role !== "parent" && [existingUser.identifier, existingUser.phone].includes(guardianIdentifier)) {
-      return { ok: false, error: "Registration request could not be processed" };
-    }
-  }
 
-  const pendingRegistrations = await targetDb
-    .select({ id: registrations.id })
-    .from(registrations)
-    .where(
-      and(
-        eq(registrations.status, "pending"),
-        or(
-          eq(registrations.identifier, studentIdentifier),
-          eq(registrations.identifier, guardianIdentifier),
-          eq(registrations.guardian_identifier, studentIdentifier)
+    const pendingRegistrations = await client
+      .select({ id: registrations.id })
+      .from(registrations)
+      .where(
+        and(
+          eq(registrations.status, "pending"),
+          or(
+            eq(registrations.identifier, studentIdentifier),
+            eq(registrations.identifier, guardianIdentifier),
+            eq(registrations.guardian_identifier, studentIdentifier),
+            eq(registrations.guardian_phone, studentIdentifier)
+          )
         )
       )
-    )
-    .limit(1);
+      .limit(1);
 
-  if (pendingRegistrations.length > 0) {
+    return pendingRegistrations.length > 0;
+  };
+
+  if (await hasIdentityConflict(targetDb)) {
     return { ok: false, error: "Registration request could not be processed" };
   }
 
-  const guardianEmail = input.guardian_email ? normalizeIdentifier(input.guardian_email) : null;
-  if (input.guardian_email != null && (typeof input.guardian_email !== "string" || !guardianEmail?.includes("@") ||
-    guardianEmail.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guardianEmail))) {
-    return { ok: false, error: "Invalid registration details" };
-  }
   const studentPasswordHash = await hashPassword(input.password);
+  const lockKeys = [
+    `reg:id:${studentIdentifier}`,
+    `reg:id:${guardianIdentifier}`,
+    ...(hasKnownIp ? [`reg:ip:${clientIp}`] : []),
+  ].sort();
 
-  const created = await targetDb.transaction(async (tx) => {
+  return targetDb.transaction(async (tx) => {
+    for (const key of lockKeys) {
+      await tx.execute(sql`select pg_advisory_xact_lock(9424, hashtext(${key}))`);
+    }
+
+    if (!await hasRateLimitRoom(tx)) {
+      return { ok: false, error: "Too many registration attempts. Please try again later." };
+    }
+
+    if (await hasIdentityConflict(tx)) {
+      return { ok: false, error: "Registration request could not be processed" };
+    }
+
     const [row] = await tx.insert(registrations).values({
       name: trimmedStudentName,
       identifier: studentIdentifier,
@@ -176,13 +222,28 @@ export async function registerStudent(
       ward_name: trimmedStudentName,
       status: "pending",
     }).returning({ id: registrations.id });
-    await tx.insert(login_attempts).values({
-      identifier: rateLimitIdentifier,
-      ip_address: clientIp,
-      success: true,
-    });
-    return row;
-  });
 
-  return { ok: true, registrationId: created.id };
+    if (hasKnownIp) {
+      await tx.insert(login_attempts).values({
+        identifier: ipRateKey,
+        ip_address: clientIp,
+        success: true,
+      });
+    } else {
+      await tx.insert(login_attempts).values({
+        identifier: studentRateKey,
+        ip_address: null,
+        success: true,
+      });
+      if (guardianRateKey !== studentRateKey) {
+        await tx.insert(login_attempts).values({
+          identifier: guardianRateKey,
+          ip_address: null,
+          success: true,
+        });
+      }
+    }
+
+    return { ok: true, registrationId: row.id };
+  });
 }

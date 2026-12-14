@@ -18,7 +18,7 @@ export async function GET(request: NextRequest) {
     const token = (await cookies()).get(SESSION_COOKIE)?.value;
     const identity = token ? await getCurrentIdentity(token) : null;
     if (!identity) return response({ ok: false, reason: "unauthorized" }, 401);
-    if (identity.role === "academy-admin") return response({ ok: false, reason: "forbidden" }, 403);
+    if (identity.role !== "teacher" && identity.role !== "student" && identity.role !== "parent") return response({ ok: false, reason: "forbidden" }, 403);
     if (identity.profileStatus === "missing" || !identity.profile) return response({ ok: false, reason: "incomplete_setup" }, 409);
     const keys = request.nextUrl.searchParams;
     if ([...keys.keys()].some((key) => key !== "batchId" && key !== "studentId") || [...keys.keys()].length !== new Set(keys.keys()).size) return response({ ok: false, reason: "invalid_request" }, 400);

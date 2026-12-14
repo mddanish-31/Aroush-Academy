@@ -12,6 +12,7 @@ import { signDownloadToken } from "./downloadToken";
 
 export async function readAcademic(identity: ServerIdentity, query: URLSearchParams) {
   if (query.toString().length > 1024 || [...query.keys()].some((key) => !["studentId", "batchId", "date"].includes(key) || query.getAll(key).length !== 1)) return invalid();
+  if (identity.role !== "academy-admin" && identity.role !== "teacher" && identity.role !== "student" && identity.role !== "parent") return forbidden();
   if (identity.profileStatus !== "ready" && identity.role !== "academy-admin") return forbidden();
   const studentId = identity.role === "student" || identity.role === "parent" ? studentFor(identity, query.get("studentId") ?? undefined) : null;
   const selectedBatch = query.get("batchId");

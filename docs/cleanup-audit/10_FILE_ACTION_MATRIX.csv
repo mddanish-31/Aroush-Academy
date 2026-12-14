@@ -1,0 +1,374 @@
+path,directory,ext,lines,bytes,inbound_code_refs,phase2_category,action,priority,risk,report_section,evidence_and_notes
+.env.example,(root),.example,7,168,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+.env.local,(root),.local,6,419,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+.gitignore,(root),,48,624,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+AGENTS.md,(root),.md,23,2271,0,F. Required for production,INVESTIGATE,P1,Low,SEC-05,Working rules specify #2F4156/#567B8D palette while globals.css uses #823F2D/#F6F2EA/#3E4337 and cites stale docs/CONTEXT.md
+cms-integration-review.txt,(root),.txt,662,39526,0,A. Definitely unused,REMOVE,P0,Low,SEC-02,Untracked 662-line git diff text dump in repo root
+cms-review.txt,(root),.txt,1789,147972,0,A. Definitely unused,REMOVE,P0,Low,SEC-02,Untracked 1789-line git diff text dump in repo root
+docs/audit/AUDIT_REPORT.md,docs/audit,.md,142,21613,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/audit/contrast-incomplete.md,docs/audit,.md,46,7028,0,B. Probably obsolete,REMOVE,P3,Low,SEC-07,Oct 2026 contrast log for obsolete #1D1D1F/#555558
+docs/audit/dashboard-axe.md,docs/audit,.md,31,2748,0,B. Probably obsolete,REMOVE,P3,Low,SEC-07,Oct 2026 axe log referencing deleted qa-output/qa-dev.txt
+docs/audit/FOUR_PORTAL_INTEGRATION_REPORT.md,docs/audit,.md,491,70424,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/audit/phase-0-inventory.md,docs/audit,.md,207,20862,0,B. Probably obsolete,MERGE,P3,Low,SEC-07,Historical Oct 2026 audit log archiveable into one summary
+docs/audit/phase-1-public.md,docs/audit,.md,110,10467,0,B. Probably obsolete,MERGE,P3,Low,SEC-07,Historical Oct 2026 audit log
+docs/audit/phase-2-auth.md,docs/audit,.md,138,11979,0,B. Probably obsolete,MERGE,P3,Low,SEC-07,Historical Oct 2026 audit log
+docs/audit/phase-3-setup.md,docs/audit,.md,123,10845,0,B. Probably obsolete,MERGE,P3,Low,SEC-07,Historical Oct 2026 audit log
+docs/audit/phase-4-learning.md,docs/audit,.md,146,13845,0,B. Probably obsolete,MERGE,P3,Low,SEC-07,Historical Oct 2026 audit log
+docs/audit/phase-5-money-admin.md,docs/audit,.md,193,17382,0,B. Probably obsolete,MERGE,P3,Low,SEC-07,Historical Oct 2026 audit log
+docs/audit/phase-6-cross.md,docs/audit,.md,189,12642,0,B. Probably obsolete,MERGE,P3,Low,SEC-07,Historical Oct 2026 audit log
+docs/audit/PROGRESS.md,docs/audit,.md,11,859,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/audit/raw/axe-audit-results.json,docs/audit/raw,.json,383,13358,0,B. Probably obsolete,REMOVE,P2,Low,SEC-07,383L raw Oct 2026 axe artifact
+docs/audit/RULES.md,docs/audit,.md,20,3343,0,B. Probably obsolete,REMOVE,P3,Low,SEC-07,Oct 2026 audit prompt rules referencing #007AFF/#F5F5F7
+docs/backend/academy-setup.md,docs/backend,.md,28,6689,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/backend/account-access.md,docs/backend,.md,25,7179,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/backend/attendance-read.md,docs/backend,.md,133,14647,0,F. Required for production,SIMPLIFY,P3,Low,SEC-07,Keep API spec; trim historical macOS test run logs
+docs/backend/central-fees.md,docs/backend,.md,26,6745,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/backend/implementation-progress.md,docs/backend,.md,15,1594,0,B. Probably obsolete,REMOVE,P3,Low,SEC-07,15L Nov 2026 point-in-time status superseded by implementation-report & FOUR_PORTAL_INTEGRATION_REPORT
+docs/backend/implementation-report-2026-11-15.md,docs/backend,.md,226,19094,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/backend/profile-identity.md,docs/backend,.md,36,4380,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/backend/schema-plan.md,docs/backend,.md,1479,83327,0,B. Probably obsolete,SIMPLIFY,P2,Low,SEC-07,1479L initial 42-table proposal diverging from 27 implemented tables; clearly mark archived proposal
+docs/CMS-SYNC-AUDIT.md,docs,.md,89,12559,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,Active architecture or implementation specification
+docs/CONTEXT.md,docs,.md,76,8587,0,B. Probably obsolete,SIMPLIFY,P1,Low,SEC-07,"Referenced by AGENTS.md but falsely claims no DB, no /api, wrong palette & wrong file count"
+drizzle/0000_shallow_beast.sql,drizzle,.sql,104,5412,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0001_odd_smasher.sql,drizzle,.sql,170,11477,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0002_audit_logs_immutable.sql,drizzle,.sql,16,535,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0003_whole_shiva.sql,drizzle,.sql,8,1023,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0004_attendance_read.sql,drizzle,.sql,19,1393,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0005_rich_triathlon.sql,drizzle,.sql,2,178,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0006_perpetual_firebrand.sql,drizzle,.sql,3,297,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0007_sweet_raza.sql,drizzle,.sql,10,979,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0008_furry_prodigy.sql,drizzle,.sql,142,11879,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0009_academic_workflows.sql,drizzle,.sql,93,7276,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0010_cms_content.sql,drizzle,.sql,22,1038,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0011_cms_expansion.sql,drizzle,.sql,62,2781,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0012_enquiry_workflow_statuses.sql,drizzle,.sql,8,438,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/0013_academic_materials_and_homework.sql,drizzle,.sql,53,3489,0,F. Required for production,KEEP,P3,Low,SEC-06,Applied SQL migration (never edit or delete applied migrations)
+drizzle/meta/0000_snapshot.json,drizzle/meta,.json,801,21109,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0001_snapshot.json,drizzle/meta,.json,2184,59028,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0002_snapshot.json,drizzle/meta,.json,2184,59028,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0003_snapshot.json,drizzle/meta,.json,2246,60876,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0004_snapshot.json,drizzle/meta,.json,2437,66203,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0005_snapshot.json,drizzle/meta,.json,2449,66585,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0006_snapshot.json,drizzle/meta,.json,2462,66951,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0007_snapshot.json,drizzle/meta,.json,2555,69588,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0008_snapshot.json,drizzle/meta,.json,3593,99356,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/0009_snapshot.json,drizzle/meta,.json,4348,120807,0,D. Required by framework conventions,KEEP,P3,Low,SEC-06,Historical Drizzle Kit migration snapshot
+drizzle/meta/_journal.json,drizzle/meta,.json,105,2192,0,D. Required by framework conventions,INVESTIGATE,P1,High,SEC-06,Lists 0010..0013 while snapshots stop at 0009; sync schema & regenerate missing snapshots
+drizzle.config.ts,(root),.ts,16,327,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+eslint.config.mjs,(root),.mjs,19,465,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+LICENSE,(root),,22,1092,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+next-env.d.ts,(root),.ts,8,296,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+next.config.ts,(root),.ts,40,2382,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+package-lock.json,(root),.json,7993,278101,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+package.json,(root),.json,75,4515,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+public/images/classroom_hero.jpg,public/images,.jpg,0,841797,0,A. Definitely unused,REMOVE,P1,Low,SEC-05,"841,797 B static asset with 0 callers in src/ or scripts/ (only cited in outdated README.md)"
+qa-output/attendance-postgres-server.log,qa-output,.log,0,97359,0,E. Required only for testing or development,REMOVE,P2,Low,SEC-07,Gitignored generated log from local PG test run
+qa-output/cms-sync-server-1.log,qa-output,.log,0,22205,0,E. Required only for testing or development,REMOVE,P2,Low,SEC-07,Gitignored generated log from verify-cms-sync
+qa-output/cms-sync-server-2-restart.log,qa-output,.log,0,21846,0,E. Required only for testing or development,REMOVE,P2,Low,SEC-07,Gitignored generated log from verify-cms-sync
+qa-output/cms-sync-server-3-offline.log,qa-output,.log,0,9619,0,E. Required only for testing or development,REMOVE,P2,Low,SEC-07,Gitignored generated log from verify-cms-sync
+qa-output/cms-sync-server-3b-unreachable.log,qa-output,.log,0,248,0,E. Required only for testing or development,REMOVE,P2,Low,SEC-07,Gitignored generated log from verify-cms-sync
+qa-output/cms-sync-server-4-fail-export.log,qa-output,.log,0,7711,0,E. Required only for testing or development,REMOVE,P2,Low,SEC-07,Gitignored generated log from verify-cms-sync
+qa-output/cms-sync-server-5-retry.log,qa-output,.log,0,15429,0,E. Required only for testing or development,REMOVE,P2,Low,SEC-07,Gitignored generated log from verify-cms-sync
+README.md,(root),.md,142,7531,0,B. Probably obsolete,SIMPLIFY,P1,Low,SEC-07,Outdated Task 03 B2B SaaS copy and removed asset/component refs
+scratch/verify_demo_storage.mjs,scratch,.mjs,133,5813,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,Unreferenced Task 11.4 scratch script
+scratch/verify_downloads.mjs,scratch,.mjs,139,5460,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,Unreferenced Task 11.6 script importing dead studyMaterialDownload.ts
+scratch/verify_full_website.mjs,scratch,.mjs,105,6988,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,Unreferenced Task 01 check asserting removed boilerplate strings
+scratch/verify_module_render.mjs,scratch,.mjs,29,1054,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,Sole react-dom/server caller; checks removed emoji strings
+scratch/verify_production_homepage.mjs,scratch,.mjs,94,5751,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,Broken: reads deleted RolesOverview.tsx and homepageContent.ts
+scratch/verify_roadmap_consistency.mjs,scratch,.mjs,71,3657,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,Broken: checks removed ROADMAP_ITEMS in app/page.tsx
+scripts/attendance-integration/academic-cases.mjs,scripts/attendance-integration,.mjs,62,6323,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/account-cases.mjs,scripts/attendance-integration,.mjs,121,11264,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/browser-cases.mjs,scripts/attendance-integration,.mjs,106,6905,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/browserLauncher.mjs,scripts/attendance-integration,.mjs,22,716,5,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/configure-driver.mjs,scripts/attendance-integration,.mjs,31,1414,1,E. Required only for testing or development,MERGE,P2,Low,SEC-07,Merge shared Neon WS test driver with cms-sync-driver
+scripts/attendance-integration/fee-browser.mjs,scripts/attendance-integration,.mjs,81,6310,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/fee-cases.mjs,scripts/attendance-integration,.mjs,115,12645,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/fixtures.mjs,scripts/attendance-integration,.mjs,62,4269,6,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/http-cases.mjs,scripts/attendance-integration,.mjs,138,7926,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/http-server.mjs,scripts/attendance-integration,.mjs,25,722,0,E. Required only for testing or development,MERGE,P2,Low,SEC-07,Merge shared HTTP server bootstrap with cms-sync-http
+scripts/attendance-integration/materials-cases.mjs,scripts/attendance-integration,.mjs,412,17636,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/runtime.mjs,scripts/attendance-integration,.mjs,98,4996,4,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/schema-cases.mjs,scripts/attendance-integration,.mjs,47,3639,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/server.mjs,scripts/attendance-integration,.mjs,103,4707,1,E. Required only for testing or development,MERGE,P2,Low,SEC-07,Share Next workspace copy/config helper with verify-cms-sync.mjs
+scripts/attendance-integration/setup-browser.mjs,scripts/attendance-integration,.mjs,92,6332,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/attendance-integration/setup-cases.mjs,scripts/attendance-integration,.mjs,84,8144,1,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/cms-initial-content.ts,scripts,.ts,18,730,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,0 callers; redundant with saveCmsDraft() auto-seeding initial website row
+scripts/cms-sync-driver.mjs,scripts,.mjs,31,1253,1,E. Required only for testing or development,MERGE,P2,Low,SEC-07,Duplicates scripts/attendance-integration/configure-driver.mjs
+scripts/cms-sync-http.mjs,scripts,.mjs,25,690,0,E. Required only for testing or development,MERGE,P2,Low,SEC-07,Duplicates scripts/attendance-integration/http-server.mjs
+scripts/cms-sync.ts,scripts,.ts,135,5049,0,E. Required only for testing or development,SIMPLIFY,P1,Low,SEC-07,Reduce to explicit DB -> published-content.json export CLI
+scripts/compare-dashboard-regression.mjs,scripts,.mjs,114,4421,0,A. Definitely unused,REMOVE,P1,Low,SEC-07,Unreferenced & broken: imports uninstalled sharp and uses hardcoded ports 3002/3001
+scripts/db-migrate-test.ts,scripts,.ts,47,1230,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/db-ping.ts,scripts,.ts,71,1705,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/db-seed.ts,scripts,.ts,311,12429,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/db-test-admissions.ts,scripts,.ts,577,18294,0,E. Required only for testing or development,INVESTIGATE,P2,Low,SEC-07,Overlaps attendance-integration/account-cases.mjs; keep only if needed against TEST_DATABASE_URL
+scripts/db-test-auth.ts,scripts,.ts,193,7360,0,E. Required only for testing or development,INVESTIGATE,P2,Low,SEC-07,Overlaps attendance-integration/account-cases.mjs; uses TEST_DATABASE_URL
+scripts/db-test-phase-a.ts,scripts,.ts,265,10776,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,Stale SQL violates NOT NULL constraints introduced in migration 0003
+scripts/dev-test-server.mjs,scripts,.mjs,73,1781,0,E. Required only for testing or development,INVESTIGATE,P2,Low,SEC-07,Only used by test:auth-http
+scripts/loader.mjs,scripts,.mjs,41,1581,0,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-07,11 scripts use loader.mjs while 14+ use tsx; standardize onto Node strip-types or tsx
+scripts/qa-browser.mjs,scripts,.mjs,1710,80757,0,E. Required only for testing or development,SIMPLIFY,P1,Low,SEC-07,1710L bloated E2E script with stale section order (#what-we-teach) & old colors
+scripts/scrypt-timing.ts,scripts,.ts,30,960,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/test-auth-http.mjs,scripts,.mjs,231,7281,0,E. Required only for testing or development,INVESTIGATE,P2,Low,SEC-07,Overlaps attendance-integration/http-cases.mjs
+scripts/verify-attendance-api.mjs,scripts,.mjs,179,10143,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-attendance-postgres.mjs,scripts,.mjs,64,4694,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-attendance.ts,scripts,.ts,514,23332,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-audit-logs.ts,scripts,.ts,670,26899,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-auth-profile-browser.mjs,scripts,.mjs,151,7351,0,B. Probably obsolete,REMOVE,P1,Low,SEC-07,Broken/historical fabricated-cookie test per docs/backend/profile-identity.md:35
+scripts/verify-auth-profile-client.mjs,scripts,.mjs,33,2126,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-auth-profiles.mjs,scripts,.mjs,120,6157,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-backup-restore.mjs,scripts,.mjs,24,1480,0,E. Required only for testing or development,INVESTIGATE,P2,Low,SEC-07,Unreferenced in package.json; wire as npm script or remove
+scripts/verify-browser-qa-flows.ts,scripts,.ts,662,27219,0,E. Required only for testing or development,MERGE,P3,Low,SEC-07,Pure-JS assertions overlap verify-fees.ts & verify-audit-logs.ts
+scripts/verify-cms-sync.mjs,scripts,.mjs,860,37560,0,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-07,Update or replace once multi-file runtime CMS sync is simplified
+scripts/verify-cms.ts,scripts,.ts,391,15937,0,E. Required only for testing or development,INVESTIGATE,P2,Low,SEC-07,391L unreferenced CMS unit+hygiene suite; wire into package.json or merge with test:content
+scripts/verify-content.ts,scripts,.ts,140,4353,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-contrast.ts,scripts,.ts,130,6172,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-cross-portal.ts,scripts,.ts,1476,61678,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-digital-id.ts,scripts,.ts,496,22813,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-examinations.ts,scripts,.ts,792,32613,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-fees.ts,scripts,.ts,1036,45467,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-media-urls.ts,scripts,.ts,69,1917,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-online-classes.ts,scripts,.ts,256,12575,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+scripts/verify-safety.mjs,scripts,.mjs,20,1302,0,E. Required only for testing or development,MERGE,P2,Low,SEC-07,20L unreferenced test; merge into test:auth-profiles or package.json
+scripts/verify-timetable.ts,scripts,.ts,850,37930,0,E. Required only for testing or development,KEEP,P3,Low,SEC-07,"Referenced verification, DB, or integration test module"
+src/app/activate/page.tsx,src/app/activate,.tsx,40,2880,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-05,Extract client form so route exports metadata with noindex
+src/app/api/academic/homework/route.ts,src/app/api/academic/homework,.ts,71,2974,0,D. Required by framework conventions,MERGE,P2,Low,SEC-06,Share academic auth/error/FormData helper with materials/route.ts
+src/app/api/academic/materials/route.ts,src/app/api/academic/materials,.ts,87,3513,0,D. Required by framework conventions,MERGE,P2,Low,SEC-06,Share academic auth/error/FormData helper with homework/route.ts
+src/app/api/academic/materials/[id]/download/route.ts,src/app/api/academic/materials/[id]/download,.ts,51,2150,0,D. Required by framework conventions,MERGE,P2,Low,SEC-06,Reuse shared academic auth/error helper
+src/app/api/academic/route.ts,src/app/api/academic,.ts,72,3535,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-06,Share academic API identity()/failure() helper across 4 academic routes
+src/app/api/admin/account/route.ts,src/app/api/admin/account,.ts,97,3361,0,D. Required by framework conventions,SIMPLIFY,P1,Low,SEC-06,Fix readJsonBounded errors returning 503 instead of 400
+src/app/api/admin/accounts/route.ts,src/app/api/admin/accounts,.ts,19,929,0,D. Required by framework conventions,SIMPLIFY,P3,Low,SEC-06,Add reason field to error JSON for consistency
+src/app/api/admin/audit-logs/route.ts,src/app/api/admin/audit-logs,.ts,54,1722,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/admin/developers/route.ts,src/app/api/admin/developers,.ts,28,1689,0,A. Definitely unused,REMOVE,P1,Low,SEC-06,Dead POST endpoint with 0 callers across src/ and scripts/ (unless UI added)
+src/app/api/admin/enquiries/route.ts,src/app/api/admin/enquiries,.ts,77,2681,0,D. Required by framework conventions,SIMPLIFY,P1,Low,SEC-06,Fix readJsonBounded 503 vs 400; combine double LIMIT 500 queries in enquiriesStore
+src/app/api/admin/recovery/route.ts,src/app/api/admin/recovery,.ts,25,1624,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/admin/registrations/route.ts,src/app/api/admin/registrations,.ts,64,2466,0,D. Required by framework conventions,SIMPLIFY,P1,Low,SEC-06,"Add try/catch DB guard, drop redundant origin check on GET, add pagination/limit"
+src/app/api/admin/registrations/[id]/approve/route.ts,src/app/api/admin/registrations/[id]/approve,.ts,59,2592,0,D. Required by framework conventions,SIMPLIFY,P3,Low,SEC-06,"Standardize {ok,reason} error envelope"
+src/app/api/admin/registrations/[id]/reject/route.ts,src/app/api/admin/registrations/[id]/reject,.ts,57,1960,0,D. Required by framework conventions,SIMPLIFY,P3,Low,SEC-06,Avoid leaking raw error.message; standardize error envelope
+src/app/api/admin/setup/route.ts,src/app/api/admin/setup,.ts,50,2468,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/admin/teachers/route.ts,src/app/api/admin/teachers,.ts,24,1477,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/assignments/route.ts,src/app/api/assignments,.ts,52,4574,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/attendance/route.ts,src/app/api/attendance,.ts,30,1197,1,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/auth/change-password/route.ts,src/app/api/auth/change-password,.ts,24,1418,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/auth/credential/route.ts,src/app/api/auth/credential,.ts,19,1119,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/auth/login/route.ts,src/app/api/auth/login,.ts,87,2765,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/auth/logout/route.ts,src/app/api/auth/logout,.ts,31,1012,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/auth/me/route.ts,src/app/api/auth/me,.ts,28,1029,1,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/auth/register/route.ts,src/app/api/auth/register,.ts,41,1697,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/cms/media/route.ts,src/app/api/cms/media,.ts,101,3586,0,D. Required by framework conventions,SIMPLIFY,P1,Low,SEC-06,Fix readJsonBounded 503 vs 400
+src/app/api/cms/pages/route.ts,src/app/api/cms/pages,.ts,52,1915,0,D. Required by framework conventions,SIMPLIFY,P1,Low,SEC-06,Fix readJsonBounded 503 vs 400
+src/app/api/cms/route.ts,src/app/api/cms,.ts,48,2025,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/cms/sync/route.ts,src/app/api/cms/sync,.ts,62,1821,0,D. Required by framework conventions,REMOVE,P0,Low,SEC-03,Endpoint only serves removed CmsSyncPanel sync pipeline
+src/app/api/enquiries/route.ts,src/app/api/enquiries,.ts,88,3233,0,D. Required by framework conventions,SIMPLIFY,P1,Low,SEC-06,Fix readJsonBounded 503 vs 400; replace login_attempts abuse for enquiry rate limit
+src/app/api/fees/payee/route.ts,src/app/api/fees/payee,.ts,27,1576,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/fees/qr/route.ts,src/app/api/fees/qr,.ts,29,2141,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-06,Replace full 10-query readFees() with targeted obligation + payee query
+src/app/api/fees/route.ts,src/app/api/fees,.ts,60,3090,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/health/route.ts,src/app/api/health,.ts,17,642,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/media/[id]/route.ts,src/app/api/media/[id],.ts,23,686,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/api/public/academics/route.ts,src/app/api/public/academics,.ts,36,1047,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-06,Add try/catch DB error handler returning 503
+src/app/cms/page.tsx,src/app/cms,.tsx,38,1245,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/dashboard/page.tsx,src/app/dashboard,.tsx,42,1249,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/developer/page.tsx,src/app/developer,.tsx,31,879,0,D. Required by framework conventions,REMOVE,P1,Low,SEC-03,Duplicate route of src/app/cms/page.tsx; consolidate onto /cms
+src/app/developer/preview/page.tsx,src/app/developer/preview,.tsx,53,1694,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-03,Allow non-homepage footer preview & move/alias under /cms/preview
+src/app/faq/page.tsx,src/app/faq,.tsx,151,6008,0,D. Required by framework conventions,SIMPLIFY,P1,Low,SEC-05,Restore missing faq-item/faq-chevron/faq-answer classes & use --font-display
+src/app/globals.css,src/app,.css,1616,39325,0,F. Required for production,SIMPLIFY,P1,Low,SEC-05,"1616L: prune dead classes/keyframes/22 vars, unify reduced-motion blocks, align palette & hover !important"
+src/app/layout.tsx,src/app,.tsx,135,3667,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-05,Align JSON-LD URL with canonicalBaseUrl
+src/app/login/page.tsx,src/app/login,.tsx,24,641,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/page.tsx,src/app,.tsx,30,898,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-05,Gate await connection() cleanly so server home benefits from Cache Components
+src/app/privacy/page.tsx,src/app/privacy,.tsx,41,1576,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/register/page.tsx,src/app/register,.tsx,24,711,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/app/robots.ts,src/app,.ts,24,750,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-05,Respect CMS seo.canonicalBaseUrl
+src/app/sitemap.ts,src/app,.ts,47,1201,0,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-05,Respect CMS seo.canonicalBaseUrl
+src/app/terms/page.tsx,src/app/terms,.tsx,41,1550,0,D. Required by framework conventions,MERGE,P3,Low,SEC-05,Identical to privacy/page.tsx modulo slug; share helper
+src/app/[slug]/page.tsx,src/app/[slug],.tsx,54,1895,0,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/components/auth/LoginForm.tsx,src/components/auth,.tsx,665,25831,1,F. Required for production,SIMPLIFY,P2,Low,SEC-05,Use isServerAuthMode() instead of inline check; extract PasswordInput
+src/components/auth/RegisterForm.tsx,src/components/auth,.tsx,1268,50988,1,F. Required for production,SIMPLIFY,P1,Low,SEC-05,1268L: split ServerRegisterForm vs DemoRegisterForm; reuse FormField
+src/components/cms/CmsPrimitives.tsx,src/components/cms,.tsx,453,14246,15,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/cms/CmsWorkspace.tsx,src/components/cms,.tsx,1316,40898,2,F. Required for production,SIMPLIFY,P1,Medium,SEC-03,"1316L monolith: extract useCmsWorkspace hook, drop demo/sync branching & style jsx"
+src/components/cms/sections/CmsAccountTab.tsx,src/components/cms/sections,.tsx,304,12348,1,F. Required for production,SIMPLIFY,P2,Low,SEC-03,Drop demo audit branch and share ServerAccount/ServerAuditLogs patterns
+src/components/cms/sections/CmsDashboardTab.tsx,src/components/cms/sections,.tsx,262,10956,1,F. Required for production,SIMPLIFY,P1,Low,SEC-03,Drop CmsSyncPanel and redundant pagesCount prop
+src/components/cms/sections/CmsDesignTab.tsx,src/components/cms/sections,.tsx,407,18911,1,F. Required for production,SIMPLIFY,P2,Low,SEC-03,Extract shared CmsColorTokenGrid into CmsPrimitives
+src/components/cms/sections/CmsEnquiriesTab.tsx,src/components/cms/sections,.tsx,363,16041,1,F. Required for production,SIMPLIFY,P2,Low,SEC-03,Drop demoClient localStorage branch
+src/components/cms/sections/CmsFacultyExperienceEditor.tsx,src/components/cms/sections,.tsx,421,18648,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/cms/sections/CmsFaqEnquiryEditor.tsx,src/components/cms/sections,.tsx,539,24997,1,F. Required for production,SIMPLIFY,P2,Low,SEC-03,539L multi-domain editor; move openingHours consistently & extract custom block helper
+src/components/cms/sections/CmsFooterDesignPanel.tsx,src/components/cms/sections,.tsx,163,7518,1,F. Required for production,MERGE,P2,Low,SEC-03,Duplicate hex color + WCAG contrast grid; share CmsColorTokenGrid with CmsDesignTab
+src/components/cms/sections/CmsFooterManager.tsx,src/components/cms/sections,.tsx,1026,43485,1,F. Required for production,SIMPLIFY,P1,Low,SEC-03,1026L: remove dead showActions/action props & per-render validateFooterSiteSettings
+src/components/cms/sections/CmsHomepageOverview.tsx,src/components/cms/sections,.tsx,321,12226,1,F. Required for production,SIMPLIFY,P2,Low,SEC-03,Deduplicate custom block add/remove with CmsFaqEnquiryEditor; clean stale visibility keys
+src/components/cms/sections/CmsHomepageTab.tsx,src/components/cms/sections,.tsx,98,2500,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/cms/sections/CmsMethodologyFeaturesEditor.tsx,src/components/cms/sections,.tsx,322,11481,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/cms/sections/CmsNavigationManager.tsx,src/components/cms/sections,.tsx,173,6543,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/cms/sections/CmsPagesManager.tsx,src/components/cms/sections,.tsx,275,12862,1,F. Required for production,INVESTIGATE,P1,Low,SEC-03,Missing inputs for showInNav/navGroupId/ogImageUrl; hardcoded faq fallback on delete
+src/components/cms/sections/CmsProgramsSubjectsEditor.tsx,src/components/cms/sections,.tsx,473,18624,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/cms/sections/CmsSeoSettingsTab.tsx,src/components/cms/sections,.tsx,253,11514,1,F. Required for production,SIMPLIFY,P2,Low,SEC-03,Move Revision History out of SEO General subtab
+src/components/cms/sections/CmsSyncPanel.tsx,src/components/cms/sections,.tsx,247,9107,1,B. Probably obsolete,REMOVE,P0,Low,SEC-03,UI panel for removed sync pipeline; also uses stale #2F4156 palette
+src/components/common/CmsPageRenderer.tsx,src/components/common,.tsx,94,3418,4,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/common/CookieConsent.tsx,src/components/common,.tsx,386,14636,2,F. Required for production,SIMPLIFY,P2,Low,SEC-05,"Fix localStorage key typo (aroushh_), add dialog focus trap, review unused marketing flag"
+src/components/common/DemoPageClientGate.tsx,src/components/common,.tsx,209,7183,4,E. Required only for testing or development,REMOVE,P1,Low,SEC-05,208L demo wrapper duplicating SSR FAQ markup with class drift (missing faq-item)
+src/components/common/Footer.tsx,src/components/common,.tsx,486,16888,2,F. Required for production,SIMPLIFY,P2,Low,SEC-05,Remove dead media prop; reconcile pill radius with AGENTS.md & Aroush/ArousH casing
+src/components/common/FooterIllustration.tsx,src/components/common,.tsx,541,16001,1,F. Required for production,INVESTIGATE,P2,Medium,SEC-05,Sole consumer of gsap; evaluate CSS keyframes replacement & CSS var stroke tokens
+src/components/common/Header.tsx,src/components/common,.tsx,1201,47546,1,F. Required for production,SIMPLIFY,P1,Low,SEC-05,1201L: extract NavMenuItem (6x copy-paste) & AuthRoleMenu; move style jsx to globals.css
+src/components/common/MaintenanceView.tsx,src/components/common,.tsx,83,3003,5,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/common/PreviewChromeSync.tsx,src/components/common,.tsx,27,610,2,D. Required by framework conventions,SIMPLIFY,P2,Low,SEC-05,Remove dead media prop & fix hardcoded / pathname constraint
+src/components/common/PublicSiteFrame.tsx,src/components/common,.tsx,142,4518,5,F. Required for production,SIMPLIFY,P2,Low,SEC-05,Remove unused media plumbing
+src/components/common/Reveal.tsx,src/components/common,.tsx,88,2388,11,F. Required for production,SIMPLIFY,P2,Low,SEC-05,Fix scroll/IntersectionObserver leak and SSR opacity:0 flash
+src/components/dashboard/AcademicSetupModule.tsx,src/components/dashboard,.tsx,1150,57913,1,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-04,1150L demo setup module; duplicates ServerSetup & uses Date.now/prefix IDs with collision risk
+src/components/dashboard/AssessmentsModule.tsx,src/components/dashboard,.tsx,3696,175465,1,E. Required only for testing or development,INVESTIGATE,P2,Medium,SEC-04,"3696L demo mock exams & certs (client-side answer keys, parent can submit exam); decide server parity"
+src/components/dashboard/AttendanceModule.tsx,src/components/dashboard,.tsx,1275,44309,1,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-04,"1275L demo attendance: fix raw LaTeX string, hardcoded Taha header, late/excused formula mismatch"
+src/components/dashboard/AuditLogsModule.tsx,src/components/dashboard,.tsx,1091,44334,1,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-04,1091L demo log viewer; fix empty clear-search button body (L423-442)
+src/components/dashboard/BatchesModule.tsx,src/components/dashboard,.tsx,342,16171,0,A. Definitely unused,REMOVE,P0,Low,SEC-04,342L with 0 imports anywhere; replaced by AcademicSetupModule & ServerSetup
+src/components/dashboard/ClassroomModule.tsx,src/components/dashboard,.tsx,1820,73622,1,E. Required only for testing or development,INVESTIGATE,P1,Medium,SEC-04,1820L demo-only online classroom module with zero DB/API backing
+src/components/dashboard/DashboardShell.tsx,src/components/dashboard,.tsx,4778,203110,1,F. Required for production,SIMPLIFY,P0,Medium,SEC-04,"4778L god-component: separate ServerDashboardShell entry, fix render-time setState, 3x nav, duplicated Student/Parent ledgers & KPI drift"
+src/components/dashboard/DigitalIdCard.tsx,src/components/dashboard,.tsx,1098,37013,2,E. Required only for testing or development,SIMPLIFY,P1,Low,SEC-04,"1098L demo card: fix non-existent /verify/id QR URL, hardcoded campus/signature, unreachable isPrintVersion=false branch"
+src/components/dashboard/DirectoryModule.tsx,src/components/dashboard,.tsx,5994,234263,1,E. Required only for testing or development,SIMPLIFY,P0,Medium,SEC-04,5994L demo monolith: embeds copies of Attendance/Assessments/Fees + broken buttons + hardcoded dates/exam titles & wrong attendance math
+src/components/dashboard/ExamCertificateModal.tsx,src/components/dashboard,.tsx,320,11064,2,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,Unexport ExamCertificateModalProps; replace std- ID assumption
+src/components/dashboard/FeeReceiptModal.tsx,src/components/dashboard,.tsx,326,13128,3,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,Unexport FeeReceiptModalProps; replace std- ID assumption
+src/components/dashboard/FeesModule.tsx,src/components/dashboard,.tsx,3160,157050,1,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-04,3160L demo fees module; fix dangerous students[0] fallback & base64 quota risk
+src/components/dashboard/feeTypes.ts,src/components/dashboard,.ts,27,1725,4,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/IdCardManagementModule.tsx,src/components/dashboard,.tsx,2023,77180,1,E. Required only for testing or development,INVESTIGATE,P1,Medium,SEC-04,2023L demo-only ID card module with zero DB/API backing
+src/components/dashboard/MetricCard.tsx,src/components/dashboard,.tsx,38,1140,2,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,Unexport MetricCardProps
+src/components/dashboard/NoticesModule.tsx,src/components/dashboard,.tsx,607,22616,1,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-04,Fix hardcoded Azhar Sir author string for all teachers
+src/components/dashboard/RegistrationApprovalsModule.tsx,src/components/dashboard,.tsx,854,37849,1,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-04,Fix blank rejection submit and same-grade student auto-link hazard
+src/components/dashboard/RegistrationsModule.tsx,src/components/dashboard,.tsx,821,27634,1,F. Required for production,KEEP,P1,Low,SEC-04,Keep active server component; deduplicate Registration Approvals tab in ROLE_NAV_ITEMS
+src/components/dashboard/ServerAcademic.tsx,src/components/dashboard,.tsx,223,16799,1,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerAccount.tsx,src/components/dashboard,.tsx,79,5195,1,F. Required for production,INVESTIGATE,P1,Low,SEC-04,Confirm whether developer provisioning UI belongs here (currently /api/admin/developers has no caller)
+src/components/dashboard/ServerAssignments.tsx,src/components/dashboard,.tsx,44,3499,1,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerAttendance.tsx,src/components/dashboard,.tsx,68,4363,1,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerAuditLogs.tsx,src/components/dashboard,.tsx,98,3793,1,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerDashboardShell.tsx,src/components/dashboard,.tsx,149,10404,1,F. Required for production,SIMPLIFY,P1,Low,SEC-04,"Fix duplicate Registrations/Registration Approvals mapping, remove demo-only Online Classroom/Digital ID tabs, lazy-split from Demo shell"
+src/components/dashboard/ServerFeeAdmin.tsx,src/components/dashboard,.tsx,79,8413,1,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerFeePayer.tsx,src/components/dashboard,.tsx,63,5060,1,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerFees.tsx,src/components/dashboard,.tsx,87,5198,1,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerMaterialsView.tsx,src/components/dashboard,.tsx,673,30546,1,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerReceiptsCard.tsx,src/components/dashboard,.tsx,130,5215,2,F. Required for production,KEEP,P3,Low,SEC-04,Active PostgreSQL-backed server portal component
+src/components/dashboard/ServerSetup.tsx,src/components/dashboard,.tsx,142,15574,1,F. Required for production,INVESTIGATE,P2,Low,SEC-04,Mapped to both Setup and Directory tabs; decide server-side student/teacher inspection scope
+src/components/dashboard/StudyMaterialsModule.tsx,src/components/dashboard,.tsx,2750,107180,2,E. Required only for testing or development,INVESTIGATE,P2,Medium,SEC-04,"2750L demo module; fix window.alert/confirm, cross-teacher edit bug & Class IX/batch filtering"
+src/components/dashboard/TimetableEventCard.tsx,src/components/dashboard,.tsx,268,8344,1,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,Unexport TimetableEventCardProps
+src/components/dashboard/TimetableModule.tsx,src/components/dashboard,.tsx,2103,82829,1,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-04,2103L demo schedule grid; fix create modal cascade bug & enforce handler teacherId check
+src/components/landing/AcademyIntro.tsx,src/components/landing,.tsx,194,6457,1,F. Required for production,SIMPLIFY,P3,Low,SEC-05,Reuse .container and CSS scroll-margin-top on #campus
+src/components/landing/Courses.tsx,src/components/landing,.tsx,298,11941,1,F. Required for production,SIMPLIFY,P3,Low,SEC-05,Reuse .container and shared remote-image check
+src/components/landing/CustomSection.tsx,src/components/landing,.tsx,81,2675,1,F. Required for production,SIMPLIFY,P3,Low,SEC-05,Use Next Link for internal hrefs and reuse .container
+src/components/landing/DemoHomeRenderer.tsx,src/components/landing,.tsx,27,812,1,E. Required only for testing or development,REMOVE,P1,Low,SEC-05,26L localStorage demo gate inactive in server/prod mode
+src/components/landing/EnquirySection.tsx,src/components/landing,.tsx,920,33171,1,F. Required for production,SIMPLIFY,P0,Low,SEC-05,"920L: fix double-asterisk bug (L652, L701), Class IX-X default mismatch, verbose inline styles"
+src/components/landing/Faculty.tsx,src/components/landing,.tsx,146,5098,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/landing/FacultyPortrait.tsx,src/components/landing,.tsx,93,2387,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/landing/FaqPreview.tsx,src/components/landing,.tsx,119,4096,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/landing/Features.tsx,src/components/landing,.tsx,140,4586,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/landing/FinalCta.tsx,src/components/landing,.tsx,61,1799,1,B. Probably obsolete,INVESTIGATE,P2,Low,SEC-05,"60L dormant (final-cta: false), flagged legacy in CMS"
+src/components/landing/Hero.tsx,src/components/landing,.tsx,150,4556,1,F. Required for production,SIMPLIFY,P3,Low,SEC-05,Reuse .container instead of inline maxWidth
+src/components/landing/HeroGallery.tsx,src/components/landing,.tsx,423,13328,1,F. Required for production,SIMPLIFY,P1,Low,SEC-05,Fix Next.js 16 Image preload+loading conflict (L266-267)
+src/components/landing/HowItWorks.tsx,src/components/landing,.tsx,144,4739,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/landing/Pricing.tsx,src/components/landing,.tsx,225,9254,1,B. Probably obsolete,REMOVE,P1,Low,SEC-05,224L gated false (showPricing); B2B SaaS mockup tiers; sole consumer of PricingTier
+src/components/landing/Reviews.tsx,src/components/landing,.tsx,109,4183,1,F. Required for production,INVESTIGATE,P2,Low,SEC-05,"108L dormant (showSampleReviews: false, reviews: []); simplify header to SectionHeading if kept"
+src/components/landing/SectionHeading.tsx,src/components/landing,.tsx,86,2009,7,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/landing/WebsiteSections.tsx,src/components/landing,.tsx,86,3026,3,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/landing/WhatWeTeach.tsx,src/components/landing,.tsx,355,12439,1,F. Required for production,SIMPLIFY,P3,Low,SEC-05,Reuse .container and move repeated tab button inline styles to CSS
+src/components/ui/Badge.tsx,src/components/ui,.tsx,72,1930,17,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/components/ui/Button.tsx,src/components/ui,.tsx,136,3283,32,F. Required for production,SIMPLIFY,P1,Low,SEC-05,Fix inline bg/border overriding globals.css :hover states
+src/components/ui/Card.tsx,src/components/ui,.tsx,50,1088,32,F. Required for production,SIMPLIFY,P2,Low,SEC-05,Remove inline border/boxShadow overriding .surface-card:hover
+src/content/enquiry.ts,src/content,.ts,92,2463,2,F. Required for production,SIMPLIFY,P1,Low,SEC-03,Remove submitDemoEnquiry branch if demo CMS retired
+src/content/generated/index.ts,src/content/generated,.ts,28,978,1,C. Referenced indirectly,REMOVE,P0,Low,SEC-03,Redundant TS barrel duplicating src/generated/cms/published-content.json
+src/content/generated/publishedHero.ts,src/content/generated,.ts,102,4093,1,B. Probably obsolete,REMOVE,P0,Low,SEC-03,Redundant generated TS export duplicating published-content.json
+src/content/generated/publishedLanding.ts,src/content/generated,.ts,451,17522,1,B. Probably obsolete,REMOVE,P0,Low,SEC-03,Redundant generated TS export duplicating published-content.json
+src/content/generated/publishedLegal.ts,src/content/generated,.ts,216,11052,1,B. Probably obsolete,REMOVE,P0,Low,SEC-03,Redundant generated TS export duplicating published-content.json
+src/content/generated/publishedMedia.ts,src/content/generated,.ts,161,6543,1,B. Probably obsolete,REMOVE,P0,Low,SEC-03,Redundant generated TS export duplicating published-content.json
+src/content/generated/publishedSite.ts,src/content/generated,.ts,316,9194,1,B. Probably obsolete,REMOVE,P0,Low,SEC-03,Redundant generated TS export duplicating published-content.json
+src/content/hero.ts,src/content,.ts,17,481,1,F. Required for production,MERGE,P1,Low,SEC-03,17L Hero baseline mergeable into consolidated baseline content
+src/content/index.ts,src/content,.ts,49,1292,4,F. Required for production,SIMPLIFY,P0,Low,SEC-03,Import baseline/JSON snapshot directly instead of src/content/generated
+src/content/landing.ts,src/content,.ts,312,12546,2,F. Required for production,MERGE,P1,Low,SEC-03,Reconcile 4 FAQs & programBadge/highlights drift with defaults.ts
+src/content/legal.ts,src/content,.ts,87,4582,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/content/media.ts,src/content,.ts,172,6676,13,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/content/site.ts,src/content,.ts,124,3536,1,F. Required for production,MERGE,P1,Low,SEC-03,"Partial SiteSettings split across site.ts, content.ts, and defaults.ts"
+src/content/types.ts,src/content,.ts,470,9535,58,F. Required for production,SIMPLIFY,P2,Low,SEC-05,Remove dead BuiltInSectionId (0 refs); review unused RoleItem / VideoSource
+src/data/academicMasterData.ts,src/data,.ts,134,3578,8,E. Required only for testing or development,KEEP,P3,Low,SEC-04,Active demo fixture module (used only in Demo UI mode)
+src/data/classroomData.ts,src/data,.ts,205,7461,2,E. Required only for testing or development,SIMPLIFY,P1,Low,SEC-04,Remove dead INITIAL_CHAT_MESSAGES & getSessionParticipants (0 refs)
+src/data/dashboardModulesData.ts,src/data,.ts,966,28744,17,E. Required only for testing or development,KEEP,P3,Low,SEC-04,Active demo fixture module (used only in Demo UI mode)
+src/data/enrollmentFeeData.ts,src/data,.ts,1036,30524,19,E. Required only for testing or development,SIMPLIFY,P2,Low,SEC-04,Unexport internal SAMPLE_UPI_QR_SVG & calculateObligationStatus; check script-only calculateMidMonthFee
+src/data/mockExamData.ts,src/data,.ts,245,9194,2,E. Required only for testing or development,KEEP,P3,Low,SEC-04,Active demo fixture module (used only in Demo UI mode)
+src/data/studentIdCardsData.ts,src/data,.ts,185,6077,2,E. Required only for testing or development,KEEP,P3,Low,SEC-04,Active demo fixture module (used only in Demo UI mode)
+src/db/index.ts,src/db,.ts,16,472,40,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/db/schema/academic.ts,src/db/schema,.ts,117,7405,7,F. Required for production,SIMPLIFY,P1,Low,SEC-06,Add missing 2 CHECK constraints matching 0013 SQL migration
+src/db/schema/admissions.ts,src/db/schema,.ts,71,3665,4,F. Required for production,SIMPLIFY,P1,Medium,SEC-06,Remove dead account_invitations + alias; review unused guardian_password_hash/linked_student_id
+src/db/schema/attendance.ts,src/db/schema,.ts,28,1478,5,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/db/schema/audit.ts,src/db/schema,.ts,30,1335,20,F. Required for production,SIMPLIFY,P2,Low,SEC-06,Remove unused auditLogs alias
+src/db/schema/cms.ts,src/db/schema,.ts,93,4446,8,F. Required for production,SIMPLIFY,P1,Low,SEC-06,Add missing 5 CHECK constraints matching 0010..0012 SQL migrations
+src/db/schema/cohorts.ts,src/db/schema,.ts,56,2493,15,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/db/schema/config.ts,src/db/schema,.ts,33,1176,4,F. Required for production,SIMPLIFY,P2,Low,SEC-06,Remove unused numberSequences alias
+src/db/schema/enums.ts,src/db/schema,.ts,67,1526,5,F. Required for production,SIMPLIFY,P2,Low,SEC-06,Remove unused invitation_activation_status & 9 unused camelCase aliases
+src/db/schema/finance.ts,src/db/schema,.ts,113,7001,3,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/db/schema/identity.ts,src/db/schema,.ts,85,3517,21,F. Required for production,SIMPLIFY,P2,Low,SEC-06,Remove unused aliases; wire expired-session cleanup for idx_sessions_expires_at
+src/db/schema/index.ts,src/db/schema,.ts,13,335,3,F. Required for production,KEEP,P3,Low,SEC-06,Active framework route / DB runtime module
+src/db/schema/people.ts,src/db/schema,.ts,104,4449,14,F. Required for production,SIMPLIFY,P2,Low,SEC-06,Remove unused parentStudentLinks alias; review unused optional profile columns
+src/db/schema/taxonomy.ts,src/db/schema,.ts,51,1885,10,F. Required for production,SIMPLIFY,P2,Low,SEC-06,Remove 3 unused camelCase aliases
+src/generated/cms/published-content.json,src/generated/cms,.json,1156,48047,0,F. Required for production,SIMPLIFY,P1,Low,SEC-03,Keep as single committed offline-clone fallback snapshot; resolve legacy 2-col footerColumns & FAQ/header drift
+src/generated/cms/sync-manifest.json,src/generated/cms,.json,15,441,0,B. Probably obsolete,REMOVE,P0,Low,SEC-03,Two-layer checksum manifest only needed by multi-file runtime sync
+src/instrumentation.ts,src,.ts,7,197,0,C. Referenced indirectly,REMOVE,P0,Low,SEC-03,Next.js register() hook solely calling runCmsStartupSync(); replace runtime startup sync with explicit CLI export
+src/lib/academic/access.ts,src/lib/academic,.ts,66,3655,10,F. Required for production,SIMPLIFY,P2,Low,SEC-04,Remove unused assignedBatch & enrolledStudent exports (0 refs)
+src/lib/academic/downloadToken.ts,src/lib/academic,.ts,70,2397,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/academic/fileStorage.ts,src/lib/academic,.ts,162,5848,2,F. Required for production,SIMPLIFY,P3,Low,SEC-04,"Unexport unused internals PRIVATE_STORAGE_MAX_BYTES, storageRoot, ValidatedUpload"
+src/lib/academic/markAttendance.ts,src/lib/academic,.ts,46,4263,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/academic/materials.ts,src/lib/academic,.ts,572,23253,3,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/academic/posts.ts,src/lib/academic,.ts,51,4541,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/academic/read.ts,src/lib/academic,.ts,138,10449,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/academic/results.ts,src/lib/academic,.ts,60,6223,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/academic/timetable.ts,src/lib/academic,.ts,48,4283,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/academy/setup.ts,src/lib/academy,.ts,185,17102,1,F. Required for production,SIMPLIFY,P3,Low,SEC-04,Unexport SetupError
+src/lib/admissions/approve.ts,src/lib/admissions,.ts,304,10511,3,F. Required for production,SIMPLIFY,P3,Low,SEC-04,Unexport ApproveResult; optionally replace raw SQL number_sequences with Drizzle upsert
+src/lib/admissions/register.ts,src/lib/admissions,.ts,189,6709,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/assessmentVisibility.ts,src/lib,.ts,39,1093,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/attendance/attendanceQuery.ts,src/lib/attendance,.ts,42,2000,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/attendance/attendanceTypes.ts,src/lib/attendance,.ts,35,906,4,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/attendance/readAttendance.ts,src/lib/attendance,.ts,70,2996,1,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/attendanceCalculations.ts,src/lib,.ts,460,13177,5,F. Required for production,SIMPLIFY,P2,Low,SEC-04,460L: app only uses calculateAttendanceStats & AttendanceStats; 8 exports dead & 6 script-only
+src/lib/auditService.ts,src/lib,.ts,288,7662,16,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,Unexport AuditEventInput & inferCategory; consolidate server audit_logs helper pattern
+src/lib/auth/AuthContext.tsx,src/lib/auth,.tsx,406,12923,11,F. Required for production,SIMPLIFY,P1,Medium,SEC-04,Split ServerAuthProvider vs DemoAuthAdapter bridge; remove inline isServerMode copy
+src/lib/auth/authGuard.ts,src/lib/auth,.ts,46,1086,3,F. Required for production,MERGE,P2,Low,SEC-04,Inline demo-only parseStoredAuthUser into demoAuthAdapter; clarify Server vs Demo user guard
+src/lib/auth/authTypes.ts,src/lib/auth,.ts,145,3984,10,F. Required for production,SIMPLIFY,P2,Low,SEC-04,"Remove 4 unused exports: AccountActivationStatus, RecordLinkStatus, RegistrationStatus, ROLE_DESCRIPTIONS"
+src/lib/auth/cookie.ts,src/lib/auth,.ts,10,237,12,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/credentials.ts,src/lib/auth,.ts,79,5916,4,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/demoAccounts.ts,src/lib/auth,.ts,77,2277,4,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/demoAuthAdapter.ts,src/lib/auth,.ts,519,17443,1,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,"Unexport INITIAL_REGISTRATION_REQUESTS, INITIAL_ACCOUNT_INVITATIONS, DemoAuthAdapter class"
+src/lib/auth/guard.ts,src/lib/auth,.ts,29,821,17,F. Required for production,SIMPLIFY,P1,Low,SEC-04,Remove dead requireRole export (0 refs); keep getCurrentUser (20 callers)
+src/lib/auth/identifier.ts,src/lib/auth,.ts,35,644,6,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/loadServerIdentity.ts,src/lib/auth,.ts,46,2116,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/login.ts,src/lib/auth,.ts,114,3478,3,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/mode.ts,src/lib/auth,.ts,8,307,45,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/password.ts,src/lib/auth,.ts,72,2018,12,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/profile.ts,src/lib/auth,.ts,67,2437,8,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/profileTypes.ts,src/lib/auth,.ts,20,491,10,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/provisionTeacher.ts,src/lib/auth,.ts,40,2886,1,F. Required for production,SIMPLIFY,P3,Low,SEC-04,Shares user+activation-token pattern with admissions/approve.ts & dead cms/provision.ts
+src/lib/auth/requestSafety.ts,src/lib/auth,.ts,45,1734,24,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/auth/session.ts,src/lib/auth,.ts,105,2524,13,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/cms/access.ts,src/lib/cms,.ts,33,1071,7,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/cms/content.ts,src/lib/cms,.ts,524,22092,31,F. Required for production,SIMPLIFY,P1,Medium,SEC-03,Fix L202 JSON.stringify key-order bug leaving legacy 2-col footer in v13; return field-keyed errors
+src/lib/cms/contrast.ts,src/lib/cms,.ts,30,967,4,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/cms/defaults.ts,src/lib/cms,.ts,456,17111,33,F. Required for production,MERGE,P1,Low,SEC-03,Consolidate with src/content baselines and retire LEGACY_* presets once DB updated
+src/lib/cms/demoClient.ts,src/lib/cms,.ts,326,10228,6,B. Probably obsolete,REMOVE,P1,Medium,SEC-03,326L localStorage CMS duplicating Postgres CMS stores/audit/media
+src/lib/cms/enquiriesStore.ts,src/lib/cms,.ts,195,6912,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/cms/enquiryStatus.ts,src/lib/cms,.ts,95,2667,6,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/cms/mediaStore.ts,src/lib/cms,.ts,302,9408,11,F. Required for production,SIMPLIFY,P1,Low,SEC-03,Remove local .aroush-cms-media mirroring; wrap updateMediaAssetMeta in transaction
+src/lib/cms/pagesMapper.ts,src/lib/cms,.ts,36,1177,3,F. Required for production,MERGE,P2,Low,SEC-03,36L pure mapper only separate because syncService imported it; merge into pagesStore.ts
+src/lib/cms/pagesStore.ts,src/lib/cms,.ts,244,9303,2,F. Required for production,SIMPLIFY,P1,Low,SEC-03,Fix redundant ternary (L205-208) and extra initialCmsContent media check (L140)
+src/lib/cms/provision.ts,src/lib/cms,.ts,35,2383,1,A. Definitely unused,REMOVE,P1,Low,SEC-06,35L solely called by unreferenced POST /api/admin/developers
+src/lib/cms/publicContent.ts,src/lib/cms,.ts,23,858,8,F. Required for production,MERGE,P2,Low,SEC-03,23L thin switch mergeable into store/pagesStore
+src/lib/cms/store.ts,src/lib/cms,.ts,263,9777,8,F. Required for production,SIMPLIFY,P1,Medium,SEC-03,Remove post-commit runtime sync & local media checks; keep DB + cacheTag + fallback
+src/lib/cms/sync/exportPublished.ts,src/lib/cms/sync,.ts,297,9547,1,F. Required for production,REMOVE,P0,Medium,SEC-03,Replace 297L runtime multi-file exporter+lock with ~40L explicit CLI JSON exporter
+src/lib/cms/sync/mediaSync.ts,src/lib/cms/sync,.ts,260,8170,5,F. Required for production,REMOVE,P0,Medium,SEC-03,Mirrors binaries to gitignored .aroush-cms-media/; fails offline clones and serverless hosts
+src/lib/cms/sync/snapshot.ts,src/lib/cms/sync,.ts,180,6774,9,F. Required for production,SIMPLIFY,P0,Low,SEC-03,Retain ~45L JSON fallback reader + CLI writer; drop manifest/checksum checks
+src/lib/cms/sync/sourceExport.ts,src/lib/cms/sync,.ts,317,11209,4,B. Probably obsolete,REMOVE,P0,Medium,SEC-03,Generates redundant src/content/generated/*.ts at runtime; breaks read-only builds
+src/lib/cms/sync/startupSync.ts,src/lib/cms/sync,.ts,80,3021,1,B. Probably obsolete,REMOVE,P0,Low,SEC-03,Adds server boot latency running sync on startup
+src/lib/cms/sync/syncService.ts,src/lib/cms/sync,.ts,560,20588,5,F. Required for production,REMOVE,P0,Medium,SEC-03,560L sync report + unused onlyIfNeeded flag; getCmsSyncReport(true) pulls & discards up to 200 DB media blobs
+src/lib/cms/sync/types.ts,src/lib/cms/sync,.ts,79,2042,7,B. Probably obsolete,REMOVE,P0,Low,SEC-03,Sync types obsolete once runtime sync pipeline is replaced
+src/lib/cms/themeVars.ts,src/lib/cms,.ts,88,4025,3,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/demoStorage.ts,src/lib,.ts,405,11251,20,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,Unexport DemoStorageKey & isDemoStorageAvailable
+src/lib/finance/ledger.ts,src/lib/finance,.ts,150,15514,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/finance/payee.ts,src/lib/finance,.ts,39,3267,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/finance/rules.ts,src/lib/finance,.ts,33,2614,5,F. Required for production,SIMPLIFY,P2,Low,SEC-04,Remove dead academyToday (duplicates kolkataToday); unexport FinanceError
+src/lib/motion/MotionProvider.tsx,src/lib/motion,.tsx,143,4050,8,F. Required for production,SIMPLIFY,P2,Low,SEC-05,Inherit parent color in MotionToggle so Footer avoids !important
+src/lib/onlineClassUtils.ts,src/lib,.ts,191,5417,2,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+src/lib/siteUrl.ts,src/lib,.ts,12,334,3,F. Required for production,SIMPLIFY,P2,Low,SEC-05,Accept optional canonicalBaseUrl parameter
+src/lib/studyMaterialDownload.ts,src/lib,.ts,75,2229,1,A. Definitely unused,REMOVE,P0,Low,SEC-04,75L with 0 imports in src/ and scripts/ (only cited in obsolete scratch/ scripts)
+src/lib/studyMaterialStorage.ts,src/lib,.ts,579,16657,3,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,Unexport 10 internal types/constants/functions with 0 external callers
+src/lib/timetableUtils.ts,src/lib,.ts,483,13276,4,E. Required only for testing or development,SIMPLIFY,P3,Low,SEC-04,Unexport 6 internal helpers/types with 0 external callers
+src/proxy.ts,src,.ts,28,799,0,D. Required by framework conventions,SIMPLIFY,P1,Low,SEC-04,Duplicates inline isServerAuthMode check at L5 instead of importing isServerAuthMode()
+src/styles/tokens.ts,src/styles,.ts,151,3673,0,A. Definitely unused,REMOVE,P1,Low,SEC-05,0 imports across src/ and scripts/; drifted duplicate of globals.css and DEFAULT_DESIGN_TOKENS
+src/types/index.ts,src/types,.ts,747,16748,50,F. Required for production,SIMPLIFY,P2,Low,SEC-04,Remove 9-11 unused legacy public/submission types (0 refs across repo)
+tsconfig.json,(root),.json,43,718,0,F. Required for production,KEEP,P3,Low,SEC-01,Active runtime module or project configuration
+tsconfig.tsbuildinfo,(root),.tsbuildinfo,0,328550,0,D. Required by framework conventions,KEEP,P3,Low,SEC-01,Gitignored TypeScript incremental build cache

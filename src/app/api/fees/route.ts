@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/guard";
 import { isServerAuthMode } from "@/lib/auth/mode";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 import { createFee, readFees, reviewSubmission } from "@/lib/finance/ledger";
 import { financeFailure } from "@/lib/finance/rules";
 
@@ -14,6 +14,7 @@ async function identity() {
   return { user };
 }
 function failure(error: unknown) {
+  if (error instanceof PayloadTooLargeError) return response({ ok: false, reason: "payload_too_large" }, 413);
   const known = financeFailure(error);
   return response({ ok: false, reason: known?.reason ?? "server_error" }, known?.status ?? 503);
 }
@@ -21,7 +22,10 @@ async function body(request: NextRequest) {
   try {
     const value: unknown = await readJsonBounded(request, 4096);
     return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-  } catch { return null; }
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) throw error;
+    return null;
+  }
 }
 
 export async function GET(request: NextRequest) {

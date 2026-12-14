@@ -2,17 +2,26 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { redeemCredential } from "@/lib/auth/credentials";
 import { isServerAuthMode } from "@/lib/auth/mode";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { getClientIp, PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 
 export async function POST(request: NextRequest) {
-  if (!isServerAuthMode()) return NextResponse.json({ ok: false }, { status: 404 });
-  if (!sameOrigin(request)) return NextResponse.json({ ok: false }, { status: 403 });
+  if (!isServerAuthMode()) return NextResponse.json({ ok: false }, { status: 404, headers: { "Cache-Control": "private, no-store" } });
+  if (!sameOrigin(request)) return NextResponse.json({ ok: false }, { status: 403, headers: { "Cache-Control": "private, no-store" } });
   try {
-    const body = await readJsonBounded(request).catch(() => null) as Record<string, unknown> | null;
-    if (body?.purpose !== "activation" && body?.purpose !== "recovery") return NextResponse.json({ ok: false }, { status: 400 });
-    const ok = await redeemCredential(db, body.token, body.password, body.purpose, request.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown");
+    let body: Record<string, unknown> | null;
+    try {
+      const parsed = await readJsonBounded(request);
+      body = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed as Record<string, unknown> : null;
+    } catch (error) {
+      if (error instanceof PayloadTooLargeError) {
+        return NextResponse.json({ ok: false, reason: "payload_too_large" }, { status: 413, headers: { "Cache-Control": "private, no-store" } });
+      }
+      return NextResponse.json({ ok: false }, { status: 400, headers: { "Cache-Control": "private, no-store" } });
+    }
+    if (!body || (body.purpose !== "activation" && body.purpose !== "recovery")) return NextResponse.json({ ok: false }, { status: 400, headers: { "Cache-Control": "private, no-store" } });
+    const ok = await redeemCredential(db, body.token, body.password, body.purpose, getClientIp(request));
     return NextResponse.json({ ok }, { status: ok ? 200 : 400, headers: { "Cache-Control": "private, no-store" } });
   } catch {
-    return NextResponse.json({ ok: false, reason: "unavailable" }, { status: 503 });
+    return NextResponse.json({ ok: false, reason: "unavailable" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
   }
 }

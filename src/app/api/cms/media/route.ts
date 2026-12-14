@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
+import { PayloadTooLargeError, readFormDataBounded, readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
 import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 import {
   deleteMediaAsset,
@@ -8,6 +8,8 @@ import {
   updateMediaAssetMeta,
   uploadMediaAsset,
 } from "@/lib/cms/mediaStore";
+
+const MAX_MEDIA_MULTIPART_BYTES = MAX_MEDIA_BYTES + 128 * 1024;
 
 export async function GET() {
   try {
@@ -26,7 +28,15 @@ export async function POST(request: NextRequest) {
     const access = await requireCmsUser();
     if (access.error) return access.error;
 
-    const formData = await request.formData();
+    let formData: FormData;
+    try {
+      formData = await readFormDataBounded(request, MAX_MEDIA_MULTIPART_BYTES);
+    } catch (error) {
+      if (error instanceof PayloadTooLargeError) {
+        return cmsJson({ ok: false, reason: "payload_too_large", error: "Image upload exceeds the 2 MB limit." }, 413);
+      }
+      return cmsJson({ ok: false, error: "Invalid multipart upload request." }, 400);
+    }
     const file = formData.get("file");
     if (!(file instanceof File)) {
       return cmsJson({ ok: false, error: "Select an image file to upload." }, 400);
@@ -57,7 +67,9 @@ export async function POST(request: NextRequest) {
 
     if (!result.ok) return cmsJson(result, 400);
     return cmsJson(result, 201);
-  } catch {
+  } catch (error) {
+    const code = typeof error === "object" && error !== null ? ((error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code) : undefined;
+    console.error("[api/cms/media]", error instanceof Error ? error.name : "unknown_error", code ?? "no_code");
     return cmsJson({ ok: false, error: "Media upload failed." }, 503);
   }
 }
@@ -81,7 +93,8 @@ export async function PATCH(request: NextRequest) {
     );
     if (!result.ok) return cmsJson(result, 400);
     return cmsJson(result, 200);
-  } catch {
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) return cmsJson({ ok: false, reason: "payload_too_large", error: "Payload too large." }, 413);
     return cmsJson({ ok: false, error: "Could not update media details." }, 503);
   }
 }

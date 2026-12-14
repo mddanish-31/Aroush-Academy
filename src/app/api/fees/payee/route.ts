@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/guard";
 import { isServerAuthMode } from "@/lib/auth/mode";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { getClientIp, PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 import { changePayee } from "@/lib/finance/payee";
 import { financeFailure } from "@/lib/finance/rules";
 
@@ -16,9 +16,12 @@ export async function PUT(request: NextRequest) {
     if (user.role !== "academy-admin") return response({ ok: false, reason: "forbidden" }, 403);
     let input: unknown;
     try { input = await readJsonBounded(request, 4096); }
-    catch { return response({ ok: false, reason: "invalid_request" }, 400); }
+    catch (error) {
+      if (error instanceof PayloadTooLargeError) return response({ ok: false, reason: "payload_too_large" }, 413);
+      return response({ ok: false, reason: "invalid_request" }, 400);
+    }
     if (!input || typeof input !== "object" || Array.isArray(input)) return response({ ok: false, reason: "invalid_request" }, 400);
-    return response({ ok: true, ...await changePayee(input as Record<string, unknown>, user, request.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown") }, 200);
+    return response({ ok: true, ...await changePayee(input as Record<string, unknown>, user, getClientIp(request)) }, 200);
   } catch (error) {
     const known = financeFailure(error);
     return response({ ok: false, reason: known?.reason ?? "server_error" }, known?.status ?? 503);

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth/guard";
 import { isServerAuthMode } from "@/lib/auth/mode";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 import { provisionDeveloper } from "@/lib/cms/provision";
 import { CmsError } from "@/lib/cms/store";
 
@@ -19,8 +19,9 @@ export async function POST(request: NextRequest) {
     const input = body as Record<string, unknown>;
     return reply({ ok: true, ...await provisionDeveloper(input.name, input.email, user) }, 201);
   } catch (error) {
+    if (error instanceof PayloadTooLargeError) return reply({ ok: false, reason: "payload_too_large" }, 413);
     if (error instanceof CmsError) return reply({ ok: false, reason: error.reason }, error.status);
-    if (error instanceof SyntaxError) return reply({ ok: false, reason: "invalid_request" }, 400);
+    if (error instanceof SyntaxError || error instanceof TypeError) return reply({ ok: false, reason: "invalid_request" }, 400);
     if (error instanceof Error && error.message === "invalid_request") return reply({ ok: false, reason: "invalid_request" }, 400);
     return reply({ ok: false, reason: "server_error" }, 503);
   }

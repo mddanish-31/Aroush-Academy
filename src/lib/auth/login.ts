@@ -33,40 +33,69 @@ export async function loginWithPassword(
   const normalized = normalizeIdentifier(identifier || "");
   const lookupIdentifier = normalized || identifier || "unknown";
 
-  const fifteenMinutesAgo = sql`now() - interval '15 minutes'`;
+  const safeIdentifier = lookupIdentifier.slice(0, 255);
+  const safeIp = ip && ip.trim() !== "" && ip.trim() !== "unknown" ? ip.trim().slice(0, 45) : null;
+  const lockKeys = [
+    `login:id:${safeIdentifier}`,
+    ...(safeIp ? [`login:ip:${safeIp}`] : []),
+  ].sort();
 
-  const identifierCountResult = await targetDb
-    .select({ count: sql<number>`count(*)::int` })
-    .from(login_attempts)
-    .where(
-      and(
-        eq(login_attempts.identifier, lookupIdentifier),
-        eq(login_attempts.success, false),
-        gte(login_attempts.created_at, fifteenMinutesAgo)
-      )
-    );
-  const identifierFailures = identifierCountResult[0]?.count ?? 0;
+  const reservation = await targetDb.transaction(async (tx) => {
+    for (const key of lockKeys) {
+      await tx.execute(sql`select pg_advisory_xact_lock(9423, hashtext(${key}))`);
+    }
 
-  let ipFailures = 0;
-  if (ip) {
-    const ipCountResult = await targetDb
+    const fifteenMinutesAgo = sql`now() - interval '15 minutes'`;
+
+    const identifierCountResult = await tx
       .select({ count: sql<number>`count(*)::int` })
       .from(login_attempts)
       .where(
         and(
-           eq(login_attempts.ip_address, ip),
-           eq(login_attempts.success, false),
-           notLike(login_attempts.identifier, "redeem:%"),
-           notLike(login_attempts.identifier, "handoff:%"),
-           notLike(login_attempts.identifier, "change:%"),
-           notLike(login_attempts.identifier, "register:%"),
-           gte(login_attempts.created_at, fifteenMinutesAgo)
+          eq(login_attempts.identifier, safeIdentifier),
+          eq(login_attempts.success, false),
+          gte(login_attempts.created_at, fifteenMinutesAgo)
         )
       );
-    ipFailures = ipCountResult[0]?.count ?? 0;
-  }
+    const identifierFailures = identifierCountResult[0]?.count ?? 0;
 
-  if (identifierFailures >= 5 || ipFailures >= 20) {
+    let ipFailures = 0;
+    if (safeIp) {
+      const ipCountResult = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(login_attempts)
+        .where(
+          and(
+            eq(login_attempts.ip_address, safeIp),
+            eq(login_attempts.success, false),
+            notLike(login_attempts.identifier, "redeem:%"),
+            notLike(login_attempts.identifier, "handoff:%"),
+            notLike(login_attempts.identifier, "change:%"),
+            notLike(login_attempts.identifier, "register:%"),
+            notLike(login_attempts.identifier, "payee:%"),
+            gte(login_attempts.created_at, fifteenMinutesAgo)
+          )
+        );
+      ipFailures = ipCountResult[0]?.count ?? 0;
+    }
+
+    if (identifierFailures >= 5 || ipFailures >= 20) {
+      return { locked: true as const, attemptId: null };
+    }
+
+    const [inserted] = await tx
+      .insert(login_attempts)
+      .values({
+        identifier: safeIdentifier,
+        ip_address: safeIp,
+        success: false,
+      })
+      .returning({ id: login_attempts.id });
+
+    return { locked: false as const, attemptId: inserted?.id ?? null };
+  });
+
+  if (reservation.locked) {
     return { ok: false, reason: "locked" };
   }
 
@@ -90,24 +119,52 @@ export async function loginWithPassword(
   const isMatch = await verifyPassword(password || "", storedHash);
 
   if (!user || !isMatch || user.status !== "active") {
-    await targetDb.insert(login_attempts).values({
-      identifier: lookupIdentifier,
-      ip_address: ip || null,
-      success: false,
-    });
     return { ok: false, reason: "invalid" };
   }
 
-  await targetDb.insert(login_attempts).values({
-    identifier: lookupIdentifier,
-    ip_address: ip || null,
-    success: true,
-  });
+  await targetDb.transaction(async (tx) => {
+    for (const key of lockKeys) {
+      await tx.execute(sql`select pg_advisory_xact_lock(9423, hashtext(${key}))`);
+    }
 
-  await targetDb
-    .update(users)
-    .set({ last_login_at: new Date() })
-    .where(eq(users.id, user.id));
+    if (reservation.attemptId) {
+      await tx
+        .update(login_attempts)
+        .set({ success: true })
+        .where(eq(login_attempts.id, reservation.attemptId));
+    } else {
+      await tx.insert(login_attempts).values({
+        identifier: safeIdentifier,
+        ip_address: safeIp,
+        success: true,
+      });
+    }
+
+    const staleCondition = safeIp
+      ? or(
+          eq(login_attempts.ip_address, safeIp),
+          sql`${login_attempts.created_at} < now() - interval '15 minutes'`
+        )
+      : or(
+          sql`${login_attempts.ip_address} IS NULL`,
+          sql`${login_attempts.created_at} < now() - interval '15 minutes'`
+        );
+
+    await tx
+      .delete(login_attempts)
+      .where(
+        and(
+          eq(login_attempts.identifier, safeIdentifier),
+          eq(login_attempts.success, false),
+          staleCondition
+        )
+      );
+
+    await tx
+      .update(users)
+      .set({ last_login_at: new Date() })
+      .where(eq(users.id, user.id));
+  });
 
   return { ok: true, userId: user.id };
 }

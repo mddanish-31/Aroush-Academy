@@ -160,12 +160,14 @@ export async function uploadMediaAsset(
   return { ok: true as const, asset };
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function updateMediaAssetMeta(
   id: string,
   meta: { alt?: string; caption?: string; folder?: string },
   actor: SessionUser
 ) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false as const, error: "Invalid asset id." };
+  if (!UUID_REGEX.test(id)) return { ok: false as const, error: "Invalid asset id." };
   const db = await getDb();
   const [existing] = await db.select().from(cms_media_assets).where(eq(cms_media_assets.id, id)).limit(1);
   if (!existing) return { ok: false as const, error: "Asset not found." };
@@ -219,7 +221,7 @@ export async function updateMediaAssetMeta(
 }
 
 export async function deleteMediaAsset(id: string, actor: SessionUser) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false as const, error: "Invalid asset id." };
+  if (!UUID_REGEX.test(id)) return { ok: false as const, error: "Invalid asset id." };
   const db = await getDb();
   const [existing] = await db.select().from(cms_media_assets).where(eq(cms_media_assets.id, id)).limit(1);
   if (!existing) return { ok: false as const, error: "Asset not found." };
@@ -250,7 +252,7 @@ export async function deleteMediaAsset(id: string, actor: SessionUser) {
 }
 
 export async function getMediaAssetBinary(id: string) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!UUID_REGEX.test(id)) return null;
   if (!process.env.DATABASE_URL?.trim()) {
     return readLocalMediaAssetBinary(id);
   }

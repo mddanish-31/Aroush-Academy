@@ -6,26 +6,31 @@ import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from "@/lib/auth/cookie";
 import { loginWithPassword } from "@/lib/auth/login";
 import { isServerAuthMode } from "@/lib/auth/mode";
 import { createSession } from "@/lib/auth/session";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { getClientIp, PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+
+const NO_STORE_HEADERS = { "Cache-Control": "private, no-store" };
 
 export async function POST(request: NextRequest) {
   if (!isServerAuthMode()) {
-    return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404 });
+    return NextResponse.json({ ok: false, reason: "not_found" }, { status: 404, headers: NO_STORE_HEADERS });
   }
 
   if (!sameOrigin(request)) {
-    return NextResponse.json({ ok: false, reason: "forbidden" }, { status: 403 });
+    return NextResponse.json({ ok: false, reason: "forbidden" }, { status: 403, headers: NO_STORE_HEADERS });
   }
 
   let body: unknown;
   try {
     body = await readJsonBounded(request);
-  } catch {
-    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401 });
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      return NextResponse.json({ ok: false, reason: "payload_too_large" }, { status: 413, headers: NO_STORE_HEADERS });
+    }
+    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
-  if (!body || typeof body !== "object") {
-    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401 });
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   const { identifier, password } = body as Record<string, unknown>;
@@ -38,20 +43,20 @@ export async function POST(request: NextRequest) {
     identifier.trim() === "" ||
     password === ""
   ) {
-    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401 });
+    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
-  const forwardedFor = request.headers.get("x-forwarded-for");
-  const ip = forwardedFor ? forwardedFor.split(",")[0].trim() : "127.0.0.1";
+  const clientIp = getClientIp(request);
+  const ip = clientIp === "unknown" ? null : clientIp;
 
   try {
   const loginResult = await loginWithPassword(identifier, password, ip);
 
   if (!loginResult.ok) {
     if (loginResult.reason === "locked") {
-      return NextResponse.json({ ok: false, reason: "locked" }, { status: 429 });
+      return NextResponse.json({ ok: false, reason: "locked" }, { status: 429, headers: NO_STORE_HEADERS });
     }
-    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401 });
+    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   const userRows = await db
@@ -64,7 +69,7 @@ export async function POST(request: NextRequest) {
     .limit(1);
 
   if (userRows.length === 0) {
-    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401 });
+    return NextResponse.json({ ok: false, reason: "invalid" }, { status: 401, headers: NO_STORE_HEADERS });
   }
 
   const user = userRows[0];
@@ -75,12 +80,12 @@ export async function POST(request: NextRequest) {
     ok: true,
     role: user.role,
     name: user.name,
-  });
+  }, { headers: NO_STORE_HEADERS });
 
   response.cookies.set(SESSION_COOKIE, rawToken, SESSION_COOKIE_OPTIONS);
 
   return response;
   } catch {
-    return NextResponse.json({ ok: false, reason: "server_error" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+    return NextResponse.json({ ok: false, reason: "server_error" }, { status: 503, headers: NO_STORE_HEADERS });
   }
 }

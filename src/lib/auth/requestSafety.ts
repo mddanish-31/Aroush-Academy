@@ -1,4 +1,30 @@
+import { isIP } from "node:net";
 import type { NextRequest } from "next/server";
+
+export class PayloadTooLargeError extends Error {
+  constructor() {
+    super("payload_too_large");
+  }
+}
+
+export function getClientIp(request: NextRequest): string {
+  const configuredHops = process.env.TRUSTED_PROXY_HOPS;
+  const hops = configuredHops !== undefined && /^\d+$/.test(configuredHops.trim())
+    ? Math.min(Number(configuredHops.trim()), 10)
+    : 1;
+  if (hops === 0) return "unknown";
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (!forwarded) return "unknown";
+  const parts = forwarded.split(",").map((part) => part.trim()).filter((part) => part.length > 0);
+  if (parts.length < hops) return "unknown";
+  let candidate = parts[parts.length - hops].toLowerCase();
+  if (candidate.startsWith("::ffff:")) {
+    const mapped = candidate.slice(7);
+    if (isIP(mapped) === 4) candidate = mapped;
+  }
+  if (candidate.length > 45 || isIP(candidate) === 0) return "unknown";
+  return candidate;
+}
 
 export function sameOrigin(request: NextRequest) {
   const origin = request.headers.get("origin");
@@ -17,9 +43,12 @@ export function sameOrigin(request: NextRequest) {
   }
 }
 
-export async function readJsonBounded(request: NextRequest, maxBytes = 8192): Promise<unknown> {
+async function readBytesBounded(request: NextRequest, maxBytes: number): Promise<Uint8Array> {
   const length = request.headers.get("content-length");
-  if (length && (!/^\d+$/.test(length) || Number(length) > maxBytes)) throw new Error("invalid_request");
+  if (length !== null && length !== "") {
+    if (!/^\d+$/.test(length.trim())) throw new Error("invalid_request");
+    if (Number(length.trim()) > maxBytes) throw new PayloadTooLargeError();
+  }
   if (!request.body) throw new Error("invalid_request");
   const reader = request.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -30,7 +59,7 @@ export async function readJsonBounded(request: NextRequest, maxBytes = 8192): Pr
     size += value.byteLength;
     if (size > maxBytes) {
       await reader.cancel();
-      throw new Error("invalid_request");
+      throw new PayloadTooLargeError();
     }
     chunks.push(value);
   }
@@ -40,7 +69,23 @@ export async function readJsonBounded(request: NextRequest, maxBytes = 8192): Pr
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
+  return bytes;
+}
+
+export async function readJsonBounded(request: NextRequest, maxBytes = 8192): Promise<unknown> {
+  const bytes = await readBytesBounded(request, maxBytes);
   return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+}
+
+export async function readFormDataBounded(request: NextRequest, maxBytes: number): Promise<FormData> {
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("multipart/form-data")) {
+    throw new Error("invalid_request");
+  }
+  const bytes = await readBytesBounded(request, maxBytes);
+  const body = new Uint8Array(bytes.byteLength);
+  body.set(bytes);
+  return await new Response(body, { headers: { "Content-Type": contentType } }).formData();
 }
 
 export async function readJsonRecord(request: NextRequest, maxBytes = 8192): Promise<Record<string, unknown> | null> {
@@ -48,7 +93,8 @@ export async function readJsonRecord(request: NextRequest, maxBytes = 8192): Pro
     const body = await readJsonBounded(request, maxBytes);
     if (!body || typeof body !== "object" || Array.isArray(body)) return null;
     return body as Record<string, unknown>;
-  } catch {
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) throw error;
     return null;
   }
 }

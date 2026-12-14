@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
+import { PayloadTooLargeError, readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
 import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 import { deleteCmsPage, readAllCmsPages, upsertCmsPage } from "@/lib/cms/pagesStore";
 
@@ -26,7 +26,8 @@ export async function POST(request: NextRequest) {
     const res = await upsertCmsPage(body, access.user!);
     if (!res.ok) return cmsJson(res, 400);
     return cmsJson(res, 200);
-  } catch {
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) return cmsJson({ ok: false, reason: "payload_too_large", error: "Payload too large." }, 413);
     return cmsJson({ ok: false, error: "Could not save page." }, 503);
   }
 }

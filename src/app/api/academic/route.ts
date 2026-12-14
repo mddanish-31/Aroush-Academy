@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isServerAuthMode } from "@/lib/auth/mode";
 import { getCurrentIdentity } from "@/lib/auth/profile";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
-import { readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
+import { PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 import { academicDatabaseError, invalid } from "@/lib/academic/access";
 import { markAttendance } from "@/lib/academic/markAttendance";
 import { createTimetable, cancelTimetable } from "@/lib/academic/timetable";
@@ -22,13 +22,21 @@ async function identity(request: NextRequest) {
 }
 
 function failure(error: unknown) {
+  if (error instanceof PayloadTooLargeError) return response({ ok: false, reason: "payload_too_large" }, 413);
   const known = academicDatabaseError(error);
+  if (!known) {
+    const code = typeof error === "object" && error !== null ? ((error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code) : undefined;
+    console.error("[api/academic]", error instanceof Error ? error.name : "unknown_error", code ?? "no_code");
+  }
   return response({ ok: false, reason: known?.reason ?? "server_error" }, known?.status ?? 503);
 }
 
 async function bodyOf(request: NextRequest) {
   let parsed: unknown;
-  try { parsed = await readJsonBounded(request, 12000); } catch { return invalid(); }
+  try { parsed = await readJsonBounded(request, 12000); } catch (error) {
+    if (error instanceof PayloadTooLargeError) throw error;
+    return invalid();
+  }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return invalid();
   return parsed as Record<string, unknown>;
 }

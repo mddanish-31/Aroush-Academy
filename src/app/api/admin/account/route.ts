@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 import { db } from "@/db";
 import { audit_logs } from "@/db/schema/audit";
 import { users } from "@/db/schema/identity";
-import { readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
+import { PayloadTooLargeError, readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
 import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 
 export async function GET() {
@@ -46,16 +46,23 @@ export async function PATCH(request: NextRequest) {
     if (name.length < 2 || name.length > 150) {
       return cmsJson({ ok: false, error: "Display name must be between 2 and 150 characters." }, 400);
     }
-    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (email && (email.length > 255 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
       return cmsJson({ ok: false, error: "Enter a valid email address." }, 400);
     }
 
     const updated = await db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select({ email: users.email })
+        .from(users)
+        .where(eq(users.id, access.user!.id))
+        .limit(1);
+      const emailChanged = Boolean(email && email !== existing?.email);
+
       const [row] = await tx
         .update(users)
         .set({
           name,
-          ...(email ? { email } : {}),
+          ...(emailChanged ? { email, email_verified_at: null } : {}),
           updated_at: new Date(),
         })
         .where(eq(users.id, access.user!.id))
@@ -79,7 +86,7 @@ export async function PATCH(request: NextRequest) {
         target: `user:${access.user!.id}`,
         entity_type: "user",
         entity_id: access.user!.id,
-        details: `Updated profile name to ${name}`,
+        details: emailChanged ? "Updated profile display name and email (verification cleared)" : "Updated profile display name",
         source_portal: access.user!.role === "academy-admin" ? "admin" : "developer",
       });
 
@@ -88,10 +95,15 @@ export async function PATCH(request: NextRequest) {
 
     return cmsJson({ ok: true, profile: updated }, 200);
   } catch (err) {
-    const code = typeof err === "object" && err !== null && "code" in err ? (err as { code?: string }).code : undefined;
+    if (err instanceof PayloadTooLargeError) {
+      return cmsJson({ ok: false, reason: "payload_too_large", error: "Payload too large." }, 413);
+    }
+    const dbError = err as { code?: string; cause?: { code?: string } };
+    const code = dbError?.code ?? dbError?.cause?.code;
     if (code === "23505") {
       return cmsJson({ ok: false, error: "That email address is already in use by another account." }, 409);
     }
+    console.error("[api/admin/account]", err instanceof Error ? err.name : "unknown_error", code ?? "no_code");
     return cmsJson({ ok: false, error: "Could not update profile." }, 503);
   }
 }

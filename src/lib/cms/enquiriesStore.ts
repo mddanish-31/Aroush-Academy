@@ -36,7 +36,18 @@ function mapRow(row: typeof enquiries.$inferSelect): EnquiryRecord {
   };
 }
 
-export async function submitPublicEnquiry(raw: Record<string, unknown>) {
+export interface ParsedPublicEnquiry {
+  studentName: string;
+  contactNumber: string;
+  contactDigits: string;
+  email: string | null;
+  targetClass: string;
+  targetBoard: string;
+  notes: string;
+  sourcePage: string;
+}
+
+export function parsePublicEnquiry(raw: Record<string, unknown>) {
   if (typeof raw.honeypot === "string" && raw.honeypot.trim() !== "") {
     return { ok: false as const, error: "Submission could not be processed.", status: 400 };
   }
@@ -52,24 +63,42 @@ export async function submitPublicEnquiry(raw: Record<string, unknown>) {
   if (studentName.length < 2 || studentName.length > 200) {
     return { ok: false as const, error: "Please enter the student's full name (at least 2 characters).", status: 400 };
   }
-  const digits = contactNumber.replace(/\D/g, "");
-  if (digits.length < 10 || contactNumber.length > 40) {
+  const contactDigits = contactNumber.replace(/\D/g, "");
+  if (contactDigits.length < 10 || contactNumber.length > 40) {
     return { ok: false as const, error: "Please enter a valid contact number (at least 10 digits).", status: 400 };
   }
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false as const, error: "Please enter a valid email address.", status: 400 };
   }
 
-  const [created] = await db
+  const value: ParsedPublicEnquiry = {
+    studentName,
+    contactNumber,
+    contactDigits,
+    email,
+    targetClass: targetClass || "Class IX",
+    targetBoard: targetBoard || "ICSE",
+    notes,
+    sourcePage: sourcePage || "/",
+  };
+  return { ok: true as const, value };
+}
+
+export async function submitPublicEnquiry(raw: Record<string, unknown>, client: Pick<typeof db, "insert"> = db) {
+  const parsed = parsePublicEnquiry(raw);
+  if (!parsed.ok) return parsed;
+  const { value } = parsed;
+
+  const [created] = await client
     .insert(enquiries)
     .values({
-      student_name: studentName,
-      contact_number: contactNumber,
-      email,
-      target_class: targetClass || "Class IX",
-      target_board: targetBoard || "ICSE",
-      notes,
-      source_page: sourcePage || "/",
+      student_name: value.studentName,
+      contact_number: value.contactNumber,
+      email: value.email,
+      target_class: value.targetClass,
+      target_board: value.targetBoard,
+      notes: value.notes,
+      source_page: value.sourcePage,
       status: "new",
       internal_notes: "",
     })
@@ -119,12 +148,14 @@ export async function listEnquiries(params?: { status?: string; search?: string;
   };
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function updateEnquiry(
   id: string,
   patch: { status?: string; internalNotes?: string },
   actor: SessionUser
 ) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false as const, error: "Invalid enquiry ID." };
+  if (!UUID_REGEX.test(id)) return { ok: false as const, error: "Invalid enquiry ID." };
   const [existing] = await db.select().from(enquiries).where(eq(enquiries.id, id)).limit(1);
   if (!existing) return { ok: false as const, error: "Enquiry not found." };
 
@@ -169,7 +200,7 @@ export async function updateEnquiry(
 }
 
 export async function deleteEnquiry(id: string, actor: SessionUser) {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return { ok: false as const, error: "Invalid enquiry ID." };
+  if (!UUID_REGEX.test(id)) return { ok: false as const, error: "Invalid enquiry ID." };
   const [existing] = await db.select().from(enquiries).where(eq(enquiries.id, id)).limit(1);
   if (!existing) return { ok: false as const, error: "Enquiry not found." };
 

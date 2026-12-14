@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
+import { PayloadTooLargeError, readJsonRecord, sameOrigin } from "@/lib/auth/requestSafety";
 import { cmsJson, requireCmsUser } from "@/lib/cms/access";
 import {
   deleteEnquiry,
@@ -56,7 +56,8 @@ export async function PATCH(request: NextRequest) {
     );
     if (!result.ok) return cmsJson(result, 400);
     return cmsJson(result, 200);
-  } catch {
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) return cmsJson({ ok: false, reason: "payload_too_large", error: "Payload too large." }, 413);
     return cmsJson({ ok: false, error: "Could not update enquiry." }, 503);
   }
 }
