@@ -3,9 +3,9 @@
 import React from "react";
 import { RotateCcw } from "lucide-react";
 import type { FooterDesignConfig } from "@/content/types";
-import { contrastRatioHex, isValidHexColor } from "@/lib/cms/contrast";
+import { contrastRatioHex } from "@/lib/cms/contrast";
 import { DEFAULT_FOOTER_DESIGN } from "@/lib/cms/defaults";
-import { CmsCard, CmsField, cmsInputStyle } from "../CmsPrimitives";
+import { CmsCard, CmsColorTokenGrid, CmsField, cmsInputStyle } from "../CmsPrimitives";
 
 const FOOTER_COLOR_FIELDS: { key: keyof FooterDesignConfig; label: string }[] = [
   { key: "bgColor", label: "Footer Background (Terracotta)" },
@@ -54,73 +54,15 @@ export function CmsFooterDesignPanel({
       }
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "var(--space-3)" }}>
-          {FOOTER_COLOR_FIELDS.map(({ key, label }) => {
-            const hexValue = String(design[key]);
-            const validHex = isValidHexColor(hexValue);
-            return (
-              <div
-                key={key}
-                style={{
-                  border: validHex ? "1px solid var(--color-border)" : "1px solid var(--color-danger)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "10px",
-                  backgroundColor: "var(--brand-limestone-light)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                }}
-              >
-                <input
-                  type="color"
-                  aria-label={label}
-                  value={validHex ? hexValue : String(DEFAULT_FOOTER_DESIGN[key])}
-                  onChange={(e) => patchDesign({ [key]: e.target.value.toUpperCase() })}
-                  style={{ width: "36px", height: "36px", border: "1px solid var(--color-border)", borderRadius: "6px", padding: 0, cursor: "pointer", background: "none" }}
-                />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--brand-ink)" }}>{label}</div>
-                  <input
-                    aria-label={`${label} hex`}
-                    aria-invalid={!validHex}
-                    value={hexValue}
-                    maxLength={7}
-                    onChange={(e) => patchDesign({ [key]: e.target.value.toUpperCase() })}
-                    style={{
-                      ...cmsInputStyle,
-                      marginTop: "4px",
-                      padding: "4px 8px",
-                      fontSize: "12px",
-                      fontFamily: "var(--font-mono)",
-                      borderColor: validHex ? "var(--color-input-border)" : "var(--color-danger)",
-                    }}
-                  />
-                  {!validHex && (
-                    <div role="alert" style={{ fontSize: "11px", color: "var(--color-danger)", marginTop: "3px", fontWeight: 600 }}>
-                      Use valid #RRGGBB hex
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div style={{ padding: "12px", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border)", backgroundColor: "var(--brand-limestone-light)" }}>
-          <strong style={{ fontSize: "12px", display: "block", marginBottom: "8px", color: "var(--brand-ink)" }}>
-            Footer Contrast Readability Check (WCAG AA 4.5:1)
-          </strong>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: "8px" }}>
-            {contrastChecks.map((check) => {
-              const pass = check.ratio >= check.min;
-              return (
-                <div key={check.label} style={{ fontSize: "12px", color: pass ? "var(--color-success)" : "var(--color-danger)", fontWeight: 600 }}>
-                  {check.label}: {check.ratio.toFixed(2)}:1 ({pass ? "Pass" : "Low contrast"})
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <CmsColorTokenGrid
+          fields={FOOTER_COLOR_FIELDS}
+          values={design}
+          defaults={DEFAULT_FOOTER_DESIGN}
+          onPatch={patchDesign}
+          contrastChecks={contrastChecks}
+          contrastTitle="Footer Contrast Readability Check (WCAG AA 4.5:1)"
+          contrastSurfaceColor="var(--brand-limestone-light)"
+        />
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 200px), 1fr))", gap: "var(--space-4)" }}>
           <CmsField label="Footer Typography Pairing">

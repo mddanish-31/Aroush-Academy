@@ -5,10 +5,10 @@ import Image from "next/image";
 import { Check, Copy, RotateCcw, Trash2, Upload } from "lucide-react";
 import type { DesignTokensConfig } from "@/content/types";
 import type { CmsContent } from "@/lib/cms/content";
-import { contrastRatioHex, isValidHexColor } from "@/lib/cms/contrast";
+import { contrastRatioHex } from "@/lib/cms/contrast";
 import { DEFAULT_DESIGN_TOKENS } from "@/lib/cms/defaults";
 import type { MediaAssetSummary } from "@/lib/cms/mediaStore";
-import { CmsCard, CmsField, CmsMediaPickerField, cmsInputStyle } from "../CmsPrimitives";
+import { CmsCard, CmsColorTokenGrid, CmsField, CmsMediaPickerField, cmsInputStyle } from "../CmsPrimitives";
 
 const COLOR_FIELDS: { key: keyof DesignTokensConfig; label: string }[] = [
   { key: "limestoneLight", label: "Page Background (Light Limestone)" },
@@ -297,71 +297,15 @@ export function CmsDesignTab({
           </button>
         }
       >
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>
-          {COLOR_FIELDS.map(({ key, label }) => {
-            const hexValue = String(design[key]);
-            const validHex = isValidHexColor(hexValue);
-            return (
-              <div
-                key={key}
-                style={{
-                  border: validHex ? "1px solid var(--color-border)" : "1px solid var(--color-danger)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "10px",
-                  backgroundColor: "var(--brand-limestone-light)",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "10px",
-                }}
-              >
-                <input
-                  type="color"
-                  aria-label={label}
-                  value={validHex ? hexValue : String(DEFAULT_DESIGN_TOKENS[key])}
-                  onChange={(e) => setDesign({ [key]: e.target.value.toUpperCase() })}
-                  style={{ width: "36px", height: "36px", border: "1px solid var(--color-border)", borderRadius: "6px", padding: 0, cursor: "pointer", background: "none" }}
-                />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--brand-ink)" }}>{label}</div>
-                  <input
-                    aria-label={`${label} hex`}
-                    aria-invalid={!validHex}
-                    value={hexValue}
-                    maxLength={7}
-                    onChange={(e) => setDesign({ [key]: e.target.value.toUpperCase() })}
-                    style={{
-                      ...cmsInputStyle,
-                      marginTop: "4px",
-                      padding: "4px 8px",
-                      fontSize: "12px",
-                      fontFamily: "var(--font-mono)",
-                      borderColor: validHex ? "var(--color-input-border)" : "var(--color-danger)",
-                    }}
-                  />
-                  {!validHex && (
-                    <div role="alert" style={{ fontSize: "11px", color: "var(--color-danger)", marginTop: "3px", fontWeight: 600 }}>
-                      Use valid #RRGGBB hex
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        <div style={{ padding: "12px", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border)", backgroundColor: "var(--color-surface)" }}>
-          <strong style={{ fontSize: "12px", display: "block", marginBottom: "8px" }}>WCAG AA Readability Check</strong>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))", gap: "8px" }}>
-            {contrastChecks.map((check) => {
-              const pass = check.ratio >= check.min;
-              return (
-                <div key={check.label} style={{ fontSize: "12px", color: pass ? "var(--color-success)" : "var(--color-danger)", fontWeight: 600 }}>
-                  {check.label}: {check.ratio.toFixed(2)}:1 ({pass ? "Pass" : "Low contrast"})
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <CmsColorTokenGrid
+          fields={COLOR_FIELDS}
+          values={design}
+          defaults={DEFAULT_DESIGN_TOKENS}
+          onPatch={setDesign}
+          contrastChecks={contrastChecks}
+          contrastTitle="WCAG AA Readability Check"
+          contrastSurfaceColor="var(--color-surface)"
+        />
       </CmsCard>
 
       <CmsCard title="Typography & Font Pairings" subtitle="Select preloaded display headings and body fonts.">

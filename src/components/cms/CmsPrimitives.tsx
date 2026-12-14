@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import { ArrowDown, ArrowUp, Copy, Image as ImageIcon, Plus, Trash2, Upload, X } from "lucide-react";
 import type { MediaItem } from "@/content/types";
+import { isValidHexColor } from "@/lib/cms/contrast";
 import type { MediaAssetSummary } from "@/lib/cms/mediaStore";
 
 export function arrayMove<T>(arr: T[], from: number, to: number): T[] {
@@ -446,6 +447,110 @@ export function CmsSectionHeaderFields({
         <CmsField label="Section Subtitle">
           <textarea rows={2} value={subtitle} onChange={(e) => onChange({ subtitle: e.target.value })} style={cmsInputStyle} />
         </CmsField>
+      )}
+    </div>
+  );
+}
+
+export interface CmsColorTokenField<K extends string = string> {
+  key: K;
+  label: string;
+}
+
+export interface CmsContrastCheck {
+  label: string;
+  ratio: number;
+  min: number;
+}
+
+export function CmsColorTokenGrid<T extends object>({
+  fields,
+  values,
+  defaults,
+  onPatch,
+  contrastChecks,
+  contrastTitle = "WCAG AA Readability Check",
+  contrastSurfaceColor = "var(--brand-limestone-light)",
+}: {
+  fields: readonly CmsColorTokenField<Extract<keyof T, string>>[];
+  values: T;
+  defaults: T;
+  onPatch: (patch: Partial<T>) => void;
+  contrastChecks?: readonly CmsContrastCheck[];
+  contrastTitle?: string;
+  contrastSurfaceColor?: string;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "var(--space-3)" }}>
+        {fields.map(({ key, label }) => {
+          const hexValue = String(values[key] ?? "");
+          const validHex = isValidHexColor(hexValue);
+          const fallbackHex = String(defaults[key] ?? "");
+          return (
+            <div
+              key={key}
+              style={{
+                border: validHex ? "1px solid var(--color-border)" : "1px solid var(--color-danger)",
+                borderRadius: "var(--radius-md)",
+                padding: "10px",
+                backgroundColor: "var(--brand-limestone-light)",
+                display: "flex",
+                alignItems: "center",
+                gap: "10px",
+              }}
+            >
+              <input
+                type="color"
+                aria-label={label}
+                value={validHex ? hexValue : fallbackHex}
+                onChange={(e) => onPatch({ [key]: e.target.value.toUpperCase() } as Partial<T>)}
+                style={{ width: "36px", height: "36px", border: "1px solid var(--color-border)", borderRadius: "6px", padding: 0, cursor: "pointer", background: "none" }}
+              />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--brand-ink)" }}>{label}</div>
+                <input
+                  aria-label={`${label} hex`}
+                  aria-invalid={!validHex}
+                  value={hexValue}
+                  maxLength={7}
+                  onChange={(e) => onPatch({ [key]: e.target.value.toUpperCase() } as Partial<T>)}
+                  style={{
+                    ...cmsInputStyle,
+                    marginTop: "4px",
+                    padding: "4px 8px",
+                    fontSize: "12px",
+                    fontFamily: "var(--font-mono)",
+                    borderColor: validHex ? "var(--color-input-border)" : "var(--color-danger)",
+                  }}
+                />
+                {!validHex && (
+                  <div role="alert" style={{ fontSize: "11px", color: "var(--color-danger)", marginTop: "3px", fontWeight: 600 }}>
+                    Use valid #RRGGBB hex
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {contrastChecks && contrastChecks.length > 0 && (
+        <div style={{ padding: "12px", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border)", backgroundColor: contrastSurfaceColor }}>
+          <strong style={{ fontSize: "12px", display: "block", marginBottom: "8px", color: "var(--brand-ink)" }}>
+            {contrastTitle}
+          </strong>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 210px), 1fr))", gap: "8px" }}>
+            {contrastChecks.map((check) => {
+              const pass = check.ratio >= check.min;
+              return (
+                <div key={check.label} style={{ fontSize: "12px", color: pass ? "var(--color-success)" : "var(--color-danger)", fontWeight: 600 }}>
+                  {check.label}: {check.ratio.toFixed(2)}:1 ({pass ? "Pass" : "Low contrast"})
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
     </div>
   );
