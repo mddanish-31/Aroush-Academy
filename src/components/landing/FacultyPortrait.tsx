@@ -2,20 +2,29 @@
 
 import React, { useState } from "react";
 import Image from "next/image";
+import { LightboxTrigger, type LightboxImage } from "@/components/common/ImageLightbox";
 
 export function FacultyPortrait({
   name,
   initials,
   photoUrl,
+  galleryItems,
 }: {
   name: string;
   initials: string;
   photoUrl?: string;
+  galleryItems?: LightboxImage[];
 }) {
   const cleanUrl = photoUrl?.trim() ?? "";
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const showImage = cleanUrl.length > 0 && failedUrl !== cleanUrl;
   const isCustomSrc = !cleanUrl.includes("images.unsplash.com");
+  const lightboxList =
+    galleryItems && galleryItems.length > 0
+      ? galleryItems
+      : [{ url: cleanUrl, alt: name, caption: name }];
+  const foundIndex = lightboxList.findIndex((item) => item.url === cleanUrl);
+  const initialIndex = foundIndex >= 0 ? foundIndex : 0;
 
   return (
     <div
@@ -33,22 +42,28 @@ export function FacultyPortrait({
       }}
     >
       {showImage ? (
-        <Image
-          src={cleanUrl}
-          alt={name}
-          width={600}
-          height={450}
-          unoptimized={isCustomSrc}
-          sizes="(max-width: 640px) 100vw, (max-width: 1080px) 50vw, 280px"
-          onError={() => setFailedUrl(cleanUrl)}
-          style={{
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            objectPosition: "top",
-            display: "block",
-          }}
-        />
+        <LightboxTrigger
+          items={lightboxList}
+          initialIndex={initialIndex}
+          label={`Preview portrait: ${name}`}
+        >
+          <Image
+            src={cleanUrl}
+            alt={name}
+            width={600}
+            height={450}
+            unoptimized={isCustomSrc}
+            sizes="(max-width: 640px) 100vw, (max-width: 1080px) 50vw, 280px"
+            onError={() => setFailedUrl(cleanUrl)}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              objectPosition: "top",
+              display: "block",
+            }}
+          />
+        </LightboxTrigger>
       ) : (
         <div
           style={{

@@ -2,7 +2,8 @@
 
 import React, { useRef, useState, useEffect, useCallback } from "react";
 import Image from "next/image";
-import { Play, Pause, ChevronLeft, ChevronRight } from "lucide-react";
+import { Play, Pause, ChevronLeft, ChevronRight, Expand } from "lucide-react";
+import { useImageLightbox } from "@/components/common/ImageLightbox";
 import { useMotion } from "@/lib/motion/MotionProvider";
 import type { MediaItem } from "@/content/types";
 
@@ -22,7 +23,15 @@ const TILE_CONFIGS = [
 
 export function HeroGallery({ items }: HeroGalleryProps) {
   const { motion } = useMotion();
+  const { openLightbox } = useImageLightbox();
   const isReduced = motion === "reduced";
+  const lightboxItems = items.map((item) => ({
+    url: item.url,
+    alt: item.alt,
+    caption: item.caption,
+    width: item.width,
+    height: item.height,
+  }));
 
   const [isManualPaused, setIsManualPaused] = useState(false);
   const [isUserPaused, setIsUserPaused] = useState(false);
@@ -36,6 +45,7 @@ export function HeroGallery({ items }: HeroGalleryProps) {
   const startXRef = useRef(0);
   const startScrollLeftRef = useRef(0);
   const hasDraggedRef = useRef(false);
+  const capturedPointerIdRef = useRef<number | null>(null);
   const resumeTimerRef = useRef<NodeJS.Timeout | null>(null);
   const isPointerOverRef = useRef(false);
 
@@ -165,14 +175,9 @@ export function HeroGallery({ items }: HeroGalleryProps) {
     startXRef.current = e.clientX;
     startScrollLeftRef.current = el.scrollLeft;
     hasDraggedRef.current = false;
-    setIsDragging(true);
+    capturedPointerIdRef.current = null;
     setIsUserPaused(true);
     if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
-
-    try {
-      el.setPointerCapture(e.pointerId);
-    } catch {
-    }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -181,10 +186,18 @@ export function HeroGallery({ items }: HeroGalleryProps) {
     if (!el) return;
 
     const dx = e.clientX - startXRef.current;
-    if (Math.abs(dx) > 3) {
+    if (Math.abs(dx) > 4 && !hasDraggedRef.current) {
       hasDraggedRef.current = true;
+      setIsDragging(true);
+      try {
+        el.setPointerCapture(e.pointerId);
+        capturedPointerIdRef.current = e.pointerId;
+      } catch {
+      }
     }
-    el.scrollLeft = startScrollLeftRef.current - dx;
+    if (hasDraggedRef.current) {
+      el.scrollLeft = startScrollLeftRef.current - dx;
+    }
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -192,12 +205,13 @@ export function HeroGallery({ items }: HeroGalleryProps) {
       pointerDownRef.current = false;
       setIsDragging(false);
       const el = viewportRef.current;
-      if (el) {
+      if (el && capturedPointerIdRef.current === e.pointerId) {
         try {
           el.releasePointerCapture(e.pointerId);
         } catch {
         }
       }
+      capturedPointerIdRef.current = null;
       pauseAndScheduleResume();
     }
   };
@@ -240,13 +254,17 @@ export function HeroGallery({ items }: HeroGalleryProps) {
           key={`${keyPrefix}-${item.id}`}
           className="hero-gallery-item"
           aria-hidden={isClone ? "true" : undefined}
-          inert={isClone ? true : undefined}
           style={{
             width: `${cfg.width}px`,
             paddingTop: `${cfg.topOffset}px`,
           }}
         >
-          <div
+          <button
+            type="button"
+            className="lightbox-trigger"
+            tabIndex={isClone ? -1 : 0}
+            aria-label={isClone ? undefined : `Preview image: ${item.caption || item.alt}`}
+            onClick={() => openLightbox(lightboxItems, index)}
             style={{
               width: `${cfg.width}px`,
               height: `${cfg.height}px`,
@@ -275,7 +293,10 @@ export function HeroGallery({ items }: HeroGalleryProps) {
                 pointerEvents: "none",
               }}
             />
-          </div>
+            <span className="lightbox-trigger-hint" aria-hidden="true">
+              <Expand size={15} />
+            </span>
+          </button>
           {item.caption && (
             <div
               style={{

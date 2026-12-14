@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { CookieConsent } from "./CookieConsent";
+import { ImageLightboxProvider } from "./ImageLightbox";
 import { PREVIEW_CHROME_EVENT } from "./PreviewChromeSync";
 import { siteSettings as syncedSiteSettings } from "@/content";
 import type { MediaCollection } from "@/content/media";
@@ -125,7 +126,7 @@ export function PublicSiteFrame({
           <Header settings={activeSite} />
         </Suspense>
         <main id="main-content" tabIndex={-1}>
-          {children}
+          <ImageLightboxProvider>{children}</ImageLightboxProvider>
         </main>
         <Suspense fallback={null}>
           <Footer

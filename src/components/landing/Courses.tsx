@@ -2,6 +2,7 @@ import React from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, GraduationCap } from "lucide-react";
+import { LightboxTrigger } from "@/components/common/ImageLightbox";
 import { Reveal } from "@/components/common/Reveal";
 import type { MediaCollection } from "@/content/media";
 import type { LandingContent } from "@/content/types";
@@ -19,6 +20,19 @@ export function Courses({
   const visibleCourses = landing.courses.filter((c) => c.visible !== false);
 
   if (visibleCourses.length === 0) return null;
+
+  const courseGalleryItems = visibleCourses.map((course) => {
+    const fallbackMedia = media.courses[course.mediaKey];
+    const url = course.mediaUrl || fallbackMedia?.url || media.campus[0].url;
+    const alt = course.mediaAlt || fallbackMedia?.alt || course.title;
+    return {
+      url,
+      alt,
+      caption: course.title,
+      width: fallbackMedia?.width ?? 1200,
+      height: fallbackMedia?.height ?? 800,
+    };
+  });
 
   return (
     <section
@@ -72,20 +86,26 @@ export function Courses({
                       overflow: "hidden",
                     }}
                   >
-                    <Image
-                      src={imageUrl}
-                      alt={imageAlt}
-                      width={900}
-                      height={560}
-                      unoptimized={isCustomSrc}
-                      sizes="(max-width: 640px) 100vw, (max-width: 1080px) 50vw, 380px"
-                      style={{
-                        width: "100%",
-                        height: "100%",
-                        objectFit: "cover",
-                        display: "block",
-                      }}
-                    />
+                    <LightboxTrigger
+                      items={courseGalleryItems}
+                      initialIndex={idx}
+                      label={`Preview image: ${course.title}`}
+                    >
+                      <Image
+                        src={imageUrl}
+                        alt={imageAlt}
+                        width={900}
+                        height={560}
+                        unoptimized={isCustomSrc}
+                        sizes="(max-width: 640px) 100vw, (max-width: 1080px) 50vw, 380px"
+                        style={{
+                          width: "100%",
+                          height: "100%",
+                          objectFit: "cover",
+                          display: "block",
+                        }}
+                      />
+                    </LightboxTrigger>
                   </div>
 
                   <div

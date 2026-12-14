@@ -12,6 +12,14 @@ export function Faculty({ landing }: { landing: LandingContent }) {
 
   if (visibleFaculty.length === 0) return null;
 
+  const facultyGalleryItems = visibleFaculty
+    .filter((member) => (member.photoUrl?.trim() ?? "").length > 0)
+    .map((member) => ({
+      url: member.photoUrl!.trim(),
+      alt: member.name,
+      caption: member.role ? `${member.name} - ${member.role}` : member.name,
+    }));
+
   return (
     <section
       id="faculty"
@@ -50,6 +58,7 @@ export function Faculty({ landing }: { landing: LandingContent }) {
                   name={member.name}
                   initials={member.initials}
                   photoUrl={member.photoUrl}
+                  galleryItems={facultyGalleryItems}
                 />
 
                 <div

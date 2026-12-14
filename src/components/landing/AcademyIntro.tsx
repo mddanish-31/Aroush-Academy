@@ -1,6 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import { MapPin } from "lucide-react";
+import { LightboxTrigger } from "@/components/common/ImageLightbox";
 import { Reveal } from "@/components/common/Reveal";
 import type { MediaCollection } from "@/content/media";
 import type { LandingContent } from "@/content/types";
@@ -68,20 +69,33 @@ export function AcademyIntro({
                   position: "relative",
                 }}
               >
-                <Image
-                  src={imageUrl}
-                  alt={aboutHeader.campusCaption || campusImage.alt}
-                  width={campusImage.width}
-                  height={campusImage.height}
-                  unoptimized={isCustomSrc}
-                  sizes="(max-width: 820px) 100vw, 560px"
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    display: "block",
-                  }}
-                />
+                <LightboxTrigger
+                  items={[
+                    {
+                      url: imageUrl,
+                      alt: aboutHeader.campusCaption || campusImage.alt,
+                      caption: aboutHeader.campusCaption || undefined,
+                      width: campusImage.width,
+                      height: campusImage.height,
+                    },
+                  ]}
+                  label={`Preview image: ${aboutHeader.campusCaption || campusImage.alt}`}
+                >
+                  <Image
+                    src={imageUrl}
+                    alt={aboutHeader.campusCaption || campusImage.alt}
+                    width={campusImage.width}
+                    height={campusImage.height}
+                    unoptimized={isCustomSrc}
+                    sizes="(max-width: 820px) 100vw, 560px"
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                      display: "block",
+                    }}
+                  />
+                </LightboxTrigger>
               </div>
               <div
                 style={{
