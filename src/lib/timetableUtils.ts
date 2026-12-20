@@ -344,28 +344,57 @@ export function checkTimetableConflict(
 export function getStudentTimetableSlots(
   studentId: string,
   enrollments: SubjectEnrollment[],
-  allSlots: TimetableSlot[]
+  allSlots: TimetableSlot[],
+  batches?: { id: string; name: string }[]
 ): TimetableSlot[] {
-  if (!studentId) return [];
+  const normalizedStudentId = studentId?.trim().toLowerCase() ?? "";
+  if (!normalizedStudentId) return [];
 
   const activeStudentEnrollments = enrollments.filter(
-    (e) => e.studentId === studentId && e.status === "active"
+    (e) => e.studentId?.trim().toLowerCase() === normalizedStudentId && e.status === "active"
   );
 
   if (activeStudentEnrollments.length === 0) return [];
 
+  const batchIdByName = new Map<string, string>();
+  const batchNameById = new Map<string, string>();
+  if (batches) {
+    for (const b of batches) {
+      const id = b.id?.trim().toLowerCase() ?? "";
+      const name = b.name?.trim().toLowerCase() ?? "";
+      if (id && name) {
+        batchIdByName.set(name, id);
+        batchNameById.set(id, name);
+      }
+    }
+  }
+
   return allSlots.filter((slot) => {
-    
     if (slot.status === "cancelled") return false;
 
-    
-    return activeStudentEnrollments.some((enr) => {
-      const subjectMatch = enr.subjectName.toLowerCase() === slot.subject.toLowerCase();
-      const batchMatch =
-        enr.batchName.toLowerCase() === slot.batch.toLowerCase() ||
-        (enr.classGrade && slot.classGrade && enr.classGrade.toLowerCase() === slot.classGrade.toLowerCase());
+    const slotSubject = slot.subject?.trim().toLowerCase() ?? "";
+    const slotBatchName = slot.batch?.trim().toLowerCase() ?? "";
+    const rawSlotBatchId = slot.batchId?.trim().toLowerCase() ?? "";
+    const slotBatchId = rawSlotBatchId || batchIdByName.get(slotBatchName) || "";
+    const resolvedSlotBatchName = slotBatchName || batchNameById.get(slotBatchId) || "";
 
-      return subjectMatch && batchMatch;
+    return activeStudentEnrollments.some((enr) => {
+      const enrSubject = enr.subjectName?.trim().toLowerCase() ?? "";
+      if (!slotSubject || !enrSubject || enrSubject !== slotSubject) return false;
+
+      const enrBatchName = enr.batchName?.trim().toLowerCase() ?? "";
+      const rawEnrBatchId = enr.batchId?.trim().toLowerCase() ?? "";
+      const enrBatchId = rawEnrBatchId || batchIdByName.get(enrBatchName) || "";
+      const resolvedEnrBatchName = enrBatchName || batchNameById.get(enrBatchId) || "";
+
+      if (enrBatchId && slotBatchId) {
+        return enrBatchId === slotBatchId;
+      }
+      return Boolean(
+        resolvedEnrBatchName &&
+          resolvedSlotBatchName &&
+          resolvedEnrBatchName === resolvedSlotBatchName
+      );
     });
   });
 }

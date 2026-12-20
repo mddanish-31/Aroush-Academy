@@ -1,7 +1,6 @@
 import React, { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
-import { DashboardShell } from "@/components/dashboard/DashboardShell";
 import { getCurrentUser } from "@/lib/auth/guard";
 import { isServerAuthMode } from "@/lib/auth/mode";
 
@@ -13,7 +12,7 @@ export const metadata = {
 
 async function ProtectedDashboard() {
   await connection();
-  if (isServerAuthMode()) {
+  if (process.env.NODE_ENV === "production" || isServerAuthMode()) {
     let user;
     try {
       user = await getCurrentUser();
@@ -22,7 +21,10 @@ async function ProtectedDashboard() {
     }
     if (!user) redirect("/login");
     if (user.role === "developer") redirect("/developer");
+    const { DashboardShell } = await import("@/components/dashboard/DashboardShell");
+    return <DashboardShell />;
   }
+  const { DashboardShell } = await import("@/components/dashboard/DashboardShell");
   return <DashboardShell />;
 }
 

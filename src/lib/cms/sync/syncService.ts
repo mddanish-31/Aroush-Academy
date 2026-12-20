@@ -1,4 +1,4 @@
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, sql } from "drizzle-orm";
 import type { CmsPageData } from "@/content/types";
 import { audit_logs } from "@/db/schema/audit";
 import { cms_documents, cms_media_assets, cms_pages } from "@/db/schema/cms";
@@ -14,8 +14,8 @@ import {
   type ExportSnapshotResult,
   type MediaAssetBinaryInput,
 } from "./exportPublished";
-import { collectReferencedMediaIds, hasLocalMediaAsset } from "./mediaSync";
-import { computeCanonicalSha256, readRawSyncManifest, readValidatedSnapshot, sortPagesCanonical } from "./snapshot";
+import { collectReferencedMediaIds, hasLocalMediaAsset, persistLocalMediaAsset } from "./mediaSync";
+import { computeCanonicalSha256, isReadOnlyRuntime, readRawSyncManifest, readValidatedSnapshot, sortPagesCanonical } from "./snapshot";
 import { verifyGeneratedContentIntegrity } from "./sourceExport";
 import type { CmsPersistedSyncRecord, CmsSyncReport, CmsSyncStatusCode } from "./types";
 
@@ -76,9 +76,10 @@ interface DatabaseSnapshotSource {
   syncRecord: CmsPersistedSyncRecord | null;
 }
 
-async function loadDatabaseSnapshotSource(timeoutMs = 5000): Promise<
-  DatabaseSnapshotSource | { available: false; error: string }
-> {
+async function loadDatabaseSnapshotSource(
+  timeoutMs = 5000,
+  includeMissingBinaries = false
+): Promise<DatabaseSnapshotSource | { available: false; error: string }> {
   if (!process.env.DATABASE_URL?.trim()) {
     return { available: false, error: "Database connection string is not configured." };
   }
@@ -91,58 +92,68 @@ async function loadDatabaseSnapshotSource(timeoutMs = 5000): Promise<
         db
           .select({
             id: cms_media_assets.id,
-            filename: cms_media_assets.filename,
-            alt: cms_media_assets.alt,
-            caption: cms_media_assets.caption,
-            mime_type: cms_media_assets.mime_type,
-            byte_size: cms_media_assets.byte_size,
-            width: cms_media_assets.width,
-            height: cms_media_assets.height,
-            folder: cms_media_assets.folder,
           })
           .from(cms_media_assets)
-          .limit(200),
+          .limit(500),
         db.select({ value: settings.value }).from(settings).where(eq(settings.key, SYNC_SETTINGS_KEY)).limit(1),
       ]);
 
+      const pages = mergeWithSystemPageDefaults(pageRows);
+      const publishedContent = docRow ? hydrateCmsContent(docRow.published) : null;
       const assetIds = new Set(assetMetaRows.map((a) => a.id.toLowerCase()));
-      const uncachedIds = assetMetaRows.filter((a) => !hasLocalMediaAsset(a.id)).map((a) => a.id);
       const missingLocalMedia: MediaAssetBinaryInput[] = [];
 
-      if (uncachedIds.length > 0) {
-        const binaryRows = await db
-          .select({
-            id: cms_media_assets.id,
-            filename: cms_media_assets.filename,
-            alt: cms_media_assets.alt,
-            caption: cms_media_assets.caption,
-            mime_type: cms_media_assets.mime_type,
-            byte_size: cms_media_assets.byte_size,
-            width: cms_media_assets.width,
-            height: cms_media_assets.height,
-            folder: cms_media_assets.folder,
-            data_base64: cms_media_assets.data_base64,
-          })
-          .from(cms_media_assets)
-          .where(inArray(cms_media_assets.id, uncachedIds));
+      if (includeMissingBinaries && !isReadOnlyRuntime()) {
+        const referencedIds = publishedContent
+          ? new Set(collectReferencedMediaIds(publishedContent, pages.filter((p) => p.status === "published")))
+          : new Set<string>();
+        const uncachedIds = assetMetaRows
+          .filter((a) => !hasLocalMediaAsset(a.id) && (referencedIds.size === 0 || referencedIds.has(a.id.toLowerCase())))
+          .map((a) => a.id);
 
-        for (const row of binaryRows) {
-          missingLocalMedia.push({
-            id: row.id,
-            filename: row.filename,
-            alt: row.alt,
-            caption: row.caption,
-            mimeType: row.mime_type,
-            byteSize: row.byte_size,
-            width: row.width,
-            height: row.height,
-            folder: row.folder,
-            buffer: Buffer.from(row.data_base64, "base64"),
-          });
+        const simulatedFailure =
+          process.env.NODE_ENV !== "production" && process.env.CMS_SIMULATE_EXPORT_FAILURE === "1";
+
+        for (let i = 0; i < uncachedIds.length; i += 4) {
+          const chunk = uncachedIds.slice(i, i + 4);
+          const binaryRows = await db
+            .select({
+              id: cms_media_assets.id,
+              filename: cms_media_assets.filename,
+              alt: cms_media_assets.alt,
+              caption: cms_media_assets.caption,
+              mime_type: cms_media_assets.mime_type,
+              byte_size: cms_media_assets.byte_size,
+              width: cms_media_assets.width,
+              height: cms_media_assets.height,
+              folder: cms_media_assets.folder,
+              data_base64: cms_media_assets.data_base64,
+            })
+            .from(cms_media_assets)
+            .where(inArray(cms_media_assets.id, chunk));
+
+          for (const row of binaryRows) {
+            const input: MediaAssetBinaryInput = {
+              id: row.id,
+              filename: row.filename,
+              alt: row.alt,
+              caption: row.caption,
+              mimeType: row.mime_type,
+              byteSize: row.byte_size,
+              width: row.width,
+              height: row.height,
+              folder: row.folder,
+              buffer: Buffer.from(row.data_base64, "base64"),
+            };
+            if (simulatedFailure) {
+              missingLocalMedia.push(input);
+            } else {
+              persistLocalMediaAsset(input);
+            }
+          }
         }
       }
 
-      const pages = mergeWithSystemPageDefaults(pageRows);
       const syncRecord =
         syncRow?.value && typeof syncRow.value === "object"
           ? (syncRow.value as CmsPersistedSyncRecord)
@@ -152,7 +163,7 @@ async function loadDatabaseSnapshotSource(timeoutMs = 5000): Promise<
         available: true,
         hasDocument: Boolean(docRow),
         publishedVersion: docRow?.published_version ?? 0,
-        content: docRow ? hydrateCmsContent(docRow.published) : null,
+        content: publishedContent,
         pages,
         assetIds,
         missingLocalMedia,
@@ -182,33 +193,55 @@ async function persistDbSyncRecord(
   if (!process.env.DATABASE_URL?.trim()) return;
   try {
     const { db } = await import("@/db");
-    await db
-      .insert(settings)
-      .values({ key: SYNC_SETTINGS_KEY, value: record })
-      .onConflictDoUpdate({
-        target: settings.key,
-        set: { value: record, updated_at: new Date() },
-      });
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(9431)`);
+      const [existingRow] = await tx
+        .select({ value: settings.value })
+        .from(settings)
+        .where(eq(settings.key, SYNC_SETTINGS_KEY))
+        .limit(1);
+      const existingRec =
+        existingRow?.value && typeof existingRow.value === "object"
+          ? (existingRow.value as Partial<CmsPersistedSyncRecord>)
+          : null;
+      if (
+        existingRec &&
+        typeof existingRec.lastPublishedVersion === "number" &&
+        existingRec.lastPublishedVersion > record.lastPublishedVersion &&
+        existingRec.status === "synced"
+      ) {
+        return;
+      }
 
-    if (actor && auditAction) {
-      await db.insert(audit_logs).values({
-        performed_by_id: actor.id,
-        performed_by_name: actor.name,
-        actor_role: actor.role,
-        action: auditAction,
-        action_type: "UPDATE",
-        category: "cms",
-        target: "cms:sync",
-        entity_type: "cms_sync",
-        entity_id: "website",
-        details: record.lastError
-          ? `Sync ${record.status} (v${record.lastPublishedVersion}): ${record.lastError}`
-          : `Sync ${record.status} (v${record.lastExportedVersion})`,
-        outcome: record.status === "failed" ? "FAILURE" : "SUCCESS",
-        source_portal: actor.role === "academy-admin" ? "admin" : "developer",
-      });
-    }
-  } catch {
+      await tx
+        .insert(settings)
+        .values({ key: SYNC_SETTINGS_KEY, value: record })
+        .onConflictDoUpdate({
+          target: settings.key,
+          set: { value: record, updated_at: new Date() },
+        });
+
+      if (actor && auditAction) {
+        await tx.insert(audit_logs).values({
+          performed_by_id: actor.id,
+          performed_by_name: actor.name,
+          actor_role: actor.role,
+          action: auditAction,
+          action_type: "UPDATE",
+          category: "cms",
+          target: "cms:sync",
+          entity_type: "cms_sync",
+          entity_id: "website",
+          details: record.lastError
+            ? `Sync ${record.status} (v${record.lastPublishedVersion}): ${record.lastError}`
+            : `Sync ${record.status} (v${record.lastExportedVersion})`,
+          outcome: record.status === "failed" ? "FAILURE" : "SUCCESS",
+          source_portal: actor.role === "academy-admin" ? "admin" : "developer",
+        });
+      }
+    });
+  } catch (error) {
+    console.error("[cms/sync] persist_db_record_failed", error instanceof Error ? error.name : "db_error");
   }
 }
 
@@ -218,17 +251,13 @@ export async function verifyDatabaseMediaReferences(
 ): Promise<string[]> {
   const referencedIds = collectReferencedMediaIds(content, pages);
   if (referencedIds.length === 0 || !process.env.DATABASE_URL?.trim()) return [];
-  try {
-    const { db } = await import("@/db");
-    const existingRows = await db
-      .select({ id: cms_media_assets.id })
-      .from(cms_media_assets)
-      .where(inArray(cms_media_assets.id, referencedIds));
-    const dbIds = new Set(existingRows.map((r) => r.id.toLowerCase()));
-    return referencedIds.filter((id) => !dbIds.has(id) && !hasLocalMediaAsset(id));
-  } catch {
-    return [];
-  }
+  const { db } = await import("@/db");
+  const existingRows = await db
+    .select({ id: cms_media_assets.id })
+    .from(cms_media_assets)
+    .where(inArray(cms_media_assets.id, referencedIds));
+  const dbIds = new Set(existingRows.map((r) => r.id.toLowerCase()));
+  return referencedIds.filter((id) => !dbIds.has(id) && !hasLocalMediaAsset(id));
 }
 
 export async function syncPublishedFromDatabase(options?: {
@@ -244,7 +273,7 @@ export async function syncPublishedFromDatabase(options?: {
   publishedVersion: number | null;
   error: string | null;
 }> {
-  const dbSource = await loadDatabaseSnapshotSource(6000);
+  const dbSource = await loadDatabaseSnapshotSource(6000, !options?.readOnly && !isReadOnlyRuntime());
   if (!dbSource.available) {
     setRuntimeSyncError(null, dbSource.error);
     return {
@@ -357,6 +386,39 @@ export async function syncPublishedFromDatabase(options?: {
     };
   }
 
+  if (exportRes.skippedReadOnly) {
+    const missingCount = exportRes.manifest.mediaMissingIds.length;
+    const errMsg = missingCount > 0
+      ? `Missing referenced media assets on read-only runtime: ${exportRes.manifest.mediaMissingIds.join(", ")}`
+      : null;
+    setRuntimeSyncError(dbSource.publishedVersion, errMsg);
+    if (!options?.readOnly) {
+      await persistDbSyncRecord(
+        {
+          status: missingCount > 0 ? "failed" : "synced",
+          lastPublishedVersion: dbSource.publishedVersion,
+          lastExportedVersion: exportRes.manifest.publishedVersion,
+          lastExportedAt: exportRes.manifest.exportedAt,
+          contentChecksum: exportRes.manifest.contentChecksum,
+          pagesChecksum: exportRes.manifest.pagesChecksum,
+          mediaVerifiedCount: exportRes.manifest.mediaVerifiedCount,
+          mediaMissingIds: exportRes.manifest.mediaMissingIds,
+          lastError: errMsg,
+          updatedAt: new Date().toISOString(),
+        },
+        options?.actor,
+        options?.auditAction ? `${options.auditAction}_${missingCount > 0 ? "failed" : "readonly"}` : undefined
+      );
+    }
+    return {
+      ok: missingCount === 0,
+      written: false,
+      dbAvailable: true,
+      publishedVersion: dbSource.publishedVersion,
+      error: errMsg,
+    };
+  }
+
   setRuntimeSyncError(dbSource.publishedVersion, null);
   const record: CmsPersistedSyncRecord = {
     status: "synced",
@@ -402,7 +464,7 @@ export async function getCmsSyncReport(options?: { requireDatabaseCheck?: boolea
 
   const checkDb = options?.requireDatabaseCheck ?? isCmsDatabaseEnabled();
   const dbSource = checkDb
-    ? await loadDatabaseSnapshotSource(7000)
+    ? await loadDatabaseSnapshotSource(7000, false)
     : { available: false as const, error: dbConfigured ? "Server authentication mode is disabled." : "Database is not configured." };
 
   if (!dbSource.available) {
@@ -506,6 +568,16 @@ export async function getCmsSyncReport(options?: { requireDatabaseCheck?: boolea
     }
   }
 
+  const readOnly = isReadOnlyRuntime();
+  if (readOnly && dbSource.hasDocument && dbSource.content) {
+    const publishedPages = sortPagesCanonical(dbSource.pages.filter((p) => p.status === "published"));
+    const referenced = collectReferencedMediaIds(dbSource.content, publishedPages);
+    mediaMissingIds = referenced.filter((id) => !dbSource.assetIds.has(id));
+    mediaVerifiedCount = Math.max(0, referenced.length - mediaMissingIds.length);
+    mediaSyncStatus =
+      mediaMissingIds.length === 0 ? "synced" : mediaVerifiedCount > 0 ? "partial" : "missing";
+  }
+
   const recordedFailure =
     rawManifest?.exportStatus === "failed"
       ? rawManifest.lastError
@@ -517,11 +589,14 @@ export async function getCmsSyncReport(options?: { requireDatabaseCheck?: boolea
           : null;
 
   let status: CmsSyncStatusCode = "synced";
-  if (recordedFailure || snapshotAheadOfDb) {
+  if (recordedFailure || mediaMissingIds.length > 0 || (!readOnly && snapshotAheadOfDb)) {
     status = "sync_failed";
-  } else if (!isSnapshotUpToDate || !sourceUpToDate || mediaMissingIds.length > 0) {
+  } else if (!readOnly && (!isSnapshotUpToDate || !sourceUpToDate)) {
     status = "sync_pending";
   }
+
+  const missingMediaError =
+    mediaMissingIds.length > 0 ? `Missing referenced media assets: ${mediaMissingIds.join(", ")}` : null;
 
   return {
     status,
@@ -550,10 +625,13 @@ export async function getCmsSyncReport(options?: { requireDatabaseCheck?: boolea
         : "initial_defaults",
     lastError:
       recordedFailure ??
-      (snapshotAheadOfDb
-        ? `Local snapshot v${exportedVersion} is newer than database v${dbPublishedVersion}.`
-        : snap.ok
-          ? sourceIssue
-          : snap.error ?? sourceIssue ?? null),
+      missingMediaError ??
+      (readOnly
+        ? null
+        : snapshotAheadOfDb
+          ? `Local snapshot v${exportedVersion} is newer than database v${dbPublishedVersion}.`
+          : snap.ok
+            ? sourceIssue
+            : snap.error ?? sourceIssue ?? null),
   };
 }

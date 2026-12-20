@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { buildProductionCspHeader } from "./src/lib/security/csp";
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
@@ -13,7 +14,7 @@ const nextConfig: NextConfig = {
     ];
     if (process.env.NODE_ENV === "production") {
       securityHeaders.push({ key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" });
-      securityHeaders.push({ key: "Content-Security-Policy", value: "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' https://images.unsplash.com https: data: blob:; font-src 'self'; connect-src 'self'; upgrade-insecure-requests" });
+      securityHeaders.push({ key: "Content-Security-Policy", value: buildProductionCspHeader(process.env) });
     }
     return [
       { source: "/:path*", headers: securityHeaders },

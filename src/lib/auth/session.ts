@@ -1,8 +1,9 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, lte } from "drizzle-orm";
 import type { db as defaultAppDb } from "../../db";
 import { sessions, users } from "../../db/schema/identity";
+import { pruneAuthRecordsBestEffort } from "./cleanup";
 
 type DbClient = typeof defaultAppDb;
 
@@ -40,6 +41,8 @@ export async function createSession(
     expires_at: expiresAt,
   });
 
+  await pruneAuthRecordsBestEffort(targetDb);
+
   return rawToken;
 }
 
@@ -74,6 +77,9 @@ export async function getSessionUser(
 
   const row = rows[0];
   if (row.expiresAt.getTime() <= Date.now()) {
+    await targetDb
+      .delete(sessions)
+      .where(and(eq(sessions.token_hash, tokenHash), lte(sessions.expires_at, new Date())));
     return null;
   }
 

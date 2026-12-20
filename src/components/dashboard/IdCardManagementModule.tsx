@@ -1,8 +1,9 @@
 "use client";
 import { Search } from "lucide-react";
 
-import React, { useState, useMemo, useCallback, useEffect } from "react";
+import React, { useState, useMemo, useCallback, useEffect, useContext } from "react";
 import {
+  UserRole,
   StudentProfile,
   SubjectEnrollment,
   StudentIdCardRecord,
@@ -15,6 +16,18 @@ import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
 import { DigitalIdCard } from "./DigitalIdCard";
 import { recordAuditEvent } from "@/lib/auditService";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { WorkspaceContext } from "@/lib/workspace/context";
+import {
+  isCardExpired,
+  isUniqueFormattedId,
+  removeEphemeralIdPhoto,
+  resolveDisplayIdPhotoUrl,
+  sanitizeIdCardRecordsForStorage,
+  storeEphemeralIdPhoto,
+  validateCardValidityRange,
+  validateUploadedIdPhoto,
+} from "@/lib/digitalIdSecurity";
 
 export interface IdCardManagementModuleProps {
   students: StudentProfile[];
@@ -28,6 +41,7 @@ export interface IdCardManagementModuleProps {
     cardRecord?: StudentIdCardRecord,
   ) => void;
   actorName?: string;
+  actorRole?: UserRole;
 }
 
 export function IdCardManagementModule({
@@ -37,9 +51,30 @@ export function IdCardManagementModule({
   onUpdateIdCards,
   onOpenPrintModal,
   actorName = "Academy Administrator",
+  actorRole,
 }: IdCardManagementModuleProps) {
+  const { user } = useAuth();
+  const workspace = useContext(WorkspaceContext);
+  const resolvedActorRole = actorRole ?? user?.role;
+  const resolvedActorName = actorName || user?.name || "Academy Administrator";
+  const isAdminActor = resolvedActorRole === "academy-admin";
+
+  const persistIdCards = useCallback(
+    (updater: (prev: StudentIdCardRecord[]) => StudentIdCardRecord[]) => {
+      if (!isAdminActor) return;
+      const cleanUpdater = (prev: StudentIdCardRecord[]) =>
+        sanitizeIdCardRecordsForStorage(updater(prev));
+      if (workspace?.saveIdCards) {
+        void workspace.saveIdCards(cleanUpdater);
+      }
+      onUpdateIdCards(cleanUpdater);
+    },
+    [isAdminActor, workspace, onUpdateIdCards],
+  );
+
   const logAudit = useCallback(
     (action: string, target: string, details: string) => {
+      if (!resolvedActorRole) return;
       let actionType: AuditActionType = "UPDATE";
       if (action.includes("Create") || action.includes("Saved")) actionType = "CREATE";
       else if (action.includes("Issue") || action.includes("Approved")) actionType = "APPROVE";
@@ -52,14 +87,14 @@ export function IdCardManagementModule({
         actionType,
         target,
         details,
-        performedBy: actorName,
-        actorRole: "academy-admin",
+        performedBy: resolvedActorName,
+        actorRole: resolvedActorRole,
         entityType: "id-card",
         type: "security",
-        sourcePortal: "academy-admin",
+        sourcePortal: resolvedActorRole,
       });
     },
-    [actorName],
+    [resolvedActorName, resolvedActorRole],
   );
 
   
@@ -93,12 +128,24 @@ export function IdCardManagementModule({
   } | null>(null);
   const [rejectionReason, setRejectionReason] = useState("");
 
-  
   const [deactivateTarget, setDeactivateTarget] = useState<{
     student: StudentProfile;
     cardRecord: StudentIdCardRecord;
   } | null>(null);
   const [deactivationReason, setDeactivationReason] = useState("");
+  const [modalValidationError, setModalValidationError] = useState<string | null>(null);
+  const [reasonModal, setReasonModal] = useState<{
+    title: string;
+    studentName: string;
+    formattedId: string;
+    reason: string;
+  } | null>(null);
+
+
+  const [reissueTarget, setReissueTarget] = useState<{
+    student: StudentProfile;
+    cardRecord: StudentIdCardRecord;
+  } | null>(null);
 
   
   const [renewTarget, setRenewTarget] = useState<{
@@ -139,20 +186,25 @@ export function IdCardManagementModule({
       isFormModalOpen ||
       Boolean(previewData) ||
       Boolean(approveConfirmTarget) ||
+      Boolean(reissueTarget) ||
       Boolean(rejectTarget) ||
       Boolean(deactivateTarget) ||
       Boolean(renewTarget) ||
-      Boolean(historyTarget);
+      Boolean(historyTarget) ||
+      Boolean(reasonModal);
     if (!hasOpenModal) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setIsFormModalOpen(false);
         setPreviewData(null);
         setApproveConfirmTarget(null);
+        setReissueTarget(null);
         setRejectTarget(null);
         setDeactivateTarget(null);
         setRenewTarget(null);
         setHistoryTarget(null);
+        setReasonModal(null);
+        setModalValidationError(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -161,10 +213,12 @@ export function IdCardManagementModule({
     isFormModalOpen,
     previewData,
     approveConfirmTarget,
+    reissueTarget,
     rejectTarget,
     deactivateTarget,
     renewTarget,
     historyTarget,
+    reasonModal,
   ]);
 
   
@@ -176,13 +230,14 @@ export function IdCardManagementModule({
     let inactive = 0;
 
     idCardRecords.forEach((c) => {
-      if (c.status === "approved") approved++;
-      else if (c.status === "pending-approval") pending++;
-      else if (c.status === "draft") draft++;
+      const effective = c.status === "approved" && isCardExpired(c) ? "expired" : c.status;
+      if (effective === "approved") approved++;
+      else if (effective === "pending-approval") pending++;
+      else if (effective === "draft") draft++;
       else if (
-        c.status === "inactive" ||
-        c.status === "rejected" ||
-        c.status === "expired"
+        effective === "inactive" ||
+        effective === "rejected" ||
+        effective === "expired"
       ) {
         inactive++;
       }
@@ -213,7 +268,11 @@ export function IdCardManagementModule({
         cardRecord?.enrolledSubjects ||
         studentEnrollments.map((e) => e.subjectName);
       const cardStatus: StudentIdCardStatus | "not-created" =
-        cardRecord?.status || "not-created";
+        cardRecord
+          ? cardRecord.status === "approved" && isCardExpired(cardRecord)
+            ? "expired"
+            : cardRecord.status
+          : "not-created";
 
       return {
         student,
@@ -269,6 +328,7 @@ export function IdCardManagementModule({
 
   
   const openCreateModal = (targetStudent?: StudentProfile) => {
+    if (!isAdminActor) return;
     const student = targetStudent || students[0];
     if (!student) return;
 
@@ -353,44 +413,42 @@ export function IdCardManagementModule({
   };
 
   
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isAdminActor) return;
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
-      setFormErrors(["Uploaded file must be a valid image (PNG, JPG, WebP)."]);
+    const validation = await validateUploadedIdPhoto(file);
+    if (!validation.ok) {
+      setFormErrors([validation.error]);
       e.target.value = "";
       return;
     }
 
-    const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
-    if (file.size > MAX_PHOTO_BYTES) {
-      setFormErrors(["Uploaded photo exceeds the 2 MB maximum size limit."]);
-      e.target.value = "";
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      setFormData((prev) => ({ ...prev, photoUrl: dataUrl }));
-      setFormErrors([]);
-    };
-    reader.readAsDataURL(file);
+    const objectUrl = URL.createObjectURL(file);
+    const ephemeralRef = storeEphemeralIdPhoto(formSelectedStudentId || "draft", objectUrl);
+    setFormData((prev) => ({ ...prev, photoUrl: ephemeralRef }));
+    setFormErrors([]);
   };
 
   
   const handleSaveCard = (targetStatus: StudentIdCardStatus) => {
-    
+    if (!isAdminActor) {
+      setFormErrors(["Permission denied: Only Academy Administrators can manage Student ID cards."]);
+      return;
+    }
     const errors: string[] = [];
     if (!formData.studentName.trim()) {
       errors.push("Student full name is required.");
     }
     if (!formData.formattedId.trim()) {
       errors.push("Admission ID is required.");
+    } else if (!isUniqueFormattedId(formData.formattedId, idCardRecords, editingCardRecord?.id)) {
+      errors.push("Admission ID must be unique across all student ID cards.");
     }
-    if (!formData.validFrom || !formData.validThru) {
-      errors.push("Both validity start and expiry dates are required.");
+    const validityRangeError = validateCardValidityRange(formData.validFrom, formData.validThru);
+    if (validityRangeError) {
+      errors.push(validityRangeError);
     }
 
     if (errors.length > 0) {
@@ -415,11 +473,11 @@ export function IdCardManagementModule({
       id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: now,
       action: actionType,
-      actorRole: "academy-admin",
-      actorName,
+      actorRole: resolvedActorRole,
+      actorName: resolvedActorName,
       notes:
         targetStatus === "approved"
-          ? "ID card approved & officially issued by Academy Administrator."
+          ? `ID card approved and officially issued by ${resolvedActorName}.`
           : targetStatus === "pending-approval"
           ? "ID card submitted for credential review."
           : editingCardRecord
@@ -431,7 +489,7 @@ export function IdCardManagementModule({
       id: editingCardRecord?.id || `idc-${student.id}`,
       studentId: student.id,
       studentName: formData.studentName,
-      studentFormattedId: formData.formattedId,
+      studentFormattedId: formData.formattedId.trim(),
       photoUrl: formData.photoUrl || undefined,
       classGrade: formData.classGrade,
       board: formData.board,
@@ -455,11 +513,11 @@ export function IdCardManagementModule({
         targetStatus === "approved"
           ? editingCardRecord?.issuedAt || now
           : undefined,
-      issuedBy: targetStatus === "approved" ? actorName : undefined,
+      issuedBy: targetStatus === "approved" ? resolvedActorName : undefined,
       history: [historyItem, ...(editingCardRecord?.history || [])],
     };
 
-    onUpdateIdCards((prev) => {
+    persistIdCards((prev) => {
       const filtered = prev.filter((c) => c.studentId !== student.id);
       return [newRecord, ...filtered];
     });
@@ -470,7 +528,7 @@ export function IdCardManagementModule({
         : targetStatus === "pending-approval"
         ? "Submitted Student ID Card for Approval"
         : "Saved Student ID Card Draft",
-      formData.formattedId,
+      formData.formattedId.trim(),
       `Student: ${formData.studentName} (${formData.classGrade} · ${formData.board})`,
     );
 
@@ -480,7 +538,7 @@ export function IdCardManagementModule({
 
   
   const handleApproveConfirm = () => {
-    if (!approveConfirmTarget) return;
+    if (!approveConfirmTarget || !isAdminActor) return;
     const { student, cardRecord } = approveConfirmTarget;
     const now = new Date().toISOString();
 
@@ -488,8 +546,8 @@ export function IdCardManagementModule({
       id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: now,
       action: "approved",
-      actorRole: "academy-admin",
-      actorName,
+      actorRole: resolvedActorRole,
+      actorName: resolvedActorName,
       notes: "Card approved and issued. Visible in student and parent portals.",
     };
 
@@ -498,12 +556,12 @@ export function IdCardManagementModule({
       status: "approved",
       updatedAt: now,
       issuedAt: now,
-      issuedBy: actorName,
+      issuedBy: resolvedActorName,
       rejectionReason: undefined,
       history: [historyItem, ...(cardRecord.history || [])],
     };
 
-    onUpdateIdCards((prev) =>
+    persistIdCards((prev) =>
       prev.map((c) => (c.id === updated.id ? updated : c)),
     );
 
@@ -516,13 +574,52 @@ export function IdCardManagementModule({
     setApproveConfirmTarget(null);
   };
 
+  const handleReissueConfirm = () => {
+    if (!reissueTarget || !isAdminActor) return;
+    const { student, cardRecord } = reissueTarget;
+    const now = new Date().toISOString();
+
+    const historyItem: IdCardHistoryEntry = {
+      id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      timestamp: now,
+      action: "reissued",
+      actorRole: resolvedActorRole,
+      actorName: resolvedActorName,
+      notes: "Card formally reissued after prior revocation or inactivity.",
+    };
+
+    const updated: StudentIdCardRecord = {
+      ...cardRecord,
+      status: "approved",
+      updatedAt: now,
+      issuedAt: now,
+      issuedBy: resolvedActorName,
+      deactivationReason: undefined,
+      rejectionReason: undefined,
+      history: [historyItem, ...(cardRecord.history || [])],
+    };
+
+    persistIdCards((prev) =>
+      prev.map((c) => (c.id === updated.id ? updated : c)),
+    );
+
+    logAudit(
+      "Reissued Student ID Card",
+      updated.studentFormattedId,
+      `Reissued student ID credential for ${student.name}.`,
+    );
+
+    setReissueTarget(null);
+  };
+
   
   const handleRejectConfirm = () => {
-    if (!rejectTarget) return;
+    if (!rejectTarget || !isAdminActor) return;
     if (!rejectionReason.trim()) {
-      alert("A mandatory reason for rejection must be provided.");
+      setModalValidationError("A mandatory reason for rejection must be provided.");
       return;
     }
+    setModalValidationError(null);
 
     const { student, cardRecord } = rejectTarget;
     const now = new Date().toISOString();
@@ -531,8 +628,8 @@ export function IdCardManagementModule({
       id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: now,
       action: "rejected",
-      actorRole: "academy-admin",
-      actorName,
+      actorRole: resolvedActorRole,
+      actorName: resolvedActorName,
       notes: `Rejected: ${rejectionReason.trim()}`,
     };
 
@@ -544,7 +641,7 @@ export function IdCardManagementModule({
       history: [historyItem, ...(cardRecord.history || [])],
     };
 
-    onUpdateIdCards((prev) =>
+    persistIdCards((prev) =>
       prev.map((c) => (c.id === updated.id ? updated : c)),
     );
 
@@ -560,11 +657,12 @@ export function IdCardManagementModule({
 
   
   const handleDeactivateConfirm = () => {
-    if (!deactivateTarget) return;
+    if (!deactivateTarget || !isAdminActor) return;
     if (!deactivationReason.trim()) {
-      alert("A mandatory reason for deactivation must be provided.");
+      setModalValidationError("A mandatory reason for deactivation must be provided.");
       return;
     }
+    setModalValidationError(null);
 
     const { student, cardRecord } = deactivateTarget;
     const now = new Date().toISOString();
@@ -573,8 +671,8 @@ export function IdCardManagementModule({
       id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: now,
       action: "deactivated",
-      actorRole: "academy-admin",
-      actorName,
+      actorRole: resolvedActorRole,
+      actorName: resolvedActorName,
       notes: `Deactivated: ${deactivationReason.trim()}`,
     };
 
@@ -586,7 +684,7 @@ export function IdCardManagementModule({
       history: [historyItem, ...(cardRecord.history || [])],
     };
 
-    onUpdateIdCards((prev) =>
+    persistIdCards((prev) =>
       prev.map((c) => (c.id === updated.id ? updated : c)),
     );
 
@@ -602,16 +700,22 @@ export function IdCardManagementModule({
 
   
   const handleRenewConfirm = () => {
-    if (!renewTarget) return;
+    if (!renewTarget || !isAdminActor) return;
     const { student, cardRecord } = renewTarget;
+    const rangeErr = validateCardValidityRange(cardRecord.validFrom, renewDate);
+    if (rangeErr) {
+      setModalValidationError(rangeErr);
+      return;
+    }
+    setModalValidationError(null);
     const now = new Date().toISOString();
 
     const historyItem: IdCardHistoryEntry = {
       id: `hist-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       timestamp: now,
       action: "renewed",
-      actorRole: "academy-admin",
-      actorName,
+      actorRole: resolvedActorRole,
+      actorName: resolvedActorName,
       notes: `Renewed card validity through ${renewDate}.`,
     };
 
@@ -620,10 +724,12 @@ export function IdCardManagementModule({
       status: "approved",
       validThru: renewDate,
       updatedAt: now,
+      issuedAt: now,
+      issuedBy: resolvedActorName,
       history: [historyItem, ...(cardRecord.history || [])],
     };
 
-    onUpdateIdCards((prev) =>
+    persistIdCards((prev) =>
       prev.map((c) => (c.id === updated.id ? updated : c)),
     );
 
@@ -950,6 +1056,7 @@ export function IdCardManagementModule({
               <option value="pending-approval">Pending Approval</option>
               <option value="draft">Draft</option>
               <option value="not-created">Not Created</option>
+              <option value="expired">Expired</option>
               <option value="rejected">Rejected</option>
               <option value="inactive">Inactive / Revoked</option>
             </select>
@@ -1157,6 +1264,7 @@ export function IdCardManagementModule({
                                   if (card) {
                                     setRejectTarget({ student, cardRecord: card });
                                     setRejectionReason("");
+                                    setModalValidationError(null);
                                   }
                                 }}
                                 type="button"
@@ -1209,6 +1317,7 @@ export function IdCardManagementModule({
                                   if (card) {
                                     setDeactivateTarget({ student, cardRecord: card });
                                     setDeactivationReason("");
+                                    setModalValidationError(null);
                                   }
                                 }}
                                 type="button"
@@ -1234,7 +1343,12 @@ export function IdCardManagementModule({
                                 variant="secondary"
                                 size="sm"
                                 onClick={() => {
-                                  alert(`Rejection Reason: ${card?.rejectionReason || "Details not provided."}`);
+                                  setReasonModal({
+                                    title: "ID Card Rejection Reason",
+                                    studentName: student.name,
+                                    formattedId: row.formattedId,
+                                    reason: card?.rejectionReason || "Details not provided.",
+                                  });
                                 }}
                                 type="button"
                               >
@@ -1261,23 +1375,40 @@ export function IdCardManagementModule({
                             </>
                           )}
 
-                          {row.cardStatus === "inactive" && (
+                          {(row.cardStatus === "inactive" || row.cardStatus === "expired") && (
                             <>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => {
-                                  alert(`Deactivation Reason: ${card?.deactivationReason || "Card was revoked."}`);
-                                }}
-                                type="button"
-                              >
-                                Reason
-                              </Button>
+                              {row.cardStatus === "inactive" && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => {
+                                    setReasonModal({
+                                      title: "ID Card Deactivation Reason",
+                                      studentName: student.name,
+                                      formattedId: row.formattedId,
+                                      reason: card?.deactivationReason || "Card was revoked.",
+                                    });
+                                  }}
+                                  type="button"
+                                >
+                                  Reason
+                                </Button>
+                              )}
+                              {row.cardStatus === "expired" && card && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => setRenewTarget({ student, cardRecord: card })}
+                                  type="button"
+                                >
+                                  Renew
+                                </Button>
+                              )}
                               <Button
                                 variant="accent"
                                 size="sm"
                                 onClick={() => {
-                                  if (card) setApproveConfirmTarget({ student, cardRecord: card });
+                                  if (card) setReissueTarget({ student, cardRecord: card });
                                 }}
                                 type="button"
                               >
@@ -1607,9 +1738,9 @@ export function IdCardManagementModule({
                       flexShrink: 0,
                     }}
                   >
-                    {formData.photoUrl ? (
+                    {resolveDisplayIdPhotoUrl(formData.photoUrl) ? (
                       
-                      <img src={formData.photoUrl} alt="Preview" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      <img src={resolveDisplayIdPhotoUrl(formData.photoUrl)} alt="Preview" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                     ) : (
                       <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)", fontWeight: 600 }}>No Photo</span>
                     )}
@@ -1618,17 +1749,20 @@ export function IdCardManagementModule({
                   <div style={{ flex: 1 }}>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/png,image/jpeg,image/webp"
                       onChange={handlePhotoUpload}
                       style={{ fontSize: "11px" }}
                     />
                     <div style={{ fontSize: "10px", color: "var(--color-neutral-dark)", marginTop: "4px" }}>
-                      Frontend demo mode: Uploaded photo is retained in browser session memory. Fallback monogram initials used if omitted.
+                      Ephemeral session preview only (PNG, JPG, WebP up to 2 MB; not written to persistent local storage).
                     </div>
                     {formData.photoUrl && (
                       <button
                         type="button"
-                        onClick={() => setFormData((prev) => ({ ...prev, photoUrl: "" }))}
+                        onClick={() => {
+                          if (formSelectedStudentId) removeEphemeralIdPhoto(formSelectedStudentId);
+                          setFormData((prev) => ({ ...prev, photoUrl: "" }));
+                        }}
                         style={{
                           background: "none",
                           border: "none",
@@ -1751,10 +1885,11 @@ export function IdCardManagementModule({
         </div>
       )}
 
-      {rejectTarget && (
+      {reissueTarget && (
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby="reissue-id-modal-title"
           style={{
             position: "fixed",
             inset: 0,
@@ -1777,7 +1912,58 @@ export function IdCardManagementModule({
               border: "1px solid var(--color-border)",
             }}
           >
-            <h4 style={{ margin: "0 0 8px", fontSize: "var(--text-base)", fontWeight: 700, color: "var(--color-danger)" }}>
+            <h4 id="reissue-id-modal-title" style={{ margin: "0 0 8px", fontSize: "var(--text-base)", fontWeight: 700, color: "var(--color-primary)" }}>
+              Confirm ID Card Reissuance
+            </h4>
+            <p style={{ margin: "0 0 16px", fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", lineHeight: 1.5 }}>
+              Reissue the active student ID card for <strong>{reissueTarget.student.name}</strong> ({reissueTarget.cardRecord.studentFormattedId}) and record a formal reissuance entry in the audit history?
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
+              <Button variant="secondary" size="sm" onClick={() => setReissueTarget(null)} type="button">
+                Cancel
+              </Button>
+              <Button variant="accent" size="sm" onClick={handleReissueConfirm} type="button">
+                Confirm Reissue
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {rejectTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reject-id-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setRejectTarget(null);
+              setModalValidationError(null);
+            }
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "var(--color-overlay)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "var(--space-4)",
+            zIndex: 130,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "var(--color-surface)",
+              borderRadius: "var(--radius-lg)",
+              padding: "var(--space-6)",
+              maxWidth: "440px",
+              width: "100%",
+              boxShadow: "var(--shadow-lg)",
+              border: "1px solid var(--color-border)",
+            }}
+          >
+            <h4 id="reject-id-modal-title" style={{ margin: "0 0 8px", fontSize: "var(--text-base)", fontWeight: 700, color: "var(--color-danger)" }}>
               Reject Student ID Card
             </h4>
             <p style={{ margin: "0 0 12px", fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>
@@ -1785,20 +1971,49 @@ export function IdCardManagementModule({
             </p>
             <textarea
               rows={3}
+              autoFocus
+              aria-label="Rejection reason"
               value={rejectionReason}
-              onChange={(e) => setRejectionReason(e.target.value)}
+              onChange={(e) => {
+                setRejectionReason(e.target.value);
+                setModalValidationError(null);
+              }}
               placeholder="e.g. Passport photograph clarity does not meet requirements, incorrect board name..."
               style={{
                 width: "100%",
                 padding: "8px 10px",
                 fontSize: "var(--text-xs)",
                 borderRadius: "var(--radius-md)",
-                border: "1px solid var(--color-input-border)",
-                marginBottom: "16px",
+                border: modalValidationError ? "1px solid var(--color-danger)" : "1px solid var(--color-input-border)",
+                marginBottom: modalValidationError ? "8px" : "16px",
               }}
             />
+            {modalValidationError && (
+              <div
+                role="alert"
+                style={{
+                  marginBottom: "14px",
+                  padding: "8px 10px",
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--color-danger-bg)",
+                  border: "1px solid var(--color-danger-border)",
+                  color: "var(--color-danger)",
+                  fontSize: "var(--text-xs)",
+                }}
+              >
+                {modalValidationError}
+              </div>
+            )}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-              <Button variant="secondary" size="sm" onClick={() => setRejectTarget(null)} type="button">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setRejectTarget(null);
+                  setModalValidationError(null);
+                }}
+                type="button"
+              >
                 Cancel
               </Button>
               <Button variant="primary" size="sm" onClick={handleRejectConfirm} type="button">
@@ -1813,6 +2028,13 @@ export function IdCardManagementModule({
         <div
           role="dialog"
           aria-modal="true"
+          aria-labelledby="deactivate-id-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setDeactivateTarget(null);
+              setModalValidationError(null);
+            }
+          }}
           style={{
             position: "fixed",
             inset: 0,
@@ -1835,7 +2057,7 @@ export function IdCardManagementModule({
               border: "1px solid var(--color-border)",
             }}
           >
-            <h4 style={{ margin: "0 0 8px", fontSize: "var(--text-base)", fontWeight: 700, color: "var(--color-danger)" }}>
+            <h4 id="deactivate-id-modal-title" style={{ margin: "0 0 8px", fontSize: "var(--text-base)", fontWeight: 700, color: "var(--color-danger)" }}>
               Deactivate Official ID Card
             </h4>
             <p style={{ margin: "0 0 12px", fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>
@@ -1843,24 +2065,112 @@ export function IdCardManagementModule({
             </p>
             <textarea
               rows={3}
+              autoFocus
+              aria-label="Deactivation reason"
               value={deactivationReason}
-              onChange={(e) => setDeactivationReason(e.target.value)}
+              onChange={(e) => {
+                setDeactivationReason(e.target.value);
+                setModalValidationError(null);
+              }}
               placeholder="e.g. Student transferred, suspended enrollment, lost card replacement..."
               style={{
                 width: "100%",
                 padding: "8px 10px",
                 fontSize: "var(--text-xs)",
                 borderRadius: "var(--radius-md)",
-                border: "1px solid var(--color-input-border)",
-                marginBottom: "16px",
+                border: modalValidationError ? "1px solid var(--color-danger)" : "1px solid var(--color-input-border)",
+                marginBottom: modalValidationError ? "8px" : "16px",
               }}
             />
+            {modalValidationError && (
+              <div
+                role="alert"
+                style={{
+                  marginBottom: "14px",
+                  padding: "8px 10px",
+                  borderRadius: "var(--radius-sm)",
+                  backgroundColor: "var(--color-danger-bg)",
+                  border: "1px solid var(--color-danger-border)",
+                  color: "var(--color-danger)",
+                  fontSize: "var(--text-xs)",
+                }}
+              >
+                {modalValidationError}
+              </div>
+            )}
             <div style={{ display: "flex", justifyContent: "flex-end", gap: "8px" }}>
-              <Button variant="secondary" size="sm" onClick={() => setDeactivateTarget(null)} type="button">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setDeactivateTarget(null);
+                  setModalValidationError(null);
+                }}
+                type="button"
+              >
                 Cancel
               </Button>
               <Button variant="primary" size="sm" onClick={handleDeactivateConfirm} type="button">
                 Deactivate Card
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {reasonModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="id-reason-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setReasonModal(null);
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "var(--color-overlay)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "var(--space-4)",
+            zIndex: 130,
+          }}
+        >
+          <div
+            style={{
+              backgroundColor: "var(--color-surface)",
+              borderRadius: "var(--radius-lg)",
+              padding: "var(--space-6)",
+              maxWidth: "440px",
+              width: "100%",
+              boxShadow: "var(--shadow-lg)",
+              border: "1px solid var(--color-border)",
+            }}
+          >
+            <h4 id="id-reason-modal-title" style={{ margin: "0 0 6px", fontSize: "var(--text-base)", fontWeight: 700, color: "var(--color-primary)" }}>
+              {reasonModal.title}
+            </h4>
+            <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)", marginBottom: "12px" }}>
+              {reasonModal.studentName} &bull; {reasonModal.formattedId}
+            </div>
+            <div
+              style={{
+                padding: "10px 12px",
+                borderRadius: "var(--radius-md)",
+                backgroundColor: "var(--color-surface-muted)",
+                border: "1px solid var(--color-border)",
+                fontSize: "var(--text-xs)",
+                color: "var(--color-primary)",
+                lineHeight: 1.5,
+                marginBottom: "16px",
+              }}
+            >
+              {reasonModal.reason}
+            </div>
+            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+              <Button variant="secondary" size="sm" autoFocus onClick={() => setReasonModal(null)} type="button">
+                Close
               </Button>
             </div>
           </div>

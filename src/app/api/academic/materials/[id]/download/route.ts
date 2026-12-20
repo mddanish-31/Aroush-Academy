@@ -38,6 +38,8 @@ export async function GET(
         "Content-Disposition": `${disposition}; filename="${safeName}"`,
         "X-Content-Type-Options": "nosniff",
         "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        ...(disposition === "inline" ? { "Content-Security-Policy": "default-src 'none'; sandbox" } : {}),
       },
     });
   } catch (error) {

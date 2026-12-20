@@ -1,13 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { academicDatabaseError, invalid } from "@/lib/academic/access";
-import { PRIVATE_STORAGE_MAX_BYTES } from "@/lib/academic/fileStorage";
+import { academicDatabaseError, forbidden, invalid } from "@/lib/academic/access";
+import { getServerMultipartLimitBytes } from "@/lib/academic/fileStorage";
 import { reviewHomeworkSubmission, submitHomework } from "@/lib/academic/materials";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
 import { isServerAuthMode } from "@/lib/auth/mode";
 import { getCurrentIdentity } from "@/lib/auth/profile";
 import { PayloadTooLargeError, readFormDataBounded, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
-
-const MAX_MULTIPART_BYTES = PRIVATE_STORAGE_MAX_BYTES + 256 * 1024;
 
 const reply = (body: object, status: number) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
@@ -41,13 +39,23 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await authIdentity(request);
     if (auth.error) return auth.error;
+    const actor = auth.user!;
+    if (actor.role !== "student" || actor.profileStatus !== "ready" || !actor.profile) {
+      return forbidden();
+    }
     const contentType = request.headers.get("content-type") ?? "";
     let fields: Record<string, unknown> = {};
     let file: File | null = null;
     if (contentType.toLowerCase().includes("multipart/form-data")) {
+      const limit = getServerMultipartLimitBytes();
+      const declaredLength = request.headers.get("content-length");
+      if (declaredLength !== null && declaredLength !== "") {
+        if (!/^\d+$/.test(declaredLength.trim())) return invalid("Invalid upload content length.");
+        if (Number(declaredLength.trim()) > limit) throw new PayloadTooLargeError();
+      }
       let form: FormData;
       try {
-        form = await readFormDataBounded(request, MAX_MULTIPART_BYTES);
+        form = await readFormDataBounded(request, limit);
       } catch (error) {
         if (error instanceof PayloadTooLargeError) throw error;
         return invalid("Invalid multipart upload request.");
@@ -70,7 +78,7 @@ export async function POST(request: NextRequest) {
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return invalid();
       fields = parsed as Record<string, unknown>;
     }
-    const item = await submitHomework(fields, file, auth.user!);
+    const item = await submitHomework(fields, file, actor);
     return reply({ ok: true, item }, 201);
   } catch (error) {
     return handleFailure(error);
@@ -82,12 +90,16 @@ export async function PATCH(request: NextRequest) {
   try {
     const auth = await authIdentity(request);
     if (auth.error) return auth.error;
+    const actor = auth.user!;
+    if ((actor.role !== "teacher" && actor.role !== "academy-admin") || (actor.role === "teacher" && actor.profileStatus !== "ready")) {
+      return forbidden();
+    }
     const parsed = await readJsonBounded(request, 8000).catch((error) => {
       if (error instanceof PayloadTooLargeError) throw error;
       return invalid();
     });
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return invalid();
-    const item = await reviewHomeworkSubmission(parsed as Record<string, unknown>, auth.user!);
+    const item = await reviewHomeworkSubmission(parsed as Record<string, unknown>, actor);
     return reply({ ok: true, item }, 200);
   } catch (error) {
     return handleFailure(error);

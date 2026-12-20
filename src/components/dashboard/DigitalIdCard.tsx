@@ -5,7 +5,12 @@ import QRCode from "qrcode-svg";
 import { Info } from "lucide-react";
 import { usePublishedSite } from "@/components/common/PublicSiteFrame";
 import { StudentProfile, SubjectEnrollment, StudentIdCardRecord } from "@/types";
+import { isCardExpired, isCardOfficiallyValid, resolveDisplayIdPhotoUrl } from "@/lib/digitalIdSecurity";
 import { Button } from "../ui/Button";
+
+const IS_SERVER_MODE =
+  process.env.NEXT_PUBLIC_AUTH_MODE === "server" ||
+  process.env.NODE_ENV === "production";
 
 export interface DigitalIdCardProps {
   student: StudentProfile;
@@ -32,11 +37,13 @@ export function DigitalIdCard({
   const [activeSide, setActiveSide] = useState<"front" | "back">("front");
 
   
-  const cardStatus = cardRecord?.status || "draft";
-  const isOfficiallyIssued = cardStatus === "approved";
+  const isExpired = isCardExpired(cardRecord);
+  const rawStatus = cardRecord?.status || "draft";
+  const cardStatus = isExpired && rawStatus === "approved" ? "expired" : rawStatus;
+  const isOfficiallyIssued = isCardOfficiallyValid(cardRecord);
   const studentFormattedId = cardRecord?.studentFormattedId || `AA-2026-${student.id.replace("std-", "")}`;
   const academicSession = cardRecord?.session || "2026-2027";
-  const photoUrl = cardRecord?.photoUrl;
+  const photoUrl = resolveDisplayIdPhotoUrl(cardRecord?.photoUrl);
 
   let validThruDateStr = "31 MAR 2027";
   if (cardRecord?.validThru) {
@@ -70,33 +77,97 @@ export function DigitalIdCard({
   }, [student.name]);
 
   
-  const verificationUrl = isOfficiallyIssued
-    ? `https://aroush.academy/verify/id?studentId=${encodeURIComponent(student.id)}&session=${encodeURIComponent(academicSession)}`
-    : `https://aroush.academy/verify/id?studentId=${encodeURIComponent(student.id)}&status=${encodeURIComponent(cardStatus)}&preview=true`;
+  const cardSignCacheKey =
+    isOfficiallyIssued && cardRecord
+      ? `${cardRecord.id}|${studentFormattedId}|${cardRecord.validFrom}|${cardRecord.validThru}|${cardRecord.status}|${cardRecord.verificationToken ?? ""}`
+      : null;
 
-  
-  const qrSvgMarkup = useMemo(() => {
+  const [fetchedTokenEntry, setFetchedTokenEntry] = useState<{
+    key: string;
+    url: string;
+  } | null>(null);
+
+  const signedVerificationUrl =
+    !isOfficiallyIssued || !cardRecord
+      ? null
+      : cardRecord.verificationToken
+        ? `https://aroush.academy/verify/id?token=${encodeURIComponent(cardRecord.verificationToken)}`
+        : fetchedTokenEntry?.key === cardSignCacheKey
+          ? fetchedTokenEntry.url
+          : null;
+
+  useEffect(() => {
+    if (IS_SERVER_MODE || !isOfficiallyIssued || !cardRecord || cardRecord.verificationToken || !cardSignCacheKey) {
+      return;
+    }
+    const controller = new AbortController();
+    fetch("/api/id-cards/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      signal: controller.signal,
+      body: JSON.stringify({
+        cardId: cardRecord.id,
+        formattedId: studentFormattedId,
+        studentId: student.id,
+        studentName: student.name,
+        session: academicSession,
+        validFrom: cardRecord.validFrom,
+        validThru: cardRecord.validThru,
+        status: cardRecord.status,
+      }),
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { ok?: boolean; token?: string } | null) => {
+        if (!controller.signal.aborted && data?.ok && data.token) {
+          setFetchedTokenEntry({
+            key: cardSignCacheKey,
+            url: `https://aroush.academy/verify/id?token=${encodeURIComponent(data.token)}`,
+          });
+        }
+      })
+      .catch(() => {
+      });
+    return () => controller.abort();
+  }, [
+    isOfficiallyIssued,
+    cardRecord,
+    cardSignCacheKey,
+    studentFormattedId,
+    student.id,
+    student.name,
+    academicSession,
+  ]);
+
+  const qrMatrix = useMemo(() => {
+    if (!isOfficiallyIssued || !signedVerificationUrl) return null;
     try {
       const qr = new QRCode({
-        content: verificationUrl,
+        content: signedVerificationUrl,
         padding: 0,
         width: 68,
         height: 68,
         color: "#2C241E",
         background: "#FFFFFF",
         ecl: "M",
-      });
-      
-      return qr.svg();
+      }) as unknown as { qrcode?: { modules?: boolean[][] } };
+      const modules = qr.qrcode?.modules;
+      if (!modules || modules.length === 0) return null;
+      const paths: string[] = [];
+      for (let r = 0; r < modules.length; r++) {
+        for (let c = 0; c < modules[r].length; c++) {
+          if (modules[r][c]) paths.push(`M${c},${r}h1v1h-1z`);
+        }
+      }
+      return { size: modules.length, d: paths.join("") };
     } catch {
-      return "";
+      return null;
     }
-  }, [verificationUrl]);
+  }, [isOfficiallyIssued, signedVerificationUrl]);
 
 
   
   useEffect(() => {
-    if (isModal && autoPrint && typeof window !== "undefined") {
+    if (isModal && autoPrint && isOfficiallyIssued && typeof window !== "undefined") {
       const timer = setTimeout(() => {
         window.print();
         if (onAutoPrintComplete) {
@@ -105,7 +176,7 @@ export function DigitalIdCard({
       }, 200);
       return () => clearTimeout(timer);
     }
-  }, [isModal, autoPrint, onAutoPrintComplete]);
+  }, [isModal, autoPrint, isOfficiallyIssued, onAutoPrintComplete]);
 
   
   useEffect(() => {
@@ -120,6 +191,7 @@ export function DigitalIdCard({
   }, [isModal, onClose]);
 
   const handlePrint = () => {
+    if (!isOfficiallyIssued) return;
     if (onPrint) {
       onPrint();
     } else if (typeof window !== "undefined") {
@@ -166,7 +238,7 @@ export function DigitalIdCard({
         <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
       </svg>
       <span style={{ fontSize: "8px", fontWeight: 700, letterSpacing: "0.08em", color: "var(--brand-white)", textTransform: "uppercase" }}>
-        SECURE ID
+        {isOfficiallyIssued ? "SECURE ID" : "UNISSUED"}
       </span>
     </div>
   );
@@ -571,8 +643,34 @@ export function DigitalIdCard({
             border: "1px solid var(--brand-ink)",
             overflow: "hidden",
           }}
-          dangerouslySetInnerHTML={{ __html: qrSvgMarkup }}
-        />
+        >
+          {qrMatrix ? (
+            <svg
+              width="62"
+              height="62"
+              viewBox={`0 0 ${qrMatrix.size} ${qrMatrix.size}`}
+              shapeRendering="crispEdges"
+              role="img"
+              aria-label="Verified student ID QR code"
+            >
+              <rect x="0" y="0" width={qrMatrix.size} height={qrMatrix.size} fill="#FFFFFF" />
+              <path d={qrMatrix.d} fill="#2C241E" />
+            </svg>
+          ) : (
+            <span
+              style={{
+                fontSize: "7.5px",
+                fontWeight: 700,
+                color: "#2C241E",
+                textAlign: "center",
+                lineHeight: 1.2,
+                padding: "4px",
+              }}
+            >
+              {isOfficiallyIssued ? "QR SIGNING" : "UNVERIFIED"}
+            </span>
+          )}
+        </div>
 
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "3px" }}>
@@ -787,7 +885,7 @@ export function DigitalIdCard({
             Security Seal
           </div>
           <div style={{ fontSize: "8px", fontWeight: 700, color: isPrintVersion ? "var(--brand-ink)" : "var(--brand-white)" }}>
-            VERIFIED CREDENTIAL
+            {isOfficiallyIssued ? "VERIFIED CREDENTIAL" : "NOT OFFICIALLY ISSUED"}
           </div>
         </div>
 
@@ -943,6 +1041,8 @@ export function DigitalIdCard({
               ? "Draft Preview - Not Officially Issued"
               : cardStatus === "pending-approval"
               ? "Pending Approval - Not Officially Issued"
+              : cardStatus === "expired"
+              ? "Expired Credential - Renewal Required"
               : cardStatus === "rejected"
               ? `Rejected - Reason: ${cardRecord?.rejectionReason || "Requirements not met"}`
               : "Inactive / Deactivated Credential"}
@@ -1025,8 +1125,12 @@ export function DigitalIdCard({
           >
             Flip Card
           </Button>
-          <Button variant="accent" size="sm" onClick={handlePrint} type="button">
-            Print / Save as PDF
+          <Button variant="accent" size="sm" onClick={handlePrint} disabled={!isOfficiallyIssued} type="button">
+            {isOfficiallyIssued
+              ? "Print / Save as PDF"
+              : isExpired
+              ? "Expired (Print Locked)"
+              : "Approval Required to Print"}
           </Button>
         </div>
 
@@ -1039,10 +1143,11 @@ export function DigitalIdCard({
             maxWidth: "340px",
           }}
         >
-          Standard CR-80 physical format (85.6mm &times; 54mm equivalent). Dynamic QR code encodes secure verification URL for camera inspection.
+          Standard CR-80 physical format (85.6mm &times; 54mm equivalent). Dynamic QR code encodes signed cryptographic verification link for registry inspection.
         </div>
       </div>
 
+      {isOfficiallyIssued && (
       <div
         className="digital-id-card-print-sheet"
         style={{
@@ -1058,6 +1163,7 @@ export function DigitalIdCard({
           <div className="id-card-cut-label">Reverse Side (Cut along outer border)</div>
         </div>
       </div>
+      )}
     </div>
   );
 

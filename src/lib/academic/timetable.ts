@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, lt, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { timetable_events } from "@/db/schema/academic";
 import { audit_logs } from "@/db/schema/audit";
@@ -19,7 +19,7 @@ export async function createTimetable(input: Record<string, unknown>, actor: Ser
   if (endsAt.getTime() <= startsAt.getTime() || endsAt.getTime() - startsAt.getTime() > 6 * 3600000 || startsAt.getTime() < Date.now() - 86400000) return invalid();
   return db.transaction(async (tx) => {
     const [batch] = await tx.select({ id: batches.id, teacherId: batches.teacher_id }).from(batches)
-      .where(and(eq(batches.id, input.batchId as string), eq(batches.status, "active"))).for("share");
+      .where(and(eq(batches.id, input.batchId as string), inArray(batches.status, ["active", "upcoming"]))).for("share");
     if (!batch || (actor.role === "teacher" && batch.teacherId !== actor.profile?.id)) return forbidden();
     await tx.execute(sql`select pg_advisory_xact_lock(9421, hashtext(${batch.teacherId}))`);
     const [overlap] = await tx.select({ id: timetable_events.id }).from(timetable_events)

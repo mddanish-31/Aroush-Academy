@@ -33,19 +33,61 @@ export async function GET(request: NextRequest) {
         .where(and(eq(teachers.id, identity.profile.id), eq(teachers.status, "active"), inArray(batches.status, ["active", "upcoming"]), batchId ? eq(batches.id, batchId) : undefined));
       if (batchId && !owned.length) return response({ ok: false, reason: "forbidden" }, 403);
       const ids = owned.map((item) => item.id);
-      const pupils = ids.length ? await db.select({ id: students.id, name: students.name, admissionNumber: students.admission_number, batchId: enrollments.batch_id })
+      const pupils = ids.length ? await db.select({
+          id: students.id,
+          name: students.name,
+          admissionNumber: students.admission_number,
+          batchId: enrollments.batch_id,
+          className: academic_classes.name,
+          boardName: academic_boards.name,
+          joiningDate: students.joining_date,
+          enrollmentDate: enrollments.enrollment_date,
+          enrollmentStatus: enrollments.status,
+        })
         .from(enrollments).innerJoin(students, eq(enrollments.student_id, students.id))
+        .leftJoin(academic_classes, eq(students.class_id, academic_classes.id))
+        .leftJoin(academic_boards, eq(students.board_id, academic_boards.id))
         .where(and(inArray(enrollments.batch_id, ids), eq(enrollments.status, "active"))) : [];
       return response({ ok: true, batches: owned, students: pupils }, 200);
     }
     if (batchId) return response({ ok: false, reason: "forbidden" }, 403);
     const target = identity.role === "student" ? identity.profile.id : studentId;
     if (!target || (identity.role === "student" && studentId && studentId !== target) || (identity.role === "parent" && !identity.children.some((child) => child.id === target))) return response({ ok: false, reason: "forbidden" }, 403);
-    const assigned = await db.select({ id: batches.id, name: batches.name, status: batches.status, enrollmentStatus: enrollments.status, className: academic_classes.name, boardName: academic_boards.name, subjectName: academic_subjects.name, teacherName: teachers.name })
-      .from(enrollments).innerJoin(batches, eq(enrollments.batch_id, batches.id))
-      .innerJoin(academic_classes, eq(batches.class_id, academic_classes.id)).leftJoin(academic_boards, eq(batches.board_id, academic_boards.id))
-      .innerJoin(academic_subjects, eq(batches.subject_id, academic_subjects.id)).innerJoin(teachers, eq(batches.teacher_id, teachers.id))
-      .where(eq(enrollments.student_id, target));
-    return response({ ok: true, studentId: target, batches: assigned }, 200);
+    const [assigned, profileRows] = await Promise.all([
+      db.select({
+        id: batches.id,
+        name: batches.name,
+        status: batches.status,
+        enrollmentId: enrollments.id,
+        enrollmentStatus: enrollments.status,
+        enrollmentDate: enrollments.enrollment_date,
+        monthlyFeePaise: enrollments.monthly_fee_paise,
+        className: academic_classes.name,
+        boardName: academic_boards.name,
+        subjectName: academic_subjects.name,
+        teacherName: teachers.name,
+      })
+        .from(enrollments).innerJoin(batches, eq(enrollments.batch_id, batches.id))
+        .innerJoin(academic_classes, eq(batches.class_id, academic_classes.id)).leftJoin(academic_boards, eq(batches.board_id, academic_boards.id))
+        .innerJoin(academic_subjects, eq(batches.subject_id, academic_subjects.id)).innerJoin(teachers, eq(batches.teacher_id, teachers.id))
+        .where(eq(enrollments.student_id, target)),
+      db.select({
+        id: students.id,
+        name: students.name,
+        admissionNumber: students.admission_number,
+        className: academic_classes.name,
+        boardName: academic_boards.name,
+        joiningDate: students.joining_date,
+        guardianName: students.guardian_name,
+        guardianPhone: students.guardian_phone,
+        status: students.status,
+      })
+        .from(students)
+        .leftJoin(academic_classes, eq(students.class_id, academic_classes.id))
+        .leftJoin(academic_boards, eq(students.board_id, academic_boards.id))
+        .where(eq(students.id, target))
+        .limit(1),
+    ]);
+    return response({ ok: true, studentId: target, studentProfile: profileRows[0] ?? null, batches: assigned }, 200);
   } catch { return response({ ok: false, reason: "server_error" }, 503); }
 }

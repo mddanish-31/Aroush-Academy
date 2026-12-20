@@ -1,5 +1,11 @@
 import assert from "node:assert/strict";
-import { launchHeadlessChromium } from "./browserLauncher.mjs";
+import {
+  launchHeadlessChromium,
+  openSignedInWorkspace,
+  reloadWorkspaceTab,
+  selectOptionMatching,
+  selectWorkspaceTab,
+} from "./browserLauncher.mjs";
 
 export async function verifyFeeBrowser(base, fixture) {
   const browser = await launchHeadlessChromium();
@@ -7,70 +13,88 @@ export async function verifyFeeBrowser(base, fixture) {
     for (const width of [1440, 390]) {
       const contexts = [];
       const open = async (account) => {
-        const context = await browser.newContext({ viewport: { width, height: 900 }, acceptDownloads: true, permissions: ["clipboard-read", "clipboard-write"] });
-        contexts.push(context);
-        await context.route("**/*", (route) => new URL(route.request().url()).origin === base ? route.continue() : route.abort());
-        const page = await context.newPage();
-        await page.goto(`${base}/login`);
-        const consent = page.getByRole("button", { name: "Reject Non-Essential" });
-        if (await consent.isVisible()) await consent.click();
-        await page.locator("#signin-identifier").fill(account.identifier);
-        await page.locator("#signin-password").fill(fixture.password);
-        await page.getByRole("button", { name: "Sign in", exact: true }).click();
-        await page.locator(".server-navigation").waitFor();
-        return page;
+        const result = await openSignedInWorkspace(browser, base, width, account, fixture.password, {
+          acceptDownloads: true,
+          permissions: ["clipboard-read", "clipboard-write"],
+        });
+        contexts.push(result.context);
+        return result.page;
       };
       try {
         const admin = await open(fixture.accounts.admin);
-        await admin.getByRole("heading", { name: "Fees and receipts" }).waitFor();
-        await admin.getByRole("heading", { name: "Central receiving details" }).waitFor();
-        const create = admin.getByRole("heading", { name: "Create obligation" }).locator("..");
-        await create.getByLabel("Enrollment").selectOption(await create.locator("option").filter({ hasText: "Test Child a" }).first().getAttribute("value"));
-        await create.getByLabel("Period").fill(`Browser Fee ${width}`);
-        await create.getByLabel("Amount in rupees").fill("90.00");
-        await create.getByRole("button", { name: "Create obligation" }).click();
-        await admin.getByRole("heading", { name: "Obligations and dues" }).locator("..").getByText(`Browser Fee ${width}, due`, { exact: false }).waitFor();
-        const cash = admin.getByRole("heading", { name: "Record cash collection" }).locator("..");
-        await cash.getByLabel("Obligation").selectOption(await cash.locator("option").filter({ hasText: `Browser Fee ${width}` }).getAttribute("value"));
-        await cash.getByLabel("Collected amount in rupees").fill("30.00");
-        await cash.getByRole("button", { name: "Issue cash receipt" }).click();
-        await admin.getByRole("heading", { name: "Obligations and dues" }).locator("..").getByText(`Browser Fee ${width}, due`, { exact: false }).waitFor();
+        await admin.getByRole("heading", { name: "Academy Financial Control & Subject-Wise Fee Management" }).waitFor();
+        const createCard = admin.locator(".surface-card").filter({
+          has: admin.getByRole("heading", { name: "Create Fee Obligation", exact: true }),
+        });
+        await selectOptionMatching(createCard.locator("label", { hasText: "Enrollment" }).locator("select"), "Test Child a");
+        await createCard.getByLabel("Period", { exact: true }).fill(`Browser Fee ${width}`);
+        await createCard.getByLabel("Amount in rupees", { exact: true }).fill("90.00");
+        await createCard.getByRole("button", { name: "Create obligation", exact: true }).click();
+        await admin.getByRole("region", { name: "Fee obligations table" }).getByText(`Browser Fee ${width}`, { exact: false }).waitFor();
+
+        await admin.getByRole("tab", { name: "Cash & Adjustments", exact: true }).click();
+        const cashCard = admin.locator(".surface-card").filter({
+          has: admin.getByRole("heading", { name: "Record cash collection", exact: true }),
+        });
+        await selectOptionMatching(cashCard.locator("label", { hasText: "Obligation" }).locator("select"), `Browser Fee ${width}`);
+        await cashCard.getByLabel("Collected amount in rupees", { exact: true }).fill("30.00");
+        await cashCard.getByRole("button", { name: "Issue cash receipt", exact: true }).click();
+        await admin.getByText(/Cash payment recorded \(₹30\.00\)/i).waitFor();
+
         const student = await open(fixture.accounts.a);
-        await student.locator(".server-navigation").getByRole("button", { name: "Fee Receipts & History" }).click();
-        const card = student.getByRole("heading", { name: `Browser Fee ${width}` }).locator("..");
+        await selectWorkspaceTab(student, "Fee Receipts & History", width);
+        const card = student.locator(".surface-card").filter({
+          has: student.getByRole("heading", { name: `Browser Fee ${width}`, exact: true }),
+        });
         await card.getByText("Balance ₹60.00", { exact: false }).waitFor();
-        await student.getByText(/FEE-\d{4}-\d{6}: Test Child a, ₹30.00 by cash/).first().waitFor();
+        await student.getByRole("region", { name: "Student receipts table" }).locator("tr", { hasText: /FEE-\d{4}-\d{6}/ }).filter({ hasText: "₹30.00" }).first().waitFor();
         const qr = card.getByRole("img", { name: /UPI QR/ });
         const qrResponse = await student.request.get(new URL(await qr.getAttribute("src"), base).toString());
         assert.equal(qrResponse.status(), 200);
         assert.match(await qrResponse.text(), /<svg/);
         assert.match(await card.getByRole("link", { name: /Open in UPI app/ }).getAttribute("href"), /^upi:\/\/pay\?pa=fixture%40upi.test&pn=Synthetic/);
         const download = student.waitForEvent("download");
-        await card.getByRole("link", { name: "Download QR" }).click();
+        await card.getByRole("link", { name: "Download QR", exact: true }).click();
         assert.match((await download).suggestedFilename(), /aroush-fee-qr.svg/);
-        await card.getByRole("button", { name: "Copy UPI ID" }).click();
+        await card.getByRole("button", { name: "Copy UPI ID", exact: true }).click();
         await card.getByText("UPI ID copied.").waitFor();
-        await student.evaluate(() => { navigator.clipboard.writeText = async () => { throw new Error("denied"); }; });
-        await card.getByRole("button", { name: "Copy UPI ID" }).click();
-        await card.getByText("Could not copy.", { exact: false }).waitFor();
+        await student.evaluate(() => {
+          try {
+            Object.defineProperty(navigator, "clipboard", {
+              value: { writeText: async () => { throw new Error("denied"); } },
+              configurable: true,
+            });
+          } catch {
+            navigator.clipboard.writeText = async () => { throw new Error("denied"); };
+          }
+        });
+        await card.getByRole("button", { name: "Copy UPI ID", exact: true }).click();
+        await card.getByText("Could not copy automatically.", { exact: false }).waitFor();
+
         const parent = await open(fixture.accounts.parent);
-        await parent.locator(".server-navigation").getByRole("button", { name: "Fee Receipts & Ledger" }).click();
-        const parentCard = parent.getByRole("heading", { name: `Browser Fee ${width}` }).locator("..");
+        await selectWorkspaceTab(parent, "Fee Receipts & Ledger", width);
+        const parentCard = parent.locator(".surface-card").filter({
+          has: parent.getByRole("heading", { name: `Browser Fee ${width}`, exact: true }),
+        });
         await parentCard.getByText("Balance ₹60.00", { exact: false }).waitFor();
-        await parentCard.getByLabel("Intended amount in rupees").fill("20.00");
-        await parentCard.getByLabel("UPI reference").fill(`BROWSER-${width}`);
-        await parentCard.getByRole("button", { name: "Submit for review" }).click();
-        await parentCard.getByText(`UPI reference BROWSER-${width}: pending`, { exact: false }).waitFor();
+        await parentCard.getByLabel(/Intended amount in rupees/).fill("20.00");
+        await parentCard.getByLabel("UPI reference", { exact: true }).fill(`BROWSER-${width}`);
+        await parentCard.getByRole("button", { name: "Submit for review", exact: true }).click();
+        await parentCard.getByText(`UPI Ref BROWSER-${width}: ₹20.00`, { exact: false }).waitFor();
         await parentCard.getByText("Balance ₹60.00", { exact: false }).waitFor();
-        await admin.reload();
-        const pending = admin.getByText(`reference BROWSER-${width}, transfer date`, { exact: false }).locator("..");
+
+        await reloadWorkspaceTab(admin, "Overview & Fee Ledger", width);
+        await admin.getByRole("tab", { name: /^UPI Review Queue / }).click();
+        const pending = admin.locator(".server-list-row").filter({ hasText: `Reference: BROWSER-${width}` });
         await pending.getByText("Do not approve based only", { exact: false }).waitFor();
-        await pending.getByLabel("I checked settlement in the receiving account").check();
-        await pending.getByRole("button", { name: "Verify and issue receipt" }).click();
+        await pending.getByLabel("I checked settlement in the receiving account", { exact: true }).check();
+        await pending.getByRole("button", { name: "Verify and issue receipt", exact: true }).click();
         await pending.waitFor({ state: "hidden" });
-        await parent.reload();
-        await parent.locator(".server-navigation").getByRole("button", { name: "Fee Receipts & Ledger" }).click();
-        await parent.getByRole("heading", { name: `Browser Fee ${width}` }).locator("..").getByText("Balance ₹40.00", { exact: false }).waitFor();
+
+        await reloadWorkspaceTab(parent, "Fee Receipts & Ledger", width);
+        await parent.locator(".surface-card").filter({
+          has: parent.getByRole("heading", { name: `Browser Fee ${width}`, exact: true }),
+        }).getByText("Balance ₹40.00", { exact: false }).waitFor();
         assert.ok(await parent.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         assert.ok(await admin.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       } finally { for (const context of contexts) await context.close(); }

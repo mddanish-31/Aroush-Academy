@@ -9,7 +9,7 @@ import { startHttp } from "./attendance-integration/server.mjs";
 import { verifyHttp } from "./attendance-integration/http-cases.mjs";
 import { verifySchema } from "./attendance-integration/schema-cases.mjs";
 import { verifyAccounts } from "./attendance-integration/account-cases.mjs";
-import { verifyBrowser } from "./attendance-integration/browser-cases.mjs";
+import { verifyBrowser, verifyParityBrowser } from "./attendance-integration/browser-cases.mjs";
 import { verifySetup } from "./attendance-integration/setup-cases.mjs";
 import { verifySetupBrowser } from "./attendance-integration/setup-browser.mjs";
 import { verifyFees } from "./attendance-integration/fee-cases.mjs";
@@ -42,8 +42,12 @@ try {
   await runtime.pool.query("GRANT UPDATE, DELETE ON teacher_subjects TO attendance_app");
   await runtime.pool.query("GRANT UPDATE ON registrations, password_reset_tokens TO attendance_app");
   await runtime.pool.query("GRANT DELETE ON sessions TO attendance_app");
+  await runtime.pool.query("GRANT UPDATE, DELETE ON login_attempts TO attendance_app");
   await runtime.pool.query("GRANT INSERT, UPDATE ON number_sequences TO attendance_app");
   const clock = new Date();
+  if (clock.getUTCHours() >= 20) {
+    clock.setUTCDate(clock.getUTCDate() + 1);
+  }
   clock.setUTCHours(20, 0, 0, 0);
   const fixture = await createFixtures(runtime.pool, clock);
   await verifySchema(runtime.pool, fixture);
@@ -56,6 +60,7 @@ try {
   await verifyFees(runtime.pool, http.baseUrl, fixture);
   await verifyFeeBrowser(http.baseUrl, fixture);
   await verifyAcademic(runtime.pool, http.baseUrl, fixture);
+  await verifyParityBrowser(http.baseUrl, fixture);
   await verifyMaterialsAndFourPortalE2E(runtime.pool, http.baseUrl, fixture, runtime.root);
   console.log("PASS: disposable PostgreSQL attendance integration completed");
 } finally {

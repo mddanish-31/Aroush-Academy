@@ -1,16 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import { academicDatabaseError, invalid } from "@/lib/academic/access";
-import { PRIVATE_STORAGE_MAX_BYTES } from "@/lib/academic/fileStorage";
+import { academicDatabaseError, forbidden, invalid } from "@/lib/academic/access";
+import { getServerMultipartLimitBytes } from "@/lib/academic/fileStorage";
 import { createAcademicMaterial, deleteAcademicMaterial, updateAcademicMaterial } from "@/lib/academic/materials";
 import { SESSION_COOKIE } from "@/lib/auth/cookie";
 import { isServerAuthMode } from "@/lib/auth/mode";
 import { getCurrentIdentity } from "@/lib/auth/profile";
 import { PayloadTooLargeError, readFormDataBounded, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 
-const MAX_MULTIPART_BYTES = PRIVATE_STORAGE_MAX_BYTES + 256 * 1024;
-
 const reply = (body: object, status: number) =>
   NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+
+function assertMaterialManager(user: { role: string; profileStatus: string }) {
+  if (user.role !== "academy-admin" && (user.role !== "teacher" || user.profileStatus !== "ready")) {
+    return forbidden();
+  }
+}
 
 async function authIdentity(request: NextRequest) {
   if (!isServerAuthMode()) return { error: reply({ ok: false, reason: "not_found" }, 404) };
@@ -39,9 +43,15 @@ function handleFailure(error: unknown) {
 async function parseBody(request: NextRequest): Promise<{ fields: Record<string, unknown>; file: File | null }> {
   const contentType = request.headers.get("content-type") ?? "";
   if (contentType.toLowerCase().includes("multipart/form-data")) {
+    const limit = getServerMultipartLimitBytes();
+    const declaredLength = request.headers.get("content-length");
+    if (declaredLength !== null && declaredLength !== "") {
+      if (!/^\d+$/.test(declaredLength.trim())) return invalid("Invalid upload content length.");
+      if (Number(declaredLength.trim()) > limit) throw new PayloadTooLargeError();
+    }
     let form: FormData;
     try {
-      form = await readFormDataBounded(request, MAX_MULTIPART_BYTES);
+      form = await readFormDataBounded(request, limit);
     } catch (error) {
       if (error instanceof PayloadTooLargeError) throw error;
       return invalid("Invalid multipart upload request.");
@@ -73,6 +83,7 @@ export async function POST(request: NextRequest) {
   try {
     const auth = await authIdentity(request);
     if (auth.error) return auth.error;
+    assertMaterialManager(auth.user!);
     const { fields, file } = await parseBody(request);
     const item = await createAcademicMaterial(fields, file, auth.user!);
     return reply({ ok: true, item }, 201);
@@ -86,6 +97,7 @@ export async function PATCH(request: NextRequest) {
   try {
     const auth = await authIdentity(request);
     if (auth.error) return auth.error;
+    assertMaterialManager(auth.user!);
     const { fields, file } = await parseBody(request);
     const item = await updateAcademicMaterial(fields.id, fields, file, auth.user!);
     return reply({ ok: true, item }, 200);

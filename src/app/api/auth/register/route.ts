@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { registerStudent, RegisterStudentInput } from "@/lib/admissions/register";
 import { isServerAuthMode } from "@/lib/auth/mode";
+import { PasswordCapacityError } from "@/lib/auth/password";
 import { getClientIp, PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 
 const NO_STORE_HEADERS = { "Cache-Control": "private, no-store" };
@@ -41,6 +42,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ ok: true, registrationId: result.registrationId }, { status: 201, headers: NO_STORE_HEADERS });
   } catch (error) {
+    if (error instanceof PasswordCapacityError) {
+      return NextResponse.json({ ok: false, reason: "server_busy", error: "Service is busy, please try again shortly" }, { status: 503, headers: NO_STORE_HEADERS });
+    }
     const code = typeof error === "object" && error !== null ? ((error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code) : undefined;
     return NextResponse.json(
       { ok: false, error: "Registration request could not be processed" },

@@ -59,6 +59,8 @@ export const login_attempts = pgTable(
   },
   (table) => [
     index("idx_login_attempts_created").on(table.identifier, table.created_at.desc()),
+    index("idx_login_attempts_ip_created").on(table.ip_address, table.created_at.desc()),
+    index("idx_login_attempts_cleanup").on(table.created_at),
   ]
 );
 
@@ -77,6 +79,7 @@ export const password_reset_tokens = pgTable(
   },
   (table) => [
     uniqueIndex("idx_reset_tokens_hash").on(table.token_hash),
+    index("idx_reset_tokens_user_expires").on(table.user_id, table.expires_at),
   ]
 );
 

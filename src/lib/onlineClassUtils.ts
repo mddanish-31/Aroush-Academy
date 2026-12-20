@@ -4,78 +4,110 @@ import type {
   SubjectEnrollment,
 } from "@/types";
 
+export const DEFAULT_ALLOWED_MEETING_DOMAINS = [
+  "meet.google.com",
+  "zoom.us",
+  "teams.microsoft.com",
+  "teams.live.com",
+  "webex.com",
+] as const;
 
-export function isValidMeetingUrl(url: string): boolean {
+export function getAllowedMeetingDomains(overrideDomains?: string[]): string[] {
+  if (overrideDomains && overrideDomains.length > 0) {
+    return overrideDomains.map((d) => d.trim().toLowerCase()).filter(Boolean);
+  }
+  const configured =
+    typeof process !== "undefined" ? process.env?.NEXT_PUBLIC_ALLOWED_MEETING_DOMAINS : undefined;
+  if (configured && configured.trim().length > 0) {
+    const parsed = configured
+      .split(",")
+      .map((d) => d.trim().toLowerCase())
+      .filter(Boolean);
+    if (parsed.length > 0) return parsed;
+  }
+  return [...DEFAULT_ALLOWED_MEETING_DOMAINS];
+}
+
+function isIpOrLocalhost(host: string): boolean {
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return true;
+  if (host.includes(":") || host.startsWith("[")) return true;
+  return false;
+}
+
+function hostMatchesAllowlist(host: string, allowedDomains: string[]): boolean {
+  return allowedDomains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+export function isValidMeetingUrl(url: string, allowedDomains?: string[]): boolean {
   if (!url || typeof url !== "string") return false;
   const trimmed = url.trim();
   if (!trimmed.startsWith("https://")) return false;
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === "https:" && parsed.hostname.length > 3;
+    if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
+    if (parsed.port && parsed.port !== "443") return false;
+    const host = parsed.hostname.toLowerCase();
+    if (!host || !host.includes(".") || isIpOrLocalhost(host)) return false;
+    return hostMatchesAllowlist(host, getAllowedMeetingDomains(allowedDomains));
   } catch {
     return false;
   }
 }
 
-
 export function detectMeetingProvider(url: string): MeetingProvider {
-  if (!url) return "other";
-  const lower = url.toLowerCase();
-  if (lower.includes("meet.google.com")) return "google-meet";
-  if (lower.includes("zoom.us")) return "zoom";
-  return "other";
-}
-
-
-export function getProviderLabel(provider?: MeetingProvider): string {
-  switch (provider) {
-    case "google-meet":
-      return "Google Meet";
-    case "zoom":
-      return "Zoom";
-    case "other":
-    default:
-      return "External Meeting";
+  if (!url || typeof url !== "string") return "other";
+  try {
+    const parsed = new URL(url.trim());
+    const host = parsed.hostname.toLowerCase();
+    if (host === "meet.google.com") return "google-meet";
+    if (host === "zoom.us" || host.endsWith(".zoom.us")) return "zoom";
+    return "other";
+  } catch {
+    return "other";
   }
 }
 
+export function getProviderLabel(provider?: MeetingProvider): string {
+  if (provider === "google-meet") return "Google Meet";
+  if (provider === "zoom") return "Zoom";
+  return "External Meeting";
+}
 
 export function getProviderBadgeStyle(provider?: MeetingProvider): {
   bg: string;
   color: string;
   border: string;
-  label: string;
   icon: string;
+  label: string;
 } {
-  switch (provider) {
-    case "google-meet":
-      return {
-        bg: "var(--color-success-bg)",
-        color: "var(--color-success)",
-        border: "var(--color-success-border)",
-        label: "Google Meet",
-        icon: "Video",
-      };
-    case "zoom":
-      return {
-        bg: "var(--brand-sage-light)",
-        color: "var(--brand-ink)",
-        border: "var(--color-accent-border)",
-        label: "Zoom Meeting",
-        icon: "Video",
-      };
-    case "other":
-    default:
-      return {
-        bg: "var(--brand-limestone-muted)",
-        color: "var(--brand-ink)",
-        border: "var(--color-border)",
-        label: "External Video Link",
-        icon: "Link",
-      };
+  if (provider === "google-meet") {
+    return {
+      bg: "#EBF3F7",
+      color: "#2F4156",
+      border: "#C8D9E6",
+      icon: "GM",
+      label: "Google Meet",
+    };
   }
+  if (provider === "zoom") {
+    return {
+      bg: "#F5F0EB",
+      color: "#2F4156",
+      border: "#567B8D",
+      icon: "ZM",
+      label: "Zoom",
+    };
+  }
+  return {
+    bg: "var(--color-surface-muted)",
+    color: "var(--color-primary)",
+    border: "var(--color-border)",
+    icon: "VC",
+    label: "External Meeting",
+  };
 }
-
 
 export function getStudentOnlineClasses(
   studentId: string,
@@ -83,40 +115,31 @@ export function getStudentOnlineClasses(
   sessions: ClassroomSession[]
 ): ClassroomSession[] {
   if (!studentId) return [];
-
-  
-  const studentEnrollments = enrollments.filter(
+  const activeEnrollments = enrollments.filter(
     (e) => e.studentId === studentId && e.status === "active"
   );
+  if (activeEnrollments.length === 0) return [];
 
-  if (studentEnrollments.length === 0) return [];
-
-  return sessions.filter((session) => {
-    return studentEnrollments.some((enr) => {
-      
-      const subjectMatches =
-        enr.subjectName.toLowerCase().trim() === session.subject.toLowerCase().trim();
-
-      
-      const batchMatches =
-        enr.batchName.toLowerCase().trim() === session.batchName.toLowerCase().trim() ||
-        Boolean(session.batchId && enr.batchId && enr.batchId === session.batchId);
-
-      return subjectMatches && batchMatches;
-    });
-  });
+  return sessions.filter((s) =>
+    activeEnrollments.some((e) => {
+      if (s.batchId && e.batchId) {
+        return s.batchId === e.batchId && s.subject.toLowerCase() === e.subjectName.toLowerCase();
+      }
+      return (
+        s.batchName === e.batchName &&
+        s.subject.toLowerCase() === e.subjectName.toLowerCase()
+      );
+    })
+  );
 }
-
 
 export function isMeetingJoinable(session: ClassroomSession): boolean {
-  if (session.status === "cancelled") return false;
-  const url = session.meetingUrl || session.meetingLinkDemo;
-  if (!url) return false;
-  return isValidMeetingUrl(url);
+  if (session.status === "cancelled" || session.status === "completed") return false;
+  const rawUrl = session.meetingUrl || session.meetingLinkDemo || "";
+  return isValidMeetingUrl(rawUrl);
 }
 
-
-export function validateOnlineClassPayload(payload: {
+export function validateOnlineClassPayload(input: {
   topic: string;
   subject: string;
   batch: string;
@@ -124,67 +147,54 @@ export function validateOnlineClassPayload(payload: {
   date: string;
   startTime: string;
   endTime: string;
+  allowedDomains?: string[];
 }): { isValid: boolean; error?: string } {
-  if (!payload.topic || payload.topic.trim().length < 3) {
-    return { isValid: false, error: "Class title / topic is required (min 3 characters)." };
+  if (!input.topic || input.topic.trim().length < 3) {
+    return { isValid: false, error: "A descriptive topic is required (minimum 3 characters)." };
   }
-  if (!payload.subject || payload.subject === "all") {
-    return { isValid: false, error: "Please select an authorized subject." };
+  if (!input.subject || !input.subject.trim()) {
+    return { isValid: false, error: "Subject selection is required." };
   }
-  if (!payload.batch || payload.batch === "all") {
-    return { isValid: false, error: "Please select an assigned batch." };
+  if (!input.batch || !input.batch.trim()) {
+    return { isValid: false, error: "Target batch selection is required." };
   }
-  if (!payload.meetingUrl || !payload.meetingUrl.trim()) {
-    return { isValid: false, error: "External meeting URL is required." };
-  }
-  if (!isValidMeetingUrl(payload.meetingUrl)) {
+  if (!isValidMeetingUrl(input.meetingUrl, input.allowedDomains)) {
     return {
       isValid: false,
-      error: "Please enter a valid external meeting URL starting with https:// (e.g., https://meet.google.com/... or https://zoom.us/j/...)",
+      error: "A valid https:// meeting URL from an approved provider (meet.google.com, zoom.us, teams.microsoft.com, webex.com) without embedded credentials is required.",
     };
   }
-  if (!payload.date) {
-    return { isValid: false, error: "Scheduled date is required." };
+  if (!input.date || !/^\d{4}-\d{2}-\d{2}$/.test(input.date.trim())) {
+    return { isValid: false, error: "A valid session date (YYYY-MM-DD) is required." };
   }
-  if (!payload.startTime) {
-    return { isValid: false, error: "Start time is required." };
+  if (!input.startTime || !input.endTime) {
+    return { isValid: false, error: "Session start and end times are required." };
   }
-  if (!payload.endTime) {
-    return { isValid: false, error: "End time is required." };
+  if (input.endTime <= input.startTime) {
+    return { isValid: false, error: "End time must be after the start time." };
   }
-
-  
-  if (payload.startTime >= payload.endTime) {
-    return { isValid: false, error: "Meeting end time must be after the start time." };
-  }
-
   return { isValid: true };
 }
-
 
 export function getTeacherRecentMeetingUrls(
   teacherId: string,
   sessions: ClassroomSession[]
-): { url: string; provider: MeetingProvider; label: string }[] {
-  const teacherSessions = sessions.filter(
-    (s) => s.teacherId === teacherId && (s.meetingUrl || s.meetingLinkDemo)
-  );
-
+): { url: string; label: string; subject: string; batchName: string; provider: MeetingProvider }[] {
   const seen = new Set<string>();
-  const list: { url: string; provider: MeetingProvider; label: string }[] = [];
-
-  for (const s of teacherSessions) {
-    const rawUrl = (s.meetingUrl || s.meetingLinkDemo || "").trim();
-    if (isValidMeetingUrl(rawUrl) && !seen.has(rawUrl)) {
-      seen.add(rawUrl);
-      const prov = s.meetingProvider || detectMeetingProvider(rawUrl);
-      list.push({
-        url: rawUrl,
-        provider: prov,
-        label: `${getProviderLabel(prov)}: ${s.batchName} (${s.subject})`,
-      });
-    }
+  const results: { url: string; label: string; subject: string; batchName: string; provider: MeetingProvider }[] = [];
+  for (const s of sessions) {
+    if (s.teacherId !== teacherId || s.status === "cancelled") continue;
+    const url = (s.meetingUrl || s.meetingLinkDemo || "").trim();
+    if (!url || !isValidMeetingUrl(url) || seen.has(url)) continue;
+    seen.add(url);
+    const provider = s.meetingProvider || detectMeetingProvider(url);
+    results.push({
+      url,
+      label: `${getProviderLabel(provider)}: ${s.subject} (${s.batchName})`,
+      subject: s.subject,
+      batchName: s.batchName,
+      provider,
+    });
   }
-
-  return list;
+  return results;
 }

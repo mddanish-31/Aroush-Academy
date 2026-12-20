@@ -59,8 +59,9 @@ export interface RegistrationRequest {
 export interface AccountInvitation {
   id: string;
   studentId: string;
+  teacherId?: string;
   studentName: string;
-  targetRole: "student" | "parent";
+  targetRole: "student" | "parent" | "teacher";
   recipientIdentifier: string;
   invitationCode: string;
   activationStatus: AccountActivationStatus;
@@ -108,13 +109,15 @@ export interface AuthProvider {
   getAccountInvitations(): AccountInvitation[];
   createAccountInvitation(data: {
     studentId: string;
+    teacherId?: string;
     studentName: string;
-    targetRole: "student" | "parent";
+    targetRole: "student" | "parent" | "teacher";
     identifier: string;
   }): Promise<AccountInvitation>;
   activateAccountInvitation(
     invitationId: string,
-    tempPassword?: string
+    tempPassword?: string,
+    options?: { signIn?: boolean; requirePending?: boolean }
   ): Promise<{ success: boolean; user?: AuthUser; error?: string }>;
 }
 

@@ -16,6 +16,31 @@ import { isValidAuthUser, parseStoredAuthUser } from "./authGuard";
 const STORAGE_KEY_USER = "aroush_demo_auth_user";
 const STORAGE_KEY_REGISTRATIONS = "aroush_demo_registration_requests_v1";
 const STORAGE_KEY_INVITATIONS = "aroush_demo_account_invitations_v1";
+const STORAGE_KEY_FACULTY = "aroush_demo_faculty_v1";
+const STORAGE_KEY_TEACHER_CREDS = "aroush_demo_teacher_credentials_v1";
+
+interface DemoTeacherCredentialRecord {
+  teacherId: string;
+  userId: string;
+  identifier: string;
+  passwordHash: string;
+}
+
+async function hashDemoCredentialSecret(secret: string): Promise<string> {
+  if (typeof globalThis.crypto !== "undefined" && globalThis.crypto.subtle) {
+    const encoded = new TextEncoder().encode(secret);
+    const buf = await globalThis.crypto.subtle.digest("SHA-256", encoded);
+    return Array.from(new Uint8Array(buf))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  let acc = 2166136261;
+  for (let i = 0; i < secret.length; i += 1) {
+    acc ^= secret.charCodeAt(i);
+    acc = Math.imul(acc, 16777619);
+  }
+  return `fnv-${(acc >>> 0).toString(16)}`;
+}
 
 export const INITIAL_REGISTRATION_REQUESTS: RegistrationRequest[] = [
   {
@@ -62,8 +87,8 @@ export const INITIAL_REGISTRATION_REQUESTS: RegistrationRequest[] = [
 
 export const INITIAL_ACCOUNT_INVITATIONS: AccountInvitation[] = [
   {
-    id: "inv-demo-104",
-    studentId: "std-104",
+    id: "inv-demo-106",
+    studentId: "std-106",
     studentName: "Zayan Sheikh",
     targetRole: "student",
     recipientIdentifier: "zayan.sheikh@student.aroush.in",
@@ -88,6 +113,17 @@ export class DemoAuthAdapter implements AuthProvider {
       if (!parsed) {
         localStorage.removeItem(STORAGE_KEY_USER);
         return null;
+      }
+      if (parsed.role === "teacher") {
+        const facultyList = this.getDemoTeacherRecords();
+        const tid = parsed.linkedTeacherId || parsed.profileId;
+        if (facultyList && tid) {
+          const rec = facultyList.find((t) => t.id === tid);
+          if (!rec || (rec.status || "active") === "inactive") {
+            localStorage.removeItem(STORAGE_KEY_USER);
+            return null;
+          }
+        }
       }
       return parsed;
     } catch {
@@ -169,19 +205,62 @@ export class DemoAuthAdapter implements AuthProvider {
     }
   }
 
+  private getDemoTeacherRecords(): Array<{ id: string; name: string; email: string; status?: string; userId?: string; accountLinkStatus?: string }> | null {
+    if (!this.isBrowser()) return null;
+    try {
+      const raw =
+        (typeof sessionStorage !== "undefined" ? sessionStorage.getItem(STORAGE_KEY_FACULTY) : null) ||
+        localStorage.getItem(STORAGE_KEY_FACULTY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private getTeacherCredentials(): DemoTeacherCredentialRecord[] {
+    if (!this.isBrowser()) return [];
+    try {
+      const raw =
+        (typeof sessionStorage !== "undefined" ? sessionStorage.getItem(STORAGE_KEY_TEACHER_CREDS) : null) ||
+        localStorage.getItem(STORAGE_KEY_TEACHER_CREDS);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? (parsed as DemoTeacherCredentialRecord[]) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  private saveTeacherCredentials(list: DemoTeacherCredentialRecord[]): void {
+    if (!this.isBrowser()) return;
+    try {
+      const serialized = JSON.stringify(list);
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.setItem(STORAGE_KEY_TEACHER_CREDS, serialized);
+      }
+      localStorage.setItem(STORAGE_KEY_TEACHER_CREDS, serialized);
+    } catch {
+    }
+  }
+
   async createAccountInvitation(data: {
     studentId: string;
+    teacherId?: string;
     studentName: string;
-    targetRole: "student" | "parent";
+    targetRole: "student" | "parent" | "teacher";
     identifier: string;
   }): Promise<AccountInvitation> {
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     const existing = this.getAccountInvitations();
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
+    const idSeed = data.teacherId || data.studentId || "usr";
     const newInvitation: AccountInvitation = {
-      id: `inv-${data.studentId}-${Date.now().toString().slice(-4)}`,
+      id: `inv-${idSeed}-${Date.now().toString().slice(-4)}`,
       studentId: data.studentId,
+      ...(data.teacherId ? { teacherId: data.teacherId } : {}),
       studentName: data.studentName,
       targetRole: data.targetRole,
       recipientIdentifier: data.identifier.trim().toLowerCase(),
@@ -190,24 +269,124 @@ export class DemoAuthAdapter implements AuthProvider {
       createdAt: new Date().toISOString().replace("T", " ").slice(0, 16),
     };
 
-    const nextList = [newInvitation, ...existing.filter((i) => !(i.studentId === data.studentId && i.targetRole === data.targetRole))];
+    const nextList = [
+      newInvitation,
+      ...existing.filter((i) => {
+        if (data.targetRole === "teacher") {
+          return !(i.targetRole === "teacher" && (i.teacherId === data.teacherId || i.recipientIdentifier === newInvitation.recipientIdentifier));
+        }
+        return !(i.studentId === data.studentId && i.targetRole === data.targetRole);
+      }),
+    ];
     this.saveAccountInvitations(nextList);
     return newInvitation;
   }
 
   async activateAccountInvitation(
     invitationId: string,
-    tempPassword = "student2026"
+    tempPassword = "student2026",
+    options: { signIn?: boolean; requirePending?: boolean } = {}
   ): Promise<{ success: boolean; user?: AuthUser; error?: string }> {
     await new Promise((resolve) => setTimeout(resolve, 250));
 
+    const cleanCode = invitationId.trim();
+    if (!cleanCode) {
+      return { success: false, error: "Account invitation not found or expired." };
+    }
+    if (!tempPassword || tempPassword.length < 6) {
+      return { success: false, error: "Password must be at least 6 characters long." };
+    }
+
     const existing = this.getAccountInvitations();
-    const index = existing.findIndex((i) => i.id === invitationId || i.invitationCode === invitationId);
+    const index = existing.findIndex(
+      (i) =>
+        i.id === cleanCode ||
+        i.invitationCode.toLowerCase() === cleanCode.toLowerCase()
+    );
     if (index === -1) {
       return { success: false, error: "Account invitation not found or expired." };
     }
 
     const inv = existing[index];
+    if (options.requirePending && inv.activationStatus === "activated") {
+      return {
+        success: false,
+        error: "Code invalid, expired or already used. Contact the academy for help.",
+      };
+    }
+
+    if (inv.targetRole === "teacher" && inv.teacherId) {
+      const facultyList = this.getDemoTeacherRecords();
+      const matchedTeacher = facultyList?.find((t) => t.id === inv.teacherId);
+      if (matchedTeacher && (matchedTeacher.status || "active") === "inactive") {
+        return {
+          success: false,
+          error: "This faculty profile is currently inactive and cannot be activated.",
+        };
+      }
+      const activated: AccountInvitation = {
+        ...inv,
+        activationStatus: "activated",
+        activatedAt: new Date().toISOString().replace("T", " ").slice(0, 16),
+      };
+      const nextInvList = [...existing];
+      nextInvList[index] = activated;
+      this.saveAccountInvitations(nextInvList);
+
+      const passwordHash = await hashDemoCredentialSecret(tempPassword);
+      const userId = matchedTeacher?.userId || `usr-${inv.teacherId}`;
+      const creds = this.getTeacherCredentials().filter(
+        (c) => c.teacherId !== inv.teacherId && c.identifier !== inv.recipientIdentifier.toLowerCase(),
+      );
+      this.saveTeacherCredentials([
+        ...creds,
+        {
+          teacherId: inv.teacherId,
+          userId,
+          identifier: inv.recipientIdentifier.toLowerCase(),
+          passwordHash,
+        },
+      ]);
+
+      if (facultyList && matchedTeacher && this.isBrowser()) {
+        const nextFaculty = facultyList.map((t) =>
+          t.id === inv.teacherId
+            ? { ...t, userId, accountLinkStatus: "activated" }
+            : t,
+        );
+        const serialized = JSON.stringify(nextFaculty);
+        if (typeof sessionStorage !== "undefined") {
+          sessionStorage.setItem(STORAGE_KEY_FACULTY, serialized);
+        }
+        localStorage.setItem(STORAGE_KEY_FACULTY, serialized);
+        window.dispatchEvent(
+          new CustomEvent("aroush-demo-storage-change", {
+            detail: { key: STORAGE_KEY_FACULTY, value: nextFaculty },
+          }),
+        );
+      }
+
+      const teacherUser: AuthUser = {
+        id: userId,
+        name: matchedTeacher?.name || inv.studentName,
+        identifier: matchedTeacher?.email?.toLowerCase() || inv.recipientIdentifier,
+        role: "teacher",
+        profileId: inv.teacherId,
+        linkedTeacherId: inv.teacherId,
+        activationStatus: "activated",
+        linkStatus: "linked",
+        createdAt: activated.activatedAt?.split(" ")[0] || "2026-10-12",
+      };
+      if (options.signIn === true) {
+        this.setCurrentUser(teacherUser);
+      }
+      return { success: true, user: teacherUser };
+    }
+
+    if (inv.targetRole === "teacher") {
+      return { success: false, error: "Teacher invitation is missing linked faculty profile." };
+    }
+
     const activated: AccountInvitation = {
       ...inv,
       activationStatus: "activated",
@@ -231,29 +410,38 @@ export class DemoAuthAdapter implements AuthProvider {
       createdAt: activated.activatedAt?.split(" ")[0] || "2026-10-12",
     };
 
-    
-    this.setCurrentUser(user);
-
-    
-    const regList = this.getRegistrationRequests();
-    const existingReq = regList.find((r) => r.identifier.toLowerCase() === inv.recipientIdentifier.toLowerCase());
-    if (!existingReq) {
-      const synchedReq: RegistrationRequest = {
-        id: `reg-inv-${inv.studentId}`,
-        name: inv.studentName,
-        identifier: inv.recipientIdentifier,
-        password: tempPassword,
-        role: inv.targetRole,
-        status: "approved",
-        linkStatus: "linked",
-        linkedStudentId: inv.studentId,
-        linkedStudentIds: [inv.studentId],
-        submittedAt: activated.createdAt,
-        reviewedAt: activated.activatedAt,
-        reviewedBy: "Academy Admin Office (Provisioned Invitation)",
-      };
-      this.saveRegistrationRequests([synchedReq, ...regList]);
+    if (options.signIn === true) {
+      this.setCurrentUser(user);
     }
+
+    const regList = this.getRegistrationRequests();
+    const existingReq = regList.find(
+      (r) => r.identifier.toLowerCase() === inv.recipientIdentifier.toLowerCase()
+    );
+    const synchedReq: RegistrationRequest = {
+      id: existingReq?.id || `reg-inv-${inv.studentId}`,
+      name: inv.studentName,
+      identifier: inv.recipientIdentifier,
+      password: tempPassword,
+      role: inv.targetRole,
+      status: "approved",
+      linkStatus: "linked",
+      linkedStudentId: inv.studentId,
+      linkedStudentIds: [inv.studentId],
+      submittedAt: existingReq?.submittedAt || activated.createdAt,
+      reviewedAt: activated.activatedAt,
+      reviewedBy:
+        existingReq?.reviewedBy || "Academy Admin Office (Provisioned Invitation)",
+    };
+
+    const nextRegList = existingReq
+      ? regList.map((r) =>
+          r.identifier.toLowerCase() === inv.recipientIdentifier.toLowerCase()
+            ? synchedReq
+            : r
+        )
+      : [synchedReq, ...regList];
+    this.saveRegistrationRequests(nextRegList);
 
     return { success: true, user };
   }
@@ -275,7 +463,9 @@ export class DemoAuthAdapter implements AuthProvider {
     }
 
     const current = existing[index];
-    if (current.status !== "pending") {
+    const isUpdatingApprovedLink =
+      current.status === "approved" && status === "approved";
+    if (current.status !== "pending" && !isUpdatingApprovedLink) {
       return {
         success: false,
         error: `This application has already been marked as ${current.status}.`,
@@ -315,24 +505,104 @@ export class DemoAuthAdapter implements AuthProvider {
     }
 
     
+    const facultyForDemoCheck = this.getDemoTeacherRecords();
     const matchDemo = DEMO_ACCOUNTS_LIST.find((d) => {
       const demoId = d.user.identifier.toLowerCase();
+      const customTeacherEmail =
+        d.user.role === "teacher" && facultyForDemoCheck && d.user.linkedTeacherId
+          ? facultyForDemoCheck
+              .find((t) => t.id === d.user.linkedTeacherId)
+              ?.email?.trim()
+              .toLowerCase()
+          : undefined;
       return (
         demoId === identifier ||
+        (customTeacherEmail && customTeacherEmail === identifier) ||
         (d.user.role === "academy-admin" && identifier === "admin@aroush.in") ||
         (d.user.role === "student" && identifier === "taha.student@aroush.in")
       );
     });
 
     if (matchDemo) {
+      if (matchDemo.user.role === "teacher") {
+        const facultyList = this.getDemoTeacherRecords();
+        const teacherRec = facultyList?.find(
+          (t) => t.id === matchDemo.user.linkedTeacherId || t.email.trim().toLowerCase() === identifier,
+        );
+        if (facultyList && !teacherRec) {
+          return {
+            success: false,
+            error: "This faculty account is no longer available. Contact Academy Administration.",
+          };
+        }
+        if (teacherRec && (teacherRec.status || "active") === "inactive") {
+          return {
+            success: false,
+            error: "Your faculty account has been deactivated by Academy Administration. Sign in is disabled until reactivated.",
+          };
+        }
+      }
       if (matchDemo.demoPassword === password) {
-        this.setCurrentUser(matchDemo.user);
-        return { success: true, user: matchDemo.user };
+        const facultyList = matchDemo.user.role === "teacher" ? this.getDemoTeacherRecords() : null;
+        const teacherRec = facultyList?.find((t) => t.id === matchDemo.user.linkedTeacherId);
+        const signedUser =
+          teacherRec && matchDemo.user.role === "teacher"
+            ? {
+                ...matchDemo.user,
+                name: teacherRec.name,
+                identifier: teacherRec.email.trim().toLowerCase(),
+              }
+            : matchDemo.user;
+        this.setCurrentUser(signedUser);
+        return { success: true, user: signedUser };
       }
       return {
         success: false,
         error: "Invalid password for this demo account. Please check credentials.",
       };
+    }
+
+    const teacherCreds = this.getTeacherCredentials();
+    const facultyList = this.getDemoTeacherRecords();
+    const matchedCred = teacherCreds.find((cred) => {
+      if (cred.identifier.toLowerCase() === identifier) return true;
+      const teacherRow = facultyList?.find((t) => t.id === cred.teacherId);
+      return Boolean(teacherRow && teacherRow.email.trim().toLowerCase() === identifier);
+    });
+    if (matchedCred) {
+      const candidateHash = await hashDemoCredentialSecret(password);
+      if (matchedCred.passwordHash !== candidateHash) {
+        return {
+          success: false,
+          error: "Invalid password for this faculty account. Please check credentials.",
+        };
+      }
+      const teacherRow = facultyList?.find((t) => t.id === matchedCred.teacherId);
+      if (facultyList && !teacherRow) {
+        return {
+          success: false,
+          error: "This faculty account has been removed from the directory.",
+        };
+      }
+      if (teacherRow && (teacherRow.status || "active") === "inactive") {
+        return {
+          success: false,
+          error: "Your faculty account has been deactivated by Academy Administration. Sign in is disabled until reactivated.",
+        };
+      }
+      const signedTeacher: AuthUser = {
+        id: teacherRow?.userId || matchedCred.userId,
+        name: teacherRow?.name || "Faculty Member",
+        identifier: teacherRow?.email?.trim().toLowerCase() || matchedCred.identifier,
+        role: "teacher",
+        profileId: matchedCred.teacherId,
+        linkedTeacherId: matchedCred.teacherId,
+        activationStatus: "activated",
+        linkStatus: "linked",
+        createdAt: "2026-10-12",
+      };
+      this.setCurrentUser(signedTeacher);
+      return { success: true, user: signedTeacher };
     }
 
     

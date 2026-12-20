@@ -1,12 +1,13 @@
 import { isValidAuthUser } from "./authGuard";
-import type { DashboardProfile, ServerAuthState, ServerIdentity } from "./profileTypes";
+import { isStudentAccountStatus, type DashboardProfile, type ServerAuthState, type ServerIdentity } from "./profileTypes";
 
 function isProfile(value: unknown): value is DashboardProfile {
   if (!value || typeof value !== "object") return false;
   const profile = value as Record<string, unknown>;
   return typeof profile.id === "string" && profile.id.trim().length > 0
     && typeof profile.name === "string" && profile.name.trim().length > 0
-    && (profile.admissionNumber === undefined || typeof profile.admissionNumber === "string");
+    && (profile.admissionNumber === undefined || typeof profile.admissionNumber === "string")
+    && (profile.status === undefined || isStudentAccountStatus(profile.status));
 }
 
 function isServerIdentity(value: unknown): value is ServerIdentity {

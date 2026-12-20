@@ -7,6 +7,8 @@ import {
 } from "./mediaSync";
 import {
   computeCanonicalSha256,
+  isReadOnlyFsError,
+  isReadOnlyRuntime,
   readValidatedSnapshot,
   sortPagesCanonical,
   updateManifestFailureState,
@@ -63,6 +65,7 @@ export type ExportSnapshotResult =
   | {
       ok: true;
       written: boolean;
+      skippedReadOnly?: boolean;
       manifest: CmsSyncManifest;
       payload: PublishedSnapshotPayload;
     }
@@ -105,6 +108,42 @@ export async function exportPublishedSnapshot(input: {
       input.pages.filter((page) => page && page.status === "published")
     );
 
+    if (isReadOnlyRuntime()) {
+      const contentChecksum = computeCanonicalSha256(hydrated);
+      const pagesChecksum = computeCanonicalSha256(publishedPages);
+      const referencedIds = collectReferencedMediaIds(hydrated, publishedPages);
+      const existingIds = input.existingAssetIds ?? new Set<string>();
+      const mediaMissingIds = referencedIds.filter((id) => !existingIds.has(id) && !hasLocalMediaAsset(id));
+      const mediaVerifiedCount = referencedIds.length - mediaMissingIds.length;
+      const mediaSyncStatus: CmsSyncManifest["mediaSyncStatus"] =
+        mediaMissingIds.length === 0 ? "synced" : mediaVerifiedCount > 0 ? "partial" : "missing";
+      const exportedAt = new Date().toISOString();
+      const manifest: CmsSyncManifest = {
+        schemaVersion: CMS_SNAPSHOT_SCHEMA_VERSION,
+        publishedVersion: input.publishedVersion,
+        exportedAt,
+        contentChecksum,
+        pagesChecksum,
+        pagesCount: publishedPages.length,
+        mediaCount: referencedIds.length,
+        mediaVerifiedCount,
+        mediaMissingIds,
+        mediaSyncStatus,
+        exportStatus: mediaMissingIds.length > 0 ? "failed" : "synced",
+        lastError: mediaMissingIds.length > 0 ? `Missing referenced media: ${mediaMissingIds.join(", ")}` : null,
+      };
+      const payload: PublishedSnapshotPayload = {
+        schemaVersion: CMS_SNAPSHOT_SCHEMA_VERSION,
+        publishedVersion: input.publishedVersion,
+        exportedAt,
+        contentChecksum,
+        pagesChecksum,
+        content: hydrated,
+        pages: publishedPages,
+      };
+      return { ok: true, written: false, skippedReadOnly: true, manifest, payload };
+    }
+
     const existing = readValidatedSnapshot();
     if (existing.ok && existing.manifest.publishedVersion > input.publishedVersion && !input.force) {
       return {
@@ -120,7 +159,7 @@ export async function exportPublishedSnapshot(input: {
         input.existingAssetIds ? Array.from(input.existingAssetIds).map((id) => id.toLowerCase()) : []
       );
       for (const asset of input.mediaAssets ?? []) {
-        if (process.env.CMS_SIMULATE_EXPORT_FAILURE === "1") {
+        if (process.env.NODE_ENV !== "production" && process.env.CMS_SIMULATE_EXPORT_FAILURE === "1") {
           throw new Error("Simulated snapshot export failure.");
         }
         persistLocalMediaAsset(asset);
@@ -187,8 +226,8 @@ export async function exportPublishedSnapshot(input: {
         mediaVerifiedCount,
         mediaMissingIds,
         mediaSyncStatus,
-        exportStatus: "synced",
-        lastError: null,
+        exportStatus: mediaMissingIds.length > 0 ? "failed" : "synced",
+        lastError: mediaMissingIds.length > 0 ? `Missing referenced media: ${mediaMissingIds.join(", ")}` : null,
       };
 
       writeSnapshotFiles(payload, manifest);
@@ -202,10 +241,21 @@ export async function exportPublishedSnapshot(input: {
       });
       return { ok: true, written: true, manifest, payload };
     } catch (error) {
+      if (isReadOnlyFsError(error)) {
+        const msg = "Filesystem is read-only; snapshot export could not be written.";
+        console.error("[cms/sync] read_only_fs_export_failure", msg);
+        return {
+          ok: false,
+          reason: "write_failed",
+          error: msg,
+          manifest: existing.ok ? existing.manifest : null,
+        };
+      }
       const sanitized = sanitizeSyncError(error);
       try {
         updateManifestFailureState(sanitized);
-      } catch {
+      } catch (manifestErr) {
+        console.warn("[cms/sync] failed to update failure manifest", manifestErr instanceof Error ? manifestErr.name : "write_error");
       }
       return {
         ok: false,

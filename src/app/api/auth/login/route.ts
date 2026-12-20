@@ -6,6 +6,7 @@ import { SESSION_COOKIE, SESSION_COOKIE_OPTIONS } from "@/lib/auth/cookie";
 import { loginWithPassword } from "@/lib/auth/login";
 import { isServerAuthMode } from "@/lib/auth/mode";
 import { createSession } from "@/lib/auth/session";
+import { PasswordCapacityError } from "@/lib/auth/password";
 import { getClientIp, PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 
 const NO_STORE_HEADERS = { "Cache-Control": "private, no-store" };
@@ -85,7 +86,10 @@ export async function POST(request: NextRequest) {
   response.cookies.set(SESSION_COOKIE, rawToken, SESSION_COOKIE_OPTIONS);
 
   return response;
-  } catch {
+  } catch (error) {
+    if (error instanceof PasswordCapacityError) {
+      return NextResponse.json({ ok: false, reason: "server_busy" }, { status: 503, headers: NO_STORE_HEADERS });
+    }
     return NextResponse.json({ ok: false, reason: "server_error" }, { status: 503, headers: NO_STORE_HEADERS });
   }
 }

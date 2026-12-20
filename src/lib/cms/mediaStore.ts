@@ -1,9 +1,21 @@
 import "server-only";
 import { desc, eq } from "drizzle-orm";
 import { audit_logs } from "@/db/schema/audit";
-import { cms_media_assets } from "@/db/schema/cms";
+import { cms_documents, cms_media_assets, cms_pages } from "@/db/schema/cms";
 import type { SessionUser } from "@/lib/auth/session";
-import { persistLocalMediaAsset, readLocalMediaAssetBinary, removeLocalMediaAsset } from "./sync/mediaSync";
+import { hydrateCmsContent } from "./content";
+import { mergeWithSystemPageDefaults } from "./pagesMapper";
+import { isReadOnlyRuntime, readValidatedSnapshot } from "./sync/snapshot";
+import {
+  collectReferencedMediaIds,
+  persistLocalMediaAsset,
+  readLocalMediaAssetBinary,
+  removeLocalMediaAsset,
+} from "./sync/mediaSync";
+
+function canMirrorMediaLocally(): boolean {
+  return !isReadOnlyRuntime() || Boolean(process.env.CMS_MEDIA_DIR?.trim());
+}
 
 async function getDb() {
   const { db } = await import("@/db");
@@ -141,20 +153,23 @@ export async function uploadMediaAsset(
     return toSummary(inserted);
   });
 
-  try {
-    persistLocalMediaAsset({
-      id: asset.id,
-      filename: asset.filename,
-      alt: asset.alt,
-      caption: asset.caption,
-      mimeType: asset.mimeType,
-      byteSize: asset.byteSize,
-      width: asset.width,
-      height: asset.height,
-      folder: asset.folder,
-      buffer,
-    });
-  } catch {
+  if (canMirrorMediaLocally()) {
+    try {
+      persistLocalMediaAsset({
+        id: asset.id,
+        filename: asset.filename,
+        alt: asset.alt,
+        caption: asset.caption,
+        mimeType: asset.mimeType,
+        byteSize: asset.byteSize,
+        width: asset.width,
+        height: asset.height,
+        folder: asset.folder,
+        buffer,
+      });
+    } catch (error) {
+      console.warn("[cms/media] local_mirror_failed", error instanceof Error ? error.name : "fs_error");
+    }
   }
 
   return { ok: true as const, asset };
@@ -169,7 +184,17 @@ export async function updateMediaAssetMeta(
 ) {
   if (!UUID_REGEX.test(id)) return { ok: false as const, error: "Invalid asset id." };
   const db = await getDb();
-  const [existing] = await db.select().from(cms_media_assets).where(eq(cms_media_assets.id, id)).limit(1);
+  const [existing] = await db
+    .select({
+      id: cms_media_assets.id,
+      filename: cms_media_assets.filename,
+      alt: cms_media_assets.alt,
+      caption: cms_media_assets.caption,
+      folder: cms_media_assets.folder,
+    })
+    .from(cms_media_assets)
+    .where(eq(cms_media_assets.id, id))
+    .limit(1);
   if (!existing) return { ok: false as const, error: "Asset not found." };
 
   const folder =
@@ -185,7 +210,18 @@ export async function updateMediaAssetMeta(
       folder,
     })
     .where(eq(cms_media_assets.id, id))
-    .returning();
+    .returning({
+      id: cms_media_assets.id,
+      filename: cms_media_assets.filename,
+      alt: cms_media_assets.alt,
+      caption: cms_media_assets.caption,
+      mime_type: cms_media_assets.mime_type,
+      byte_size: cms_media_assets.byte_size,
+      width: cms_media_assets.width,
+      height: cms_media_assets.height,
+      folder: cms_media_assets.folder,
+      created_at: cms_media_assets.created_at,
+    });
 
   await db.insert(audit_logs).values({
     performed_by_id: actor.id,
@@ -201,20 +237,26 @@ export async function updateMediaAssetMeta(
     source_portal: actor.role === "academy-admin" ? "admin" : "developer",
   });
 
-  try {
-    persistLocalMediaAsset({
-      id: updated.id,
-      filename: updated.filename,
-      alt: updated.alt,
-      caption: updated.caption,
-      mimeType: updated.mime_type,
-      byteSize: updated.byte_size,
-      width: updated.width,
-      height: updated.height,
-      folder: updated.folder,
-      buffer: Buffer.from(updated.data_base64, "base64"),
-    });
-  } catch {
+  if (canMirrorMediaLocally()) {
+    try {
+      const existingLocal = readLocalMediaAssetBinary(id);
+      if (existingLocal) {
+        persistLocalMediaAsset({
+          id: updated.id,
+          filename: updated.filename,
+          alt: updated.alt,
+          caption: updated.caption,
+          mimeType: updated.mime_type,
+          byteSize: updated.byte_size,
+          width: updated.width,
+          height: updated.height,
+          folder: updated.folder,
+          buffer: existingLocal.buffer,
+        });
+      }
+    } catch (error) {
+      console.warn("[cms/media] local_meta_mirror_failed", error instanceof Error ? error.name : "fs_error");
+    }
   }
 
   return { ok: true as const, asset: toSummary(updated) };
@@ -223,7 +265,11 @@ export async function updateMediaAssetMeta(
 export async function deleteMediaAsset(id: string, actor: SessionUser) {
   if (!UUID_REGEX.test(id)) return { ok: false as const, error: "Invalid asset id." };
   const db = await getDb();
-  const [existing] = await db.select().from(cms_media_assets).where(eq(cms_media_assets.id, id)).limit(1);
+  const [existing] = await db
+    .select({ id: cms_media_assets.id, filename: cms_media_assets.filename })
+    .from(cms_media_assets)
+    .where(eq(cms_media_assets.id, id))
+    .limit(1);
   if (!existing) return { ok: false as const, error: "Asset not found." };
 
   await db.transaction(async (tx) => {
@@ -243,18 +289,40 @@ export async function deleteMediaAsset(id: string, actor: SessionUser) {
     });
   });
 
-  try {
-    removeLocalMediaAsset(id);
-  } catch {
+  if (canMirrorMediaLocally()) {
+    try {
+      removeLocalMediaAsset(id);
+    } catch (error) {
+      console.warn("[cms/media] local_delete_failed", error instanceof Error ? error.name : "fs_error");
+    }
   }
 
   return { ok: true as const };
 }
 
-export async function getMediaAssetBinary(id: string) {
+async function isMediaAssetPublished(id: string, db: Awaited<ReturnType<typeof getDb>>): Promise<boolean> {
+  const [[docRow], pageRows] = await Promise.all([
+    db.select({ published: cms_documents.published }).from(cms_documents).where(eq(cms_documents.key, "website")).limit(1),
+    db.select({ slug: cms_pages.slug, status: cms_pages.status, seo: cms_pages.seo }).from(cms_pages).where(eq(cms_pages.status, "published")),
+  ]);
+  const publishedContent = hydrateCmsContent(docRow?.published ?? {});
+  const publishedPages = mergeWithSystemPageDefaults(pageRows as never[]).filter((p) => p.status === "published");
+  const referenced = new Set(collectReferencedMediaIds(publishedContent, publishedPages));
+  return referenced.has(id.toLowerCase());
+}
+
+export async function getMediaAssetBinary(
+  id: string
+): Promise<{ mimeType: string; buffer: Buffer; visibility: "published" | "draft" } | null> {
   if (!UUID_REGEX.test(id)) return null;
   if (!process.env.DATABASE_URL?.trim()) {
-    return readLocalMediaAssetBinary(id);
+    if (process.env.NODE_ENV === "production") return null;
+    const snap = readValidatedSnapshot();
+    if (!snap.ok) return null;
+    const referenced = new Set(collectReferencedMediaIds(snap.payload.content, snap.payload.pages));
+    if (!referenced.has(id.toLowerCase())) return null;
+    const local = readLocalMediaAssetBinary(id);
+    return local ? { ...local, visibility: "published" } : null;
   }
   try {
     const db = await getDb();
@@ -275,29 +343,50 @@ export async function getMediaAssetBinary(id: string) {
       .where(eq(cms_media_assets.id, id))
       .limit(1);
     if (!row) {
-      return readLocalMediaAssetBinary(id);
+      if (canMirrorMediaLocally()) {
+        try {
+          removeLocalMediaAsset(id);
+        } catch (error) {
+          console.warn("[cms/media] local_purge_deleted_failed", error instanceof Error ? error.name : "fs_error");
+        }
+      }
+      return null;
     }
+    const published = await isMediaAssetPublished(id, db);
     const buffer = Buffer.from(row.data_base64, "base64");
-    try {
-      persistLocalMediaAsset({
-        id: row.id,
-        filename: row.filename,
-        alt: row.alt,
-        caption: row.caption,
-        mimeType: row.mime_type,
-        byteSize: row.byte_size,
-        width: row.width,
-        height: row.height,
-        folder: row.folder,
-        buffer,
-      });
-    } catch {
+    if (canMirrorMediaLocally()) {
+      try {
+        persistLocalMediaAsset({
+          id: row.id,
+          filename: row.filename,
+          alt: row.alt,
+          caption: row.caption,
+          mimeType: row.mime_type,
+          byteSize: row.byte_size,
+          width: row.width,
+          height: row.height,
+          folder: row.folder,
+          buffer,
+        });
+      } catch (error) {
+        console.warn("[cms/media] local_mirror_failed", error instanceof Error ? error.name : "fs_error");
+      }
     }
     return {
       mimeType: row.mime_type,
       buffer,
+      visibility: published ? "published" : "draft",
     };
-  } catch {
-    return readLocalMediaAssetBinary(id);
+  } catch (error) {
+    console.warn("[cms/media] db_read_failed", error instanceof Error ? error.name : "db_error");
+    const snap = readValidatedSnapshot();
+    if (snap.ok) {
+      const referenced = new Set(collectReferencedMediaIds(snap.payload.content, snap.payload.pages));
+      if (referenced.has(id.toLowerCase())) {
+        const local = readLocalMediaAssetBinary(id);
+        if (local) return { ...local, visibility: "published" };
+      }
+    }
+    throw error;
   }
 }

@@ -214,7 +214,7 @@ export function writeGeneratedContentFiles(input: {
   contentChecksum: string;
   pagesChecksum: string;
 }): GeneratedSourceMetadata {
-  if (process.env.CMS_SIMULATE_SOURCE_EXPORT_FAILURE === "1") {
+  if (process.env.NODE_ENV !== "production" && process.env.CMS_SIMULATE_SOURCE_EXPORT_FAILURE === "1") {
     throw new Error("Simulated source content generation failure.");
   }
   const built = buildGeneratedContentSources(input);

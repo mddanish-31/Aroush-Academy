@@ -97,6 +97,7 @@ export function ServerMaterialsView({
   posts,
   submissions,
   currentBatch,
+  filterBatch,
   onReload,
 }: {
   role: "academy-admin" | "teacher" | "student" | "parent";
@@ -104,6 +105,7 @@ export function ServerMaterialsView({
   posts: ServerPost[];
   submissions: ServerSubmission[];
   currentBatch: string;
+  filterBatch?: string;
   onReload: () => void;
 }) {
   const isWriter = role === "teacher" || role === "academy-admin";
@@ -139,15 +141,13 @@ export function ServerMaterialsView({
   const [subFiles, setSubFiles] = useState<Record<string, File | null>>({});
   const [reviewFeedback, setReviewFeedback] = useState<Record<string, string>>({});
 
+  const activeFilter = filterBatch !== undefined ? filterBatch : currentBatch;
   const effectiveBatch =
     uploadBatchOverride?.baseBatch === currentBatch
       ? uploadBatchOverride.chosenBatch
       : (currentBatch || batches[0]?.id || "");
-  const visible = items.filter((item) => {
-    if (kindFilter !== "all" && item.kind !== kindFilter) return false;
-    if (currentBatch && item.batchId && item.batchId !== currentBatch) return false;
-    return true;
-  });
+  const batchScopedItems = items.filter((item) => !activeFilter || !item.batchId || item.batchId === activeFilter);
+  const visible = batchScopedItems.filter((item) => kindFilter === "all" || item.kind === kindFilter);
 
   async function runDownload(url: string, fallbackName: string) {
     setErrorMessage("");
@@ -399,7 +399,7 @@ export function ServerMaterialsView({
               onChange={(e) => setKindFilter(e.target.value as "all" | "material" | "homework")}
               style={{ ...fieldStyle, width: "auto" }}
             >
-              <option value="all">All ({items.filter((i) => !currentBatch || i.batchId === currentBatch).length})</option>
+              <option value="all">All ({batchScopedItems.length})</option>
               <option value="material">Study Materials</option>
               <option value="homework">Homework</option>
             </select>

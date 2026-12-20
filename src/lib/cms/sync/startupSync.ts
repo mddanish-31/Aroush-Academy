@@ -1,5 +1,5 @@
 import { isCmsDatabaseEnabled } from "@/lib/auth/mode";
-import { readValidatedSnapshot } from "./snapshot";
+import { isReadOnlyRuntime, readValidatedSnapshot } from "./snapshot";
 import { getCmsSyncReport, syncPublishedFromDatabase } from "./syncService";
 
 const STARTUP_GUARD_KEY = "__aroushCmsStartupSyncDone";
@@ -47,6 +47,11 @@ export async function runCmsStartupSync(): Promise<void> {
       console.warn(
         `[cms-sync] Refused overwriting newer snapshot v${report.exportedVersion} with older database v${report.dbPublishedVersion}.`
       );
+      return;
+    }
+
+    if (isReadOnlyRuntime()) {
+      console.info("[cms-sync] Read-only deployment detected; skipping local snapshot refresh and serving PostgreSQL.");
       return;
     }
 

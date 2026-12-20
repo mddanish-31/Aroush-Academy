@@ -373,6 +373,7 @@ try {
     );
     const syncLabel = await page.getByTestId("cms-sync-status-label").textContent();
     assert.equal(syncLabel?.trim(), "Synced");
+    await page.close();
 
     const snap = readValidatedSnapshot();
     assert.equal(snap.ok, true, "Snapshot must exist and pass checksum validation after publish");
@@ -393,10 +394,11 @@ try {
     assert.equal(contentIndexMod.CMS_GENERATED_SOURCE.publishedVersion, 3);
     assert.equal((await contentIndexMod.getSiteContent()).site.footerBadgeText, "Premier Coaching Synced v2");
 
-    await page.goto(`${server.baseUrl}/`, { waitUntil: "load" });
-    await page.getByText("TEST_HERO_SYNC_HEADLINE_V3").waitFor({ timeout: 15000 });
-    await page.getByText("Synchronized Faculty Showcase v2").waitFor({ timeout: 15000 });
-    await page.getByText("Premier Coaching Synced v2").waitFor({ timeout: 15000 });
+    const homePage = await ctx.newPage();
+    await homePage.goto(`${server.baseUrl}/`, { waitUntil: "load" });
+    await homePage.getByText("TEST_HERO_SYNC_HEADLINE_V3").waitFor({ timeout: 15000 });
+    await homePage.getByText("Synchronized Faculty Showcase v2").waitFor({ timeout: 15000 });
+    await homePage.getByText("Premier Coaching Synced v2").waitFor({ timeout: 15000 });
     await ctx.close();
   }
   console.log("PASS: Test A completed");

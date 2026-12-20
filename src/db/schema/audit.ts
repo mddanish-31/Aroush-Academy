@@ -23,6 +23,8 @@ export const audit_logs = pgTable(
   (table) => [
     index("idx_audit_logs_timestamp").on(table.timestamp.desc()),
     index("idx_audit_logs_category").on(table.category),
+    index("idx_audit_logs_category_timestamp").on(table.category, table.timestamp.desc()),
+    index("idx_audit_logs_performed_by").on(table.performed_by_id, table.timestamp.desc()),
   ]
 );
 

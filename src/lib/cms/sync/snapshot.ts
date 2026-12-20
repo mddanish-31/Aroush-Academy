@@ -11,6 +11,20 @@ function getCustomSyncDir(): string | null {
   return configured ? path.resolve(configured) : null;
 }
 
+export function isReadOnlyRuntime(): boolean {
+  if (process.env.CMS_READONLY_FS === "1") return true;
+  const isServerlessReadOnly = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+  const hasCustomWritableDirs =
+    Boolean(process.env.CMS_SYNC_DIR?.trim()) && Boolean(process.env.CMS_CONTENT_GENERATED_DIR?.trim());
+  return isServerlessReadOnly && !hasCustomWritableDirs;
+}
+
+export function isReadOnlyFsError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: string; cause?: { code?: string } }).code ?? (error as { cause?: { code?: string } }).cause?.code;
+  return code === "EROFS" || code === "EACCES" || code === "EPERM";
+}
+
 function snapshotFilePath(): string {
   const custom = getCustomSyncDir();
   if (custom) return path.join(custom, "published-content.json");
@@ -46,7 +60,7 @@ export function computeCanonicalSha256(value: unknown): string {
 }
 
 export function writeFileAtomic(targetPath: string, text: string): void {
-  if (process.env.CMS_SIMULATE_EXPORT_FAILURE === "1") {
+  if (process.env.NODE_ENV !== "production" && process.env.CMS_SIMULATE_EXPORT_FAILURE === "1") {
     throw new Error("Simulated snapshot export failure.");
   }
   mkdirSync(path.dirname(targetPath), { recursive: true });

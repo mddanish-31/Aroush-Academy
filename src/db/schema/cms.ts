@@ -1,14 +1,24 @@
-import { boolean, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import { users } from "./identity";
 
-export const cms_documents = pgTable("cms_documents", {
-  key: varchar("key", { length: 40 }).primaryKey(),
-  draft: jsonb("draft").notNull(),
-  published: jsonb("published").notNull(),
-  version: integer("version").notNull().default(1),
-  published_version: integer("published_version").notNull().default(1),
-  updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const cms_documents = pgTable(
+  "cms_documents",
+  {
+    key: varchar("key", { length: 40 }).primaryKey(),
+    draft: jsonb("draft").notNull(),
+    published: jsonb("published").notNull(),
+    version: integer("version").notNull().default(1),
+    published_version: integer("published_version").notNull().default(1),
+    updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "cms_documents_version_positive",
+      sql`${table.version} > 0 AND ${table.published_version} > 0 AND ${table.published_version} <= ${table.version}`
+    ),
+  ]
+);
 
 export const cms_revisions = pgTable(
   "cms_revisions",
@@ -21,7 +31,10 @@ export const cms_revisions = pgTable(
     performed_by_id: uuid("performed_by_id").notNull().references(() => users.id),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("idx_cms_revisions_document_created").on(table.document_key, table.created_at.desc())]
+  (table) => [
+    check("cms_revisions_action_valid", sql`${table.action} IN ('save', 'publish', 'rollback')`),
+    index("idx_cms_revisions_document_created").on(table.document_key, table.created_at.desc()),
+  ]
 );
 
 export const cms_pages = pgTable(
@@ -43,6 +56,7 @@ export const cms_pages = pgTable(
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check("cms_pages_status_valid", sql`${table.status} IN ('draft', 'published')`),
     uniqueIndex("idx_cms_pages_slug").on(table.slug),
     index("idx_cms_pages_status").on(table.status),
   ]
@@ -64,7 +78,10 @@ export const cms_media_assets = pgTable(
     uploaded_by_id: uuid("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
     created_at: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("idx_cms_media_created").on(table.created_at.desc())]
+  (table) => [
+    check("cms_media_size_positive", sql`${table.byte_size} > 0 AND ${table.byte_size} <= 2097152`),
+    index("idx_cms_media_created").on(table.created_at.desc()),
+  ]
 );
 
 export const enquiries = pgTable(
@@ -86,6 +103,10 @@ export const enquiries = pgTable(
     updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    check(
+      "enquiries_status_valid",
+      sql`${table.status} IN ('new', 'contacted', 'follow_up', 'enrolled', 'closed')`
+    ),
     index("idx_enquiries_status_created").on(table.status, table.created_at.desc()),
     index("idx_enquiries_created").on(table.created_at.desc()),
   ]

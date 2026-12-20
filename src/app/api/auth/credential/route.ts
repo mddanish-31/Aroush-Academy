@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { redeemCredential } from "@/lib/auth/credentials";
 import { isServerAuthMode } from "@/lib/auth/mode";
+import { PasswordCapacityError } from "@/lib/auth/password";
 import { getClientIp, PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/requestSafety";
 
 export async function POST(request: NextRequest) {
@@ -21,7 +22,10 @@ export async function POST(request: NextRequest) {
     if (!body || (body.purpose !== "activation" && body.purpose !== "recovery")) return NextResponse.json({ ok: false }, { status: 400, headers: { "Cache-Control": "private, no-store" } });
     const ok = await redeemCredential(db, body.token, body.password, body.purpose, getClientIp(request));
     return NextResponse.json({ ok }, { status: ok ? 200 : 400, headers: { "Cache-Control": "private, no-store" } });
-  } catch {
+  } catch (error) {
+    if (error instanceof PasswordCapacityError) {
+      return NextResponse.json({ ok: false, reason: "server_busy" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
+    }
     return NextResponse.json({ ok: false, reason: "unavailable" }, { status: 503, headers: { "Cache-Control": "private, no-store" } });
   }
 }

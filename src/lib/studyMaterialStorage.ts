@@ -12,6 +12,35 @@ import {
   setDemoStorage,
 } from "@/lib/demoStorage";
 import { SAMPLE_MATERIALS } from "@/data/dashboardModulesData";
+import {
+  SUPPORTED_FILE_EXTENSIONS,
+  SUPPORTED_MIME_TYPES,
+  MAX_FILE_SIZE_BYTES,
+  type FileValidationResult,
+  validateStudyMaterialFile,
+  formatFileSize,
+  normalizeSubject,
+  subjectsMatch,
+  sanitizeMaterialBatchIds,
+  isUnscopedAllBatchesName,
+  isAllClassesGrade,
+  isAllClassesAndAllBatchesMaterial,
+} from "@/lib/studyMaterialUtils";
+
+export {
+  SUPPORTED_FILE_EXTENSIONS,
+  SUPPORTED_MIME_TYPES,
+  MAX_FILE_SIZE_BYTES,
+  type FileValidationResult,
+  validateStudyMaterialFile,
+  formatFileSize,
+  normalizeSubject,
+  subjectsMatch,
+  sanitizeMaterialBatchIds,
+  isUnscopedAllBatchesName,
+  isAllClassesGrade,
+  isAllClassesAndAllBatchesMaterial,
+};
 
 export const DEFAULT_STUDY_MATERIAL_TYPES: string[] = [
   "PDF Notes",
@@ -21,94 +50,6 @@ export const DEFAULT_STUDY_MATERIAL_TYPES: string[] = [
   "Assignment",
   "Handout",
 ];
-
-
-export const SUPPORTED_FILE_EXTENSIONS = [
-  ".pdf",
-  ".docx",
-  ".pptx",
-  ".jpg",
-  ".jpeg",
-  ".png",
-] as const;
-
-export const SUPPORTED_MIME_TYPES: Record<string, string[]> = {
-  "application/pdf": [".pdf"],
-  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
-  "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
-  "image/jpeg": [".jpg", ".jpeg"],
-  "image/jpg": [".jpg", ".jpeg"],
-  "image/png": [".png"],
-};
-
-
-export const MAX_FILE_SIZE_BYTES = 15 * 1024 * 1024; 
-
-export interface FileValidationResult {
-  isValid: boolean;
-  error?: string;
-}
-
-
-export function validateStudyMaterialFile(
-  file: File,
-  maxSizeBytes = MAX_FILE_SIZE_BYTES
-): FileValidationResult {
-  if (!file) {
-    return { isValid: false, error: "No file was selected." };
-  }
-
-  
-  if (file.size > maxSizeBytes) {
-    const maxMB = (maxSizeBytes / (1024 * 1024)).toFixed(0);
-    const actualMB = (file.size / (1024 * 1024)).toFixed(2);
-    return {
-      isValid: false,
-      error: `File size (${actualMB} MB) exceeds maximum allowed limit of ${maxMB} MB.`,
-    };
-  }
-
-  
-  const lowerName = file.name.toLowerCase();
-  const hasValidExtension = SUPPORTED_FILE_EXTENSIONS.some((ext) =>
-    lowerName.endsWith(ext)
-  );
-
-  if (!hasValidExtension) {
-    return {
-      isValid: false,
-      error: `Unsupported file format "${file.name}". Supported formats: PDF, DOCX, PPTX, JPG, JPEG, PNG.`,
-    };
-  }
-
-  
-  if (file.type && !SUPPORTED_MIME_TYPES[file.type]) {
-    
-    const isSpecialOfficeType =
-      (lowerName.endsWith(".docx") || lowerName.endsWith(".pptx")) &&
-      (file.type.includes("document") ||
-        file.type.includes("presentation") ||
-        file.type.includes("zip") ||
-        file.type === "");
-
-    if (!isSpecialOfficeType) {
-      return {
-        isValid: false,
-        error: `File MIME type "${file.type}" is not recognized as a permitted document or image format.`,
-      };
-    }
-  }
-
-  return { isValid: true };
-}
-
-
-export function formatFileSize(bytes?: number): string {
-  if (!bytes || bytes <= 0) return "0 KB";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
 
 export interface UploadStudyMaterialOptions {
   file: File;
@@ -225,28 +166,6 @@ export async function deleteBinaryFile(id: string): Promise<boolean> {
       resolve(false);
     }
   });
-}
-
-
-export function normalizeSubject(s: string): string[] {
-  return s
-    .toLowerCase()
-    .split(/&|,|\band\b|\/|\+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
-}
-
-
-export function subjectsMatch(matSubjRaw: string, candidateSubjRaw: string): boolean {
-  const m1 = (matSubjRaw || "").trim().toLowerCase();
-  const c1 = (candidateSubjRaw || "").trim().toLowerCase();
-  if (!m1 || !c1) return false;
-  if (m1 === c1) return true;
-
-  const matParts = normalizeSubject(matSubjRaw);
-  const candParts = normalizeSubject(candidateSubjRaw);
-
-  return matParts.some((mp) => candParts.includes(mp));
 }
 
 
@@ -469,33 +388,112 @@ export const demoStudyMaterialStorage: StudyMaterialStorageService = {
   },
 };
 
+export async function registerMaterialBinary(
+  id: string,
+  file: Blob,
+  fileName: string,
+  fileType: string
+): Promise<string | null> {
+  const url =
+    typeof window !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+      ? URL.createObjectURL(file)
+      : null;
+  clientFileBlobMap.set(id, { blob: file, url: url ?? "", fileName });
+  await persistBinaryFile(id, file, fileName, fileType).catch(() => false);
+  return url;
+}
+
+export async function readMaterialBinary(
+  id: string
+): Promise<{ blob: Blob; url: string | null; fileName: string; fileType?: string } | null> {
+  const cached = clientFileBlobMap.get(id);
+  if (cached?.blob) {
+    let url = cached.url;
+    if (
+      !url &&
+      typeof window !== "undefined" &&
+      typeof URL !== "undefined" &&
+      typeof URL.createObjectURL === "function"
+    ) {
+      url = URL.createObjectURL(cached.blob);
+      clientFileBlobMap.set(id, { ...cached, url });
+    }
+    return {
+      blob: cached.blob,
+      url: url || null,
+      fileName: cached.fileName,
+      fileType: cached.blob.type || undefined,
+    };
+  }
+  const stored = await getBinaryFile(id);
+  if (!stored?.blob) return null;
+  const url =
+    typeof window !== "undefined" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+      ? URL.createObjectURL(stored.blob)
+      : null;
+  clientFileBlobMap.set(id, {
+    blob: stored.blob,
+    url: url ?? "",
+    fileName: stored.fileName || "document.pdf",
+  });
+  return {
+    blob: stored.blob,
+    url,
+    fileName: stored.fileName || "document.pdf",
+    fileType: stored.fileType || stored.blob.type || undefined,
+  };
+}
+
 export interface MaterialVisibilityContext {
   student?: {
-    id: string;
+    id?: string;
     classGrade: string;
+    board?: string;
   } | null;
   enrolledSubjects?: string[];
   enrolledBatches?: string[];
   teacherId?: string;
   teacherAssignedSubjects?: string[];
+  enrolledBatchIds?: string[];
 }
 
 
 export function isMaterialVisibleToRole(
   material: StudyMaterialItem,
-  role: UserRole,
+  role: UserRole | "guest",
   context: MaterialVisibilityContext
 ): boolean {
   if (role === "academy-admin") {
     return true;
   }
 
+  const cleanStatus = (material.status || "published").trim().toLowerCase();
+  const cleanAudience = (material.audience || "all").trim().toLowerCase();
+
+  if (role === "guest") {
+    return (
+      cleanStatus !== "draft" &&
+      (cleanAudience === "all" || cleanAudience === "students")
+    );
+  }
+
   if (role === "teacher") {
-    
     if (context.teacherId && material.teacherId === context.teacherId) {
       return true;
     }
+    if (cleanStatus === "draft") {
+      return false;
+    }
+    if (cleanAudience !== "all" && cleanAudience !== "teachers") {
+      return false;
+    }
+    if (material.institutionWide || isAllClassesAndAllBatchesMaterial(material)) {
+      return true;
+    }
     if (context.teacherAssignedSubjects && context.teacherAssignedSubjects.length > 0) {
+      if ((material.subject || "").trim().toLowerCase() === "all subjects") {
+        return true;
+      }
       return context.teacherAssignedSubjects.some((assigned) =>
         subjectsMatch(material.subject || "", assigned)
       );
@@ -504,47 +502,67 @@ export function isMaterialVisibleToRole(
   }
 
   if (role === "student" || role === "parent") {
-    
-    if (material.status === "draft") {
+    if (cleanStatus === "draft") {
+      return false;
+    }
+    const roleAudience = role === "parent" ? "parents" : "students";
+    if (cleanAudience !== "all" && cleanAudience !== roleAudience) {
       return false;
     }
     if (!context.student) {
-      return false;
-    }
-    
-    const rawBatch = (material.batchName || "").trim();
-    const isUnscopedBatch =
-      !rawBatch ||
-      rawBatch.toLowerCase() === "all" ||
-      rawBatch.toLowerCase() === "all batches" ||
-      rawBatch.toLowerCase() === "all batches in class" ||
-      rawBatch.toLowerCase() === "all batches in this class" ||
-      rawBatch.toLowerCase().startsWith("all batches");
-
-    const enrolledBatchMatches = Boolean(
-      !isUnscopedBatch &&
-        context.enrolledBatches &&
-        context.enrolledBatches.some((b) => b.trim().toLowerCase() === rawBatch.toLowerCase())
-    );
-
-    if (!isUnscopedBatch && !enrolledBatchMatches) {
       return false;
     }
 
     const matClass = (material.classGrade || "").trim().toLowerCase();
     const stdClass = (context.student.classGrade || "").trim().toLowerCase();
     const matClassContainsStd =
-      Boolean(matClass && stdClass) &&
-      (matClass === stdClass ||
-        (matClass.includes("ix-x") && (stdClass === "class ix" || stdClass === "class x")) ||
-        (matClass.includes("xi-xii") && (stdClass === "class xi" || stdClass === "class xii")) ||
-        (matClass.includes("v-viii") &&
-          ["class v", "class vi", "class vii", "class viii"].includes(stdClass)));
+      !matClass ||
+      isAllClassesGrade(material.classGrade) ||
+      (Boolean(stdClass) &&
+        (matClass === stdClass ||
+          (matClass.includes("ix-x") && (stdClass === "class ix" || stdClass === "class x")) ||
+          (matClass.includes("xi-xii") && (stdClass === "class xi" || stdClass === "class xii")) ||
+          (matClass.includes("v-viii") &&
+            ["class v", "class vi", "class vii", "class viii"].includes(stdClass))));
+
+    if (material.institutionWide) {
+      return matClassContainsStd;
+    }
+
+    if (isAllClassesAndAllBatchesMaterial(material)) {
+      return true;
+    }
+
+    const targetBatchIds = sanitizeMaterialBatchIds(material.batchId, material.batchIds);
+    const rawBatch = (material.batchName || "").trim();
+    const isUnscopedBatch = targetBatchIds.length === 0 && isUnscopedAllBatchesName(rawBatch);
+
+    const enrolledBatchIds = context.enrolledBatchIds ?? [];
+    const enrolledBatchIdMatches =
+      targetBatchIds.length > 0 &&
+      enrolledBatchIds.some((id) => targetBatchIds.includes(id));
+
+    const enrolledBatchNameMatches = Boolean(
+      !isUnscopedBatch &&
+        targetBatchIds.length === 0 &&
+        context.enrolledBatches &&
+        context.enrolledBatches.some((b) => b.trim().toLowerCase() === rawBatch.toLowerCase())
+    );
+
+    const enrolledBatchMatches = enrolledBatchIdMatches || enrolledBatchNameMatches;
+
+    if (!isUnscopedBatch && !enrolledBatchMatches) {
+      return false;
+    }
+
     if (matClass && stdClass && !matClassContainsStd && !enrolledBatchMatches) {
       return false;
     }
 
     if (context.enrolledSubjects && context.enrolledSubjects.length > 0) {
+      if ((material.subject || "").trim().toLowerCase() === "all subjects") {
+        return true;
+      }
       const isEnrolled = context.enrolledSubjects.some((enrolledSubj) =>
         subjectsMatch(material.subject || "", enrolledSubj)
       );

@@ -1,7 +1,7 @@
 "use client";
 import { Video, Calendar, Clock, Users, User, FileText, AlertCircle, ExternalLink } from "lucide-react";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useContext } from "react";
 import type {
   UserRole,
   ClassroomSession,
@@ -16,6 +16,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useDemoStorage, DEMO_STORAGE_KEYS } from "@/lib/demoStorage";
+import { WorkspaceContext } from "@/lib/workspace/context";
 import { getSubjectTheme } from "@/lib/timetableUtils";
 import {
   detectMeetingProvider,
@@ -40,10 +41,11 @@ interface ClassroomModuleProps {
 
 export function ClassroomModule({
   role,
-  currentTeacherId = "tch-azhar",
+  currentTeacherId = "",
   currentStudentId = "std-101",
 }: ClassroomModuleProps) {
-  
+  const workspace = useContext(WorkspaceContext);
+
   const [sessions, setSessions] = useDemoStorage<ClassroomSession[]>(
     DEMO_STORAGE_KEYS.CLASSROOM_SESSIONS,
     SAMPLE_CLASSROOM_SESSIONS
@@ -63,26 +65,25 @@ export function ClassroomModule({
 
   
   const activeTeacher = useMemo(() => {
-    return faculty.find((t) => t.id === currentTeacherId) || faculty[0];
-  }, [faculty, currentTeacherId]);
+    if (role !== "teacher" || !currentTeacherId) return null;
+    return faculty.find((t) => t.id === currentTeacherId) || null;
+  }, [role, faculty, currentTeacherId]);
 
   
   const teacherEligibleSubjects = useMemo(() => {
-    if (role !== "teacher" || !activeTeacher) return subjects.map((s) => s.name);
-    return activeTeacher.assignedSubjects.length > 0
-      ? activeTeacher.assignedSubjects
-      : ["Mathematics"];
+    if (role !== "teacher") return subjects.map((s) => s.name);
+    if (!activeTeacher) return [];
+    return activeTeacher.assignedSubjects;
   }, [role, activeTeacher, subjects]);
 
   const teacherEligibleBatches = useMemo(() => {
-    if (role !== "teacher" || !activeTeacher) return batches;
+    if (role !== "teacher") return batches;
+    if (!activeTeacher) return [];
     return batches.filter(
       (b) =>
         b.teacherId === activeTeacher.id ||
-        activeTeacher.assignedSubjects.some((s) =>
-          b.subject.toLowerCase().includes(s.toLowerCase())
-        ) ||
-        activeTeacher.batches.includes(b.name)
+        (activeTeacher.batches.includes(b.name) &&
+          activeTeacher.assignedSubjects.includes(b.subject))
     );
   }, [role, activeTeacher, batches]);
 
@@ -140,23 +141,31 @@ export function ClassroomModule({
 
   
   const recentMeetingUrls = useMemo(() => {
-    const teacherId = role === "teacher" ? currentTeacherId : formTeacherId;
+    const teacherId = role === "teacher" ? activeTeacher?.id || "" : formTeacherId;
     return getTeacherRecentMeetingUrls(teacherId, sessions);
-  }, [role, currentTeacherId, formTeacherId, sessions]);
+  }, [role, activeTeacher, formTeacherId, sessions]);
 
   
   const openCreateModal = () => {
+    if (role !== "academy-admin" && role !== "teacher") {
+      showNotification("Permission denied: Only faculty or administrators can schedule online classes.");
+      return;
+    }
+    if (role === "teacher" && (!activeTeacher || teacherEligibleBatches.length === 0)) {
+      showNotification("No assigned batches found for your faculty profile.");
+      return;
+    }
     setEditingSessionId(null);
     setFormTopic("");
     setFormSubject(teacherEligibleSubjects[0] || "Mathematics");
-    setFormBatch(teacherEligibleBatches[0]?.name || "Batch Alpha (Class IX-X)");
+    setFormBatch(teacherEligibleBatches[0]?.name || batches[0]?.name || "");
     setFormProvider("google-meet");
     setFormUrl("https://meet.google.com/");
     setFormDate("2026-10-14");
     setFormStartTime("16:30");
     setFormEndTime("18:00");
     setFormInstructions("");
-    setFormTeacherId(role === "teacher" ? currentTeacherId : faculty[0]?.id || "tch-azhar");
+    setFormTeacherId(role === "teacher" ? activeTeacher!.id : batches[0]?.teacherId || faculty[0]?.id || "");
     setFormStatus("scheduled");
     setFormError(null);
     setIsFormModalOpen(true);
@@ -164,7 +173,11 @@ export function ClassroomModule({
 
   
   const openEditModal = (session: ClassroomSession) => {
-    if (role === "teacher" && session.teacherId !== currentTeacherId) {
+    if (role !== "academy-admin" && role !== "teacher") {
+      showNotification("Permission denied: Only faculty or administrators can modify online classes.");
+      return;
+    }
+    if (role === "teacher" && (!activeTeacher || session.teacherId !== activeTeacher.id)) {
       showNotification("Permission denied: You can only edit online sessions you created.");
       return;
     }
@@ -191,19 +204,30 @@ export function ClassroomModule({
   };
 
   
-  const handleSaveSchedule = (e: React.FormEvent) => {
+  const handleSaveSchedule = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
 
-    if (role === "teacher" && formTeacherId !== currentTeacherId) {
+    if (role !== "academy-admin" && role !== "teacher") {
+      setFormError("Permission denied: You are not authorized to schedule or modify sessions.");
+      return;
+    }
+
+    if (role === "teacher" && (!activeTeacher || formTeacherId !== activeTeacher.id)) {
       setFormError("Permission denied: Teachers can only schedule online sessions under their own profile.");
       return;
     }
-    if (role === "teacher" && editingSessionId) {
-      const existingSession = sessions.find((s) => s.id === editingSessionId);
-      if (existingSession && existingSession.teacherId !== currentTeacherId) {
-        setFormError("Permission denied: You cannot modify another faculty member's online session.");
+    if (role === "teacher") {
+      if (!teacherEligibleSubjects.includes(formSubject) || !teacherEligibleBatches.some((b) => b.name === formBatch)) {
+        setFormError("Permission denied: Select a subject and batch assigned to your faculty profile.");
         return;
+      }
+      if (editingSessionId) {
+        const existingSession = sessions.find((s) => s.id === editingSessionId);
+        if (existingSession && existingSession.teacherId !== activeTeacher?.id) {
+          setFormError("Permission denied: You cannot modify another faculty member's online session.");
+          return;
+        }
       }
     }
 
@@ -233,6 +257,44 @@ export function ClassroomModule({
 
     const cleanUrl = formUrl.trim();
     const finalProvider = formProvider === "other" ? detectMeetingProvider(cleanUrl) : formProvider;
+
+    if (workspace?.saveClassroomSession) {
+      const res = await workspace.saveClassroomSession({
+        sessionId: editingSessionId ?? undefined,
+        topic: formTopic.trim(),
+        subject: formSubject,
+        subjectId,
+        batchName: formBatch,
+        batchId,
+        classGrade,
+        teacherId: formTeacherId,
+        teacherName,
+        date: formDate,
+        startTime: formStartTime,
+        endTime: formEndTime,
+        meetingProvider: finalProvider,
+        meetingUrl: cleanUrl,
+        instructions: formInstructions.trim(),
+        status: editingSessionId ? formStatus : "scheduled",
+      });
+      if (!res.ok) {
+        setFormError(res.error || "Unable to save online class.");
+        return;
+      }
+      const saved = res.data;
+      setSessions((prev) =>
+        prev.some((s) => s.id === saved.id)
+          ? prev.map((s) => (s.id === saved.id ? saved : s))
+          : [saved, ...prev]
+      );
+      showNotification(
+        editingSessionId
+          ? `Updated online class for ${formSubject} (${formBatch}).`
+          : `Scheduled new online class: ${formTopic.trim()}`
+      );
+      setIsFormModalOpen(false);
+      return;
+    }
 
     if (editingSessionId) {
       
@@ -320,112 +382,114 @@ export function ClassroomModule({
   };
 
   
-  const handleCancelSession = (session: ClassroomSession) => {
-    if (role === "teacher" && session.teacherId !== currentTeacherId) {
-      showNotification("Permission denied: You cannot cancel another teacher's online session.");
+  const handleSessionStatusChange = async (
+    session: ClassroomSession,
+    nextStatus: "scheduled" | "completed" | "cancelled"
+  ) => {
+    if (role !== "academy-admin" && role !== "teacher") {
+      showNotification("Permission denied: Only faculty or administrators can modify online sessions.");
+      return;
+    }
+    if (role === "teacher" && (!activeTeacher || session.teacherId !== activeTeacher.id)) {
+      showNotification("Permission denied: You cannot modify another teacher's online session.");
+      return;
+    }
+    if (workspace?.updateClassroomSessionStatus) {
+      const res = await workspace.updateClassroomSessionStatus({
+        sessionId: session.id,
+        status: nextStatus,
+      });
+      if (!res.ok) {
+        showNotification(res.error || "Permission denied.");
+        return;
+      }
+      setSessions((prev) => prev.map((s) => (s.id === session.id ? res.data : s)));
+      if (detailsSession?.id === session.id) {
+        setDetailsSession(res.data);
+      }
+      showNotification(
+        nextStatus === "cancelled"
+          ? `Cancelled online class: ${session.topic}`
+          : nextStatus === "completed"
+          ? `Marked as completed: ${session.topic}`
+          : `Reactivated online class: ${session.topic}`
+      );
+      return;
+    }
+    if (nextStatus === "scheduled" && !isMeetingJoinable({ ...session, status: "scheduled" })) {
+      showNotification("Cannot reactivate session without an approved https:// meeting URL.");
       return;
     }
     setSessions((prev) =>
-      prev.map((s) => (s.id === session.id ? { ...s, status: "cancelled" } : s))
+      prev.map((s) => (s.id === session.id ? { ...s, status: nextStatus } : s))
     );
-    showNotification(`Cancelled online class: ${session.topic}`);
+    showNotification(
+      nextStatus === "cancelled"
+        ? `Cancelled online class: ${session.topic}`
+        : nextStatus === "completed"
+        ? `Marked as completed: ${session.topic}`
+        : `Reactivated online class: ${session.topic}`
+    );
     if (detailsSession?.id === session.id) {
-      setDetailsSession({ ...detailsSession, status: "cancelled" });
+      setDetailsSession({ ...detailsSession, status: nextStatus });
     }
-
-    recordCancel({
-      action: "Cancel Online Classroom Session",
+    const logger = nextStatus === "cancelled" ? recordCancel : recordUpdate;
+    logger({
+      action:
+        nextStatus === "cancelled"
+          ? "Cancel Online Classroom Session"
+          : nextStatus === "completed"
+          ? "Complete Online Classroom Session"
+          : "Reactivate Online Classroom Session",
       type: "enrollment",
       target: `${session.topic} (${session.batchName})`,
-      details: `Cancelled online classroom session: "${session.topic}" (${session.subject}) scheduled for ${session.date}.`,
-      performedBy: role === "academy-admin" ? "Academy Administrator" : "Faculty Teacher",
+      details: `Changed online classroom status from ${session.status} to ${nextStatus}.`,
+      performedBy: role === "academy-admin" ? "Academy Administrator" : activeTeacher?.name || "Faculty Teacher",
       actorRole: role,
       entityType: "classroom-session",
       entityId: session.id,
       outcome: "SUCCESS",
       changedFields: ["status"],
-      diff: [{ fieldName: "status", before: session.status, after: "cancelled" }],
+      diff: [{ fieldName: "status", before: session.status, after: nextStatus }],
       sourcePortal: role,
     });
+  };
+
+  const handleCancelSession = (session: ClassroomSession) => {
+    void handleSessionStatusChange(session, "cancelled");
   };
 
   const handleCompleteSession = (session: ClassroomSession) => {
-    if (role === "teacher" && session.teacherId !== currentTeacherId) {
-      showNotification("Permission denied: You cannot complete another teacher's online session.");
-      return;
-    }
-    setSessions((prev) =>
-      prev.map((s) => (s.id === session.id ? { ...s, status: "completed" } : s))
-    );
-    showNotification(`Marked as completed: ${session.topic}`);
-    if (detailsSession?.id === session.id) {
-      setDetailsSession({ ...detailsSession, status: "completed" });
-    }
-
-    recordUpdate({
-      action: "Complete Online Classroom Session",
-      type: "enrollment",
-      target: `${session.topic} (${session.batchName})`,
-      details: `Concluded online classroom session: "${session.topic}" (${session.subject}). Marked as completed.`,
-      performedBy: role === "academy-admin" ? "Academy Administrator" : "Faculty Teacher",
-      actorRole: role,
-      entityType: "classroom-session",
-      entityId: session.id,
-      outcome: "SUCCESS",
-      changedFields: ["status"],
-      diff: [{ fieldName: "status", before: session.status, after: "completed" }],
-      sourcePortal: role,
-    });
+    void handleSessionStatusChange(session, "completed");
   };
 
   const handleReactivateSession = (session: ClassroomSession) => {
-    if (role === "teacher" && session.teacherId !== currentTeacherId) {
-      showNotification("Permission denied: You cannot reactivate another teacher's online session.");
-      return;
-    }
-    setSessions((prev) =>
-      prev.map((s) => (s.id === session.id ? { ...s, status: "scheduled" } : s))
-    );
-    showNotification(`Reactivated online class: ${session.topic}`);
-    if (detailsSession?.id === session.id) {
-      setDetailsSession({ ...detailsSession, status: "scheduled" });
-    }
-
-    recordUpdate({
-      action: "Reactivate Online Classroom Session",
-      type: "enrollment",
-      target: `${session.topic} (${session.batchName})`,
-      details: `Reactivated online classroom session: "${session.topic}" (${session.subject}) back to scheduled status.`,
-      performedBy: role === "academy-admin" ? "Academy Administrator" : "Faculty Teacher",
-      actorRole: role,
-      entityType: "classroom-session",
-      entityId: session.id,
-      outcome: "SUCCESS",
-      changedFields: ["status"],
-      diff: [{ fieldName: "status", before: session.status, after: "scheduled" }],
-      sourcePortal: role,
-    });
+    void handleSessionStatusChange(session, "scheduled");
   };
 
   
   const handleJoinMeeting = (session: ClassroomSession) => {
-    const url = session.meetingUrl || session.meetingLinkDemo;
-    if (!url || session.status === "cancelled") return;
+    if (!isMeetingJoinable(session)) return;
+    const url = (session.meetingUrl || session.meetingLinkDemo || "").trim();
+    if (!url) return;
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
   
   const roleBaseSessions = useMemo(() => {
     if (role === "teacher") {
-      return sessions.filter((s) => s.teacherId === currentTeacherId);
+      if (!activeTeacher) return [];
+      return sessions.filter((s) => s.teacherId === activeTeacher.id);
     }
     if (role === "student" || role === "parent") {
       if (!currentStudentId) return [];
       return getStudentOnlineClasses(currentStudentId, enrollments, sessions);
     }
-    
-    return sessions;
-  }, [role, sessions, currentTeacherId, currentStudentId, enrollments]);
+    if (role === "academy-admin") {
+      return sessions;
+    }
+    return [];
+  }, [role, sessions, activeTeacher, currentStudentId, enrollments]);
 
   
   const visibleSessions = useMemo(() => {
@@ -1265,19 +1329,35 @@ export function ClassroomModule({
               {Boolean(detailsSession.meetingUrl || detailsSession.meetingLinkDemo) && (
                 <div style={{ display: "flex", flexDirection: "column", gap: "2px" }}>
                   <span style={{ color: "var(--color-neutral-dark)" }}>External URL:</span>
-                  <a
-                    href={detailsSession.meetingUrl || detailsSession.meetingLinkDemo}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{
-                      color: "var(--color-accent)",
-                      wordBreak: "break-all",
-                      textDecoration: "underline",
-                      fontSize: "11px",
-                    }}
-                  >
-                    {detailsSession.meetingUrl || detailsSession.meetingLinkDemo}
-                  </a>
+                  {isMeetingJoinable(detailsSession) ? (
+                    <a
+                      href={detailsSession.meetingUrl || detailsSession.meetingLinkDemo}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        color: "var(--color-accent)",
+                        wordBreak: "break-all",
+                        textDecoration: "underline",
+                        fontSize: "11px",
+                      }}
+                    >
+                      {detailsSession.meetingUrl || detailsSession.meetingLinkDemo}
+                    </a>
+                  ) : (
+                    <span
+                      style={{
+                        color: "var(--color-neutral-dark)",
+                        wordBreak: "break-all",
+                        fontSize: "11px",
+                      }}
+                    >
+                      {detailsSession.status === "cancelled"
+                        ? "Join link disabled (session cancelled)."
+                        : detailsSession.status === "completed"
+                        ? "Join link disabled (session completed)."
+                        : "Join link unavailable or not on an approved meeting domain."}
+                    </span>
+                  )}
                 </div>
               )}
             </div>

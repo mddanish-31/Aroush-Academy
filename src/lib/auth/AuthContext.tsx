@@ -15,10 +15,10 @@ import {
   PasswordResetResult,
   ROLE_DEFAULT_ROUTES,
 } from "./authTypes";
-import { demoAuthAdapter } from "./demoAuthAdapter";
-import { DEMO_ACCOUNTS } from "./demoAccounts";
 import { loadServerIdentity } from "./loadServerIdentity";
 import type { ServerAuthState } from "./profileTypes";
+import type { DemoAuthAdapter } from "./demoAuthAdapter";
+import type { DemoAccountDefinition } from "./demoAccounts";
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -39,13 +39,15 @@ interface AuthContextValue {
   rejectRegistration: (id: string, reason?: string) => Promise<{ success: boolean; error?: string }>;
   createInvitation: (data: {
     studentId: string;
+    teacherId?: string;
     studentName: string;
-    targetRole: "student" | "parent";
+    targetRole: "student" | "parent" | "teacher";
     identifier: string;
   }) => Promise<AccountInvitation>;
   activateInvitation: (
     invitationId: string,
-    tempPassword?: string
+    tempPassword?: string,
+    options?: { signIn?: boolean; requirePending?: boolean }
   ) => Promise<{ success: boolean; user?: AuthUser; error?: string }>;
   login: (credentials: LoginCredentials) => Promise<AuthResult>;
   register: (data: RegisterData) => Promise<RegisterResult>;
@@ -56,12 +58,38 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
-const isServerMode = process.env.NEXT_PUBLIC_AUTH_MODE === "server" || process.env.NODE_ENV === "production";
+const isServerMode =
+  process.env.NEXT_PUBLIC_AUTH_MODE === "server" ||
+  process.env.NODE_ENV === "production";
 const allowDemoQuickSignIn =
-  !isServerMode ||
-  process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS === "true" ||
-  (process.env.NODE_ENV !== "production" &&
-    process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS !== "false");
+  process.env.NODE_ENV !== "production" &&
+  process.env.NEXT_PUBLIC_AUTH_MODE !== "server" &&
+  process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS !== "false";
+
+async function loadDemoAuthAdapter(): Promise<DemoAuthAdapter | null> {
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.NEXT_PUBLIC_AUTH_MODE === "server"
+  ) {
+    return null;
+  }
+  const mod = await import("./demoAuthAdapter");
+  return mod.demoAuthAdapter;
+}
+
+async function loadDemoAccounts(): Promise<
+  Partial<Record<UserRole, DemoAccountDefinition>> | null
+> {
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.NEXT_PUBLIC_AUTH_MODE === "server" ||
+    process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS === "false"
+  ) {
+    return null;
+  }
+  const mod = await import("./demoAccounts");
+  return mod.DEMO_ACCOUNTS;
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -91,22 +119,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isServerMode) {
       return;
     }
-    try {
-      const reqs = demoAuthAdapter.getRegistrationRequests();
-      setRegistrationRequests(reqs);
-    } catch {
-    }
+    void loadDemoAuthAdapter()
+      .then((adapter) => {
+        if (!adapter) return;
+        setRegistrationRequests(adapter.getRegistrationRequests());
+      })
+      .catch(() => {});
   };
 
   const refreshInvitations = () => {
     if (isServerMode) {
       return;
     }
-    try {
-      const invs = demoAuthAdapter.getAccountInvitations();
-      setInvitations(invs);
-    } catch {
-    }
+    void loadDemoAuthAdapter()
+      .then((adapter) => {
+        if (!adapter) return;
+        setInvitations(adapter.getAccountInvitations());
+      })
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -124,22 +154,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
     }
 
+    let cancelled = false;
     const hydrate = () => {
-      try {
-        const current = demoAuthAdapter.getCurrentUser();
-        const reqs = demoAuthAdapter.getRegistrationRequests();
-        const invs = demoAuthAdapter.getAccountInvitations();
-        startTransition(() => {
-          setUser(current);
-          setRegistrationRequests(reqs);
-          setInvitations(invs);
-          setIsLoading(false);
+      void loadDemoAuthAdapter()
+        .then((adapter) => {
+          if (cancelled || !adapter) {
+            if (!cancelled) {
+              startTransition(() => {
+                setIsLoading(false);
+              });
+            }
+            return;
+          }
+          const current = adapter.getCurrentUser();
+          const reqs = adapter.getRegistrationRequests();
+          const invs = adapter.getAccountInvitations();
+          startTransition(() => {
+            setUser(current);
+            setRegistrationRequests(reqs);
+            setInvitations(invs);
+            setIsLoading(false);
+          });
+        })
+        .catch(() => {
+          if (!cancelled) {
+            startTransition(() => {
+              setIsLoading(false);
+            });
+          }
         });
-      } catch {
-        startTransition(() => {
-          setIsLoading(false);
-        });
-      }
     };
 
     hydrate();
@@ -162,6 +205,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("aroush-registration-updated", handleRegistrationSync);
     window.addEventListener("aroush-invitations-updated", handleInvitationSync);
     return () => {
+      cancelled = true;
       window.removeEventListener("pageshow", handlePageShow);
       window.removeEventListener("aroush-registration-updated", handleRegistrationSync);
       window.removeEventListener("aroush-invitations-updated", handleInvitationSync);
@@ -212,7 +256,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setIsLoading(true);
     try {
-      const result = await demoAuthAdapter.login(credentials);
+      const adapter = await loadDemoAuthAdapter();
+      if (!adapter) {
+        return { success: false, error: "Invalid credentials" };
+      }
+      const result = await adapter.login(credentials);
       if (result.success && result.user) {
         setUser(result.user);
       }
@@ -228,7 +276,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     setIsLoading(true);
     try {
-      const result = await demoAuthAdapter.register(data);
+      const adapter = await loadDemoAuthAdapter();
+      if (!adapter) {
+        return { success: false, error: "Use server registration endpoint" };
+      }
+      const result = await adapter.register(data);
       if (result.success) {
         refreshRegistrations();
       }
@@ -246,7 +298,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isServerMode) {
       return { success: false, error: "Unsupported in client context" };
     }
-    const res = await demoAuthAdapter.updateRegistrationStatus(
+    const adapter = await loadDemoAuthAdapter();
+    if (!adapter) {
+      return { success: false, error: "Unsupported in client context" };
+    }
+    const res = await adapter.updateRegistrationStatus(
       id,
       "approved",
       undefined,
@@ -266,7 +322,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isServerMode) {
       return { success: false, error: "Unsupported in client context" };
     }
-    const res = await demoAuthAdapter.updateRegistrationStatus(id, "rejected", reason);
+    const adapter = await loadDemoAuthAdapter();
+    if (!adapter) {
+      return { success: false, error: "Unsupported in client context" };
+    }
+    const res = await adapter.updateRegistrationStatus(id, "rejected", reason);
     if (res.success) {
       refreshRegistrations();
     }
@@ -275,24 +335,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const createInvitation = async (data: {
     studentId: string;
+    teacherId?: string;
     studentName: string;
-    targetRole: "student" | "parent";
+    targetRole: "student" | "parent" | "teacher";
     identifier: string;
   }): Promise<AccountInvitation> => {
     if (isServerMode) throw new Error("Unsupported in server mode");
-    const inv = await demoAuthAdapter.createAccountInvitation(data);
+    const adapter = await loadDemoAuthAdapter();
+    if (!adapter) throw new Error("Unsupported in server mode");
+    const inv = await adapter.createAccountInvitation(data);
     refreshInvitations();
     return inv;
   };
 
   const activateInvitation = async (
     invitationId: string,
-    tempPassword?: string
+    tempPassword?: string,
+    options?: { signIn?: boolean; requirePending?: boolean }
   ): Promise<{ success: boolean; user?: AuthUser; error?: string }> => {
     if (isServerMode) return { success: false, error: "Unsupported in server mode" };
-    const res = await demoAuthAdapter.activateAccountInvitation(invitationId, tempPassword);
-    if (res.success && res.user) {
+    const adapter = await loadDemoAuthAdapter();
+    if (!adapter) return { success: false, error: "Unsupported in server mode" };
+    const shouldSignIn = options?.signIn === true && user?.role !== "academy-admin";
+    const res = await adapter.activateAccountInvitation(invitationId, tempPassword, {
+      ...options,
+      signIn: shouldSignIn,
+    });
+    if (res.success && res.user && shouldSignIn) {
       setUser(res.user);
+    }
+    if (res.success) {
       refreshInvitations();
       refreshRegistrations();
     }
@@ -328,7 +400,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     setIsLoading(true);
     try {
-      await demoAuthAdapter.logout();
+      const adapter = await loadDemoAuthAdapter();
+      if (adapter) {
+        await adapter.logout();
+      }
       setUser(null);
       if (typeof window !== "undefined") {
         router.replace("/");
@@ -344,14 +419,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (isServerMode) {
       return { success: false, message: "Automatic recovery is unavailable. Contact the academy for manual identity verification.", isSimulated: false };
     }
-    return await demoAuthAdapter.requestPasswordReset(req);
+    const adapter = await loadDemoAuthAdapter();
+    if (!adapter) {
+      return { success: false, message: "Automatic recovery is unavailable. Contact the academy for manual identity verification.", isSimulated: false };
+    }
+    return await adapter.requestPasswordReset(req);
   };
 
   const quickSignInDemo = async (role: UserRole): Promise<AuthResult> => {
-    if (!allowDemoQuickSignIn) {
+    if (
+      process.env.NODE_ENV === "production" ||
+      process.env.NEXT_PUBLIC_AUTH_MODE === "server" ||
+      !allowDemoQuickSignIn
+    ) {
       return { success: false, error: "Invalid credentials" };
     }
-    const demo = DEMO_ACCOUNTS[role];
+    const accounts = await loadDemoAccounts();
+    const demo = accounts?.[role];
     if (!demo) {
       return { success: false, error: "Demo account not found for role" };
     }

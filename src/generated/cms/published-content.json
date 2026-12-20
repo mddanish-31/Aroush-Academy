@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "publishedVersion": 13,
-  "exportedAt": "2026-12-13T16:56:34.778Z",
-  "contentChecksum": "dc12cdca8567aee840187b3f4bd6c83503aa97b02fa21af580075f2dc36cb026",
+  "publishedVersion": 16,
+  "exportedAt": "2026-12-14T19:12:02.074Z",
+  "contentChecksum": "ee9cd520467970d5a36a0b83911e44a5c2e9beb5b4725ce73bf8c8ba3454af70",
   "pagesChecksum": "c1b2aab58b6ba7a8bf715e4d183310d3ff7417c8cf6b66242acf7ac87b3f6de2",
   "content": {
     "site": {
@@ -140,7 +140,7 @@
       "footerBadgeText": "Premier Coaching by Azhar Sir",
       "footer": {
         "footerHomeVisible": true,
-        "footerPublicPagesVisible": true,
+        "footerPublicPagesVisible": false,
         "illustrationUrl": "",
         "illustrationVisible": true,
         "illustrationWidthPx": 1200,
@@ -568,43 +568,43 @@
           "id": "feat-boards",
           "icon": "BookOpen",
           "title": "Rigorous Multi-Board Preparation",
-          "description": "Separate batches strictly mapped to ICSE, CBSE, and West Bengal Board curriculum standards, marking rubrics, and examination patterns.",
-          "visible": true
+          "visible": true,
+          "description": "Separate batches strictly mapped to ICSE, CBSE, and West Bengal Board curriculum standards, marking rubrics, and examination patterns."
         },
         {
           "id": "feat-faculty",
           "icon": "Users",
           "title": "Dedicated Subject Specialists",
-          "description": "No single teacher carries the entire syllabus. Sciences, Accounts, Economics, Mathematics, and Languages are led by individual subject specialists.",
-          "visible": true
+          "visible": true,
+          "description": "No single teacher carries the entire syllabus. Sciences, Accounts, Economics, Mathematics, and Languages are led by individual subject specialists."
         },
         {
           "id": "feat-maths",
           "icon": "Compass",
           "title": "Dual-Faculty Mathematics Routine",
-          "description": "Mathematics classes run three days a week with modules shared between two instructors, providing multiple pedagogical approaches to complex problem solving.",
-          "visible": true
+          "visible": true,
+          "description": "Mathematics classes run three days a week with modules shared between two instructors, providing multiple pedagogical approaches to complex problem solving."
         },
         {
           "id": "feat-tests",
           "icon": "CheckCircle2",
           "title": "Scheduled Monthly Mock Tests",
-          "description": "Full monthly examinations designed around board question papers identify conceptual gaps early with ample time to correct them.",
-          "visible": true
+          "visible": true,
+          "description": "Full monthly examinations designed around board question papers identify conceptual gaps early with ample time to correct them."
         },
         {
           "id": "feat-doubts",
           "icon": "HelpCircle",
           "title": "Dedicated In-Person Doubt Clearing",
-          "description": "Structured doubt-clearing sessions give students time to revisit questions from earlier lectures.",
-          "visible": true
+          "visible": true,
+          "description": "Structured doubt-clearing sessions give students time to revisit questions from earlier lectures."
         },
         {
           "id": "feat-transparency",
           "icon": "ClipboardCheck",
           "title": "Parent Transparency and Attendance Logs",
-          "description": "Transparent attendance records, test score updates, and monthly fee receipts keep parents consistently informed of their ward's academic standing.",
-          "visible": true
+          "visible": true,
+          "description": "Transparent attendance records, test score updates, and monthly fee receipts keep parents consistently informed of their ward's academic standing."
         }
       ],
       "faculty": [
@@ -683,26 +683,26 @@
         {
           "title": "Consultation & Assessment",
           "number": "01",
-          "description": "An in-person discussion with Azhar Sir evaluates current syllabus progress, school assessment scores, and board target areas.",
-          "visible": true
+          "visible": true,
+          "description": "An in-person discussion with Azhar Sir evaluates current syllabus progress, school assessment scores, and board target areas."
         },
         {
           "title": "Subject & Batch Mapping",
           "number": "02",
-          "description": "Students are placed into focused cohorts strictly partitioned by board curriculum standards: ICSE, CBSE, or West Bengal Board.",
-          "visible": true
+          "visible": true,
+          "description": "Students are placed into focused cohorts strictly partitioned by board curriculum standards: ICSE, CBSE, or West Bengal Board."
         },
         {
           "title": "Conceptual Lectures & Dual Maths",
           "number": "03",
-          "description": "Rigorous formula derivation, chapter understanding from subject specialists, and dual-instructor mathematics three days a week.",
-          "visible": true
+          "visible": true,
+          "description": "Rigorous formula derivation, chapter understanding from subject specialists, and dual-instructor mathematics three days a week."
         },
         {
           "title": "Monthly Mock Tests & Tracking",
           "number": "04",
-          "description": "Full board-pattern mock examinations identify weak areas with detailed paper evaluations and timely revision rounds.",
-          "visible": true
+          "visible": true,
+          "description": "Full board-pattern mock examinations identify weak areas with detailed paper evaluations and timely revision rounds."
         }
       ],
       "faqs": [

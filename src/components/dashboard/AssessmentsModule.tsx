@@ -18,81 +18,462 @@ import {
   BatchDefinition,
   SubjectEnrollment,
 } from "@/types";
-import {
-  SAMPLE_ASSESSMENTS,
-  SAMPLE_ISSUED_CERTIFICATES,
-  SAMPLE_BATCHES,
-} from "@/data/dashboardModulesData";
-import { SAMPLE_MOCK_EXAMS, SAMPLE_EXAM_RESULTS } from "@/data/mockExamData";
-import { SAMPLE_STUDENTS, SAMPLE_TEACHERS, SAMPLE_ENROLLMENTS } from "@/data/enrollmentFeeData";
+import type { AuthUser } from "@/lib/auth/authTypes";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ExamCertificateModal } from "./ExamCertificateModal";
 import {
+  buildScopedCertAuditList,
+  canAccessMockExam,
+  canConfigureAssessmentCert,
+  canEditAssessmentMarks,
+  canIssueCertificate,
+  canManageAssessment,
+  canManageAssessmentRole,
+  canRevokeCertificate,
+  canSubmitMockExamAttempt,
+  filterAssessmentsForRole,
+  filterIssuedCertificatesForRole,
+  filterMockExamsForRole,
   isAssessmentVisibleToStudent,
   isEligibleForCertificate,
+  isStudentEnrolledForAssessment,
+  resolveAuthorizedStudentId,
+  scopeAssessmentScoresForRole,
+  validateAssessmentMark,
 } from "@/lib/assessmentVisibility";
-import { useDemoStorage, DEMO_STORAGE_KEYS } from "@/lib/demoStorage";
-import {
-  recordCreate,
-  recordUpdate,
-  recordAuditEvent,
-} from "@/lib/auditService";
+import { useAuth } from "@/lib/auth/AuthContext";
+import { useWorkspace, useWorkspaceCapabilities } from "@/lib/workspace";
+import type { WorkspaceAcademicSnapshot } from "@/lib/workspace";
+import type * as DemoAssessmentBridge from "@/lib/workspace/demoAssessmentBridge";
+
+type AuditParam = Parameters<typeof DemoAssessmentBridge.recordAuditEvent>[0];
+type AuditTypedParam = Omit<AuditParam, "actionType">;
+
+function formatServerDate(value: string | null | undefined): string {
+  if (!value) return "Draft";
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value;
+  return parsed.toLocaleDateString("en-IN", {
+    timeZone: "Asia/Kolkata",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
 
 interface AssessmentsModuleProps {
   role: UserRole;
   currentTeacherId?: string;
+  currentTeacherName?: string;
   currentStudentId?: string;
+  currentStudentName?: string;
+  studentClassGrade?: string;
+  studentBoard?: string;
+  guardianName?: string;
+  allowedStudentIds?: string[];
 }
 
 export function AssessmentsModule({
   role,
   currentTeacherId = "tch-azhar",
+  currentTeacherName,
   currentStudentId = "std-101",
+  currentStudentName,
+  studentClassGrade,
+  studentBoard,
+  guardianName,
+  allowedStudentIds,
 }: AssessmentsModuleProps) {
-  
-  
-  
+  const { user: authUser, serverAuth } = useAuth();
+  const workspace = useWorkspace();
+  const caps = useWorkspaceCapabilities();
+  const isServerMode = caps.persistsToDatabase;
+  const isServerTeacher = isServerMode && role === "teacher";
+  const isServerAdminReadOnly = isServerMode && role === "academy-admin";
+
   const [activeTab, setActiveTab] = useState<"overview" | "tests" | "results" | "certificates">("overview");
 
-  
-  const [assessments, setAssessments] = useDemoStorage<AssessmentRecord[]>(
-    DEMO_STORAGE_KEYS.ASSESSMENTS,
-    SAMPLE_ASSESSMENTS
-  );
-  const [mockExams, setMockExams] = useDemoStorage<MockExam[]>(
-    DEMO_STORAGE_KEYS.MOCK_EXAMS,
-    SAMPLE_MOCK_EXAMS
-  );
-  const [, setExamResults] = useDemoStorage<ExamAttemptResult[]>(
-    DEMO_STORAGE_KEYS.EXAM_RESULTS,
-    SAMPLE_EXAM_RESULTS
-  );
-  const [issuedCertificates, setIssuedCertificates] = useDemoStorage<IssuedCertificateRecord[]>(
-    DEMO_STORAGE_KEYS.ISSUED_CERTIFICATES,
-    SAMPLE_ISSUED_CERTIFICATES
-  );
-  const [allowTeacherCertControl, setAllowTeacherCertControl] = useDemoStorage<boolean>(
-    DEMO_STORAGE_KEYS.TEACHER_CERT_PERMISSION,
-    true
-  );
-  const [students] = useDemoStorage<StudentProfile[]>(
-    DEMO_STORAGE_KEYS.STUDENTS,
-    SAMPLE_STUDENTS
-  );
-  const [faculty] = useDemoStorage<TeacherProfile[]>(
-    DEMO_STORAGE_KEYS.FACULTY,
-    SAMPLE_TEACHERS
-  );
-  const [batches] = useDemoStorage<BatchDefinition[]>(
-    DEMO_STORAGE_KEYS.BATCHES,
-    SAMPLE_BATCHES
-  );
-  const [enrollments] = useDemoStorage<SubjectEnrollment[]>(
-    DEMO_STORAGE_KEYS.ENROLLMENTS,
-    SAMPLE_ENROLLMENTS
-  );
+  const demoBridgeRef = useRef<typeof DemoAssessmentBridge | null>(null);
+  const [assessments, setAssessmentsState] = useState<AssessmentRecord[]>([]);
+  const [mockExams, setMockExamsState] = useState<MockExam[]>([]);
+  const [examResults, setExamResultsState] = useState<ExamAttemptResult[]>([]);
+  const [issuedCertificates, setIssuedCertificatesState] = useState<IssuedCertificateRecord[]>([]);
+  const [allowTeacherCertControl, setAllowTeacherCertControlState] = useState<boolean>(true);
+  const [students, setStudentsState] = useState<StudentProfile[]>([]);
+  const [faculty, setFacultyState] = useState<TeacherProfile[]>([]);
+  const [batches, setBatchesState] = useState<BatchDefinition[]>([]);
+  const [enrollments, setEnrollmentsState] = useState<SubjectEnrollment[]>([]);
+  const [serverBatchIdByAssessmentId, setServerBatchIdByAssessmentId] = useState<Record<string, string>>({});
+  const [serverRosterByBatchId, setServerRosterByBatchId] = useState<Record<string, { id: string; name: string; admissionNumber: string }[]>>({});
+  const [catalogSubjects, setCatalogSubjects] = useState<string[]>([]);
+  const [catalogClasses, setCatalogClasses] = useState<string[]>([]);
+  const [demoReady, setDemoReady] = useState<boolean>(isServerMode);
+  const [serverLoading, setServerLoading] = useState<boolean>(isServerMode);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverRevision, setServerRevision] = useState<number>(0);
+  const [serverSaving, setServerSaving] = useState<boolean>(false);
+  const [formBatchId, setFormBatchId] = useState<string>("");
+  const [confirmPublishExam, setConfirmPublishExam] = useState<AssessmentRecord | null>(null);
+
+  const assessmentsRef = useRef<AssessmentRecord[]>(assessments);
+  const mockExamsRef = useRef<MockExam[]>(mockExams);
+  const examResultsRef = useRef<ExamAttemptResult[]>(examResults);
+  const issuedCertificatesRef = useRef<IssuedCertificateRecord[]>(issuedCertificates);
+  const allowTeacherCertControlRef = useRef<boolean>(allowTeacherCertControl);
+
+  useEffect(() => {
+    assessmentsRef.current = assessments;
+  }, [assessments]);
+  useEffect(() => {
+    mockExamsRef.current = mockExams;
+  }, [mockExams]);
+  useEffect(() => {
+    examResultsRef.current = examResults;
+  }, [examResults]);
+  useEffect(() => {
+    issuedCertificatesRef.current = issuedCertificates;
+  }, [issuedCertificates]);
+  useEffect(() => {
+    allowTeacherCertControlRef.current = allowTeacherCertControl;
+  }, [allowTeacherCertControl]);
+
+  const setAssessments = useCallback((updater: React.SetStateAction<AssessmentRecord[]>) => {
+    const next = typeof updater === "function" ? updater(assessmentsRef.current) : updater;
+    assessmentsRef.current = next;
+    setAssessmentsState(next);
+    if (!isServerMode && demoBridgeRef.current) {
+      demoBridgeRef.current.saveDemoAssessmentKey(demoBridgeRef.current.DEMO_ASSESSMENT_KEYS.assessments, next);
+    }
+  }, [isServerMode]);
+
+  const setMockExams = useCallback((updater: React.SetStateAction<MockExam[]>) => {
+    const next = typeof updater === "function" ? updater(mockExamsRef.current) : updater;
+    mockExamsRef.current = next;
+    setMockExamsState(next);
+    if (!isServerMode && demoBridgeRef.current) {
+      demoBridgeRef.current.saveDemoAssessmentKey(demoBridgeRef.current.DEMO_ASSESSMENT_KEYS.mockExams, next);
+    }
+  }, [isServerMode]);
+
+  const setExamResults = useCallback((updater: React.SetStateAction<ExamAttemptResult[]>) => {
+    const next = typeof updater === "function" ? updater(examResultsRef.current) : updater;
+    examResultsRef.current = next;
+    setExamResultsState(next);
+    if (!isServerMode && demoBridgeRef.current) {
+      demoBridgeRef.current.saveDemoAssessmentKey(demoBridgeRef.current.DEMO_ASSESSMENT_KEYS.examResults, next);
+    }
+  }, [isServerMode]);
+
+  const setIssuedCertificates = useCallback((updater: React.SetStateAction<IssuedCertificateRecord[]>) => {
+    const next = typeof updater === "function" ? updater(issuedCertificatesRef.current) : updater;
+    issuedCertificatesRef.current = next;
+    setIssuedCertificatesState(next);
+    if (!isServerMode && demoBridgeRef.current) {
+      demoBridgeRef.current.saveDemoAssessmentKey(demoBridgeRef.current.DEMO_ASSESSMENT_KEYS.issuedCertificates, next);
+    }
+  }, [isServerMode]);
+
+  const setAllowTeacherCertControl = useCallback((updater: React.SetStateAction<boolean>) => {
+    const next = typeof updater === "function" ? updater(allowTeacherCertControlRef.current) : updater;
+    allowTeacherCertControlRef.current = next;
+    setAllowTeacherCertControlState(next);
+    if (!isServerMode && demoBridgeRef.current) {
+      demoBridgeRef.current.saveDemoAssessmentKey(demoBridgeRef.current.DEMO_ASSESSMENT_KEYS.allowTeacherCertControl, next);
+    }
+  }, [isServerMode]);
+
+  const recordCreate = useCallback((params: AuditTypedParam) => {
+    if (!isServerMode) demoBridgeRef.current?.recordCreate(params);
+  }, [isServerMode]);
+
+  const recordUpdate = useCallback((params: AuditTypedParam) => {
+    if (!isServerMode) demoBridgeRef.current?.recordUpdate(params);
+  }, [isServerMode]);
+
+  const recordAuditEvent = useCallback((params: AuditParam) => {
+    if (!isServerMode) demoBridgeRef.current?.recordAuditEvent(params);
+  }, [isServerMode]);
+
+  useEffect(() => {
+    if (
+      isServerMode ||
+      process.env.NODE_ENV === "production" ||
+      process.env.NEXT_PUBLIC_AUTH_MODE === "server"
+    ) {
+      return;
+    }
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+
+    const hydrate = (bridge: typeof DemoAssessmentBridge) => {
+      const bundle = bridge.loadDemoAssessmentBundle();
+      assessmentsRef.current = bundle.assessments;
+      mockExamsRef.current = bundle.mockExams;
+      examResultsRef.current = bundle.examResults;
+      issuedCertificatesRef.current = bundle.issuedCertificates;
+      allowTeacherCertControlRef.current = bundle.allowTeacherCertControl;
+      setAssessmentsState(bundle.assessments);
+      setMockExamsState(bundle.mockExams);
+      setExamResultsState(bundle.examResults);
+      setIssuedCertificatesState(bundle.issuedCertificates);
+      setAllowTeacherCertControlState(bundle.allowTeacherCertControl);
+      setStudentsState(bundle.students);
+      setFacultyState(bundle.faculty);
+      setBatchesState(bundle.batches);
+      setEnrollmentsState(bundle.enrollments);
+      setCatalogSubjects(bundle.subjects.map((s) => s.name).filter(Boolean));
+      setCatalogClasses(bundle.classes.map((c) => c.name).filter(Boolean));
+    };
+
+    void import("@/lib/workspace/demoAssessmentBridge").then((bridge) => {
+      if (!active) return;
+      demoBridgeRef.current = bridge;
+      hydrate(bridge);
+      setDemoReady(true);
+      unsubscribe = bridge.subscribeDemoAssessmentKeys(() => {
+        if (active) hydrate(bridge);
+      });
+    });
+
+    return () => {
+      active = false;
+      if (unsubscribe) unsubscribe();
+    };
+  }, [isServerMode]);
+
+  const applyServerSnapshot = useCallback((snap: WorkspaceAcademicSnapshot) => {
+    const batchMap = new Map(snap.batches.map((b) => [b.id, b]));
+    const rosterByBatch: Record<string, { id: string; name: string; admissionNumber: string }[]> = {};
+    const studentMap = new Map<string, StudentProfile>();
+    const enrollmentList: SubjectEnrollment[] = [];
+    const facultyMap = new Map<string, TeacherProfile>();
+
+    const mappedBatches: BatchDefinition[] = snap.batches.map((b) => {
+      if (b.teacherId && !facultyMap.has(b.teacherId)) {
+        facultyMap.set(b.teacherId, {
+          id: b.teacherId,
+          name: b.teacherName || "Faculty",
+          assignedSubjects: b.subjectName ? [b.subjectName] : [],
+          batches: [b.name],
+          email: "",
+          status: "active",
+        });
+      }
+      return {
+        id: b.id,
+        name: b.name,
+        subject: b.subjectName || "General",
+        classGrade: b.className || "All Classes",
+        board: b.boardName || undefined,
+        teacherId: b.teacherId || "",
+        teacherName: b.teacherName || "Faculty",
+        capacity: 0,
+        enrolledCount: 0,
+        schedule: "",
+        monthlyFee: 0,
+        status: b.status === "upcoming" ? "upcoming" : "active",
+      };
+    });
+
+    if (role === "teacher" && currentTeacherId && !facultyMap.has(currentTeacherId)) {
+      facultyMap.set(currentTeacherId, {
+        id: currentTeacherId,
+        name: currentTeacherName || "Teacher",
+        assignedSubjects: [],
+        batches: [],
+        email: "",
+        status: "active",
+      });
+    }
+
+    const rawRosters = snap.batchRosters && snap.batchRosters.length > 0
+      ? snap.batchRosters
+      : snap.selectedBatch
+        ? snap.roster.map((r) => ({ ...r, batchId: snap.selectedBatch as string }))
+        : [];
+
+    for (const row of rawRosters) {
+      if (!rosterByBatch[row.batchId]) rosterByBatch[row.batchId] = [];
+      rosterByBatch[row.batchId].push({
+        id: row.id,
+        name: row.name,
+        admissionNumber: row.admissionNumber,
+      });
+      const batch = batchMap.get(row.batchId);
+      if (!studentMap.has(row.id)) {
+        const boardRaw = batch?.boardName || "ICSE";
+        const normalizedBoard: "ICSE" | "CBSE" | "West Bengal Board" =
+          boardRaw === "CBSE" || boardRaw === "West Bengal Board" ? boardRaw : "ICSE";
+        studentMap.set(row.id, {
+          id: row.id,
+          name: row.name,
+          classGrade: batch?.className || "General",
+          board: normalizedBoard,
+          guardianName: "-",
+          guardianPhone: "",
+          joiningDate: "",
+          studentStatus: "active",
+        });
+      }
+      enrollmentList.push({
+        id: `${row.batchId}:${row.id}`,
+        studentId: row.id,
+        studentName: row.name,
+        classGrade: batch?.className || "General",
+        subjectId: batch?.subjectId || undefined,
+        subjectName: batch?.subjectName || "General",
+        teacherId: batch?.teacherId || "",
+        teacherName: batch?.teacherName || "Faculty",
+        batchName: batch?.name || row.batchId,
+        batchId: row.batchId,
+        enrollmentDate: "",
+        monthlyFeeAmount: 0,
+        status: "active",
+      });
+    }
+
+    if ((role === "student" || role === "parent") && currentStudentId) {
+      const boardRaw = studentBoard || snap.batches[0]?.boardName || "ICSE";
+      const normalizedBoard: "ICSE" | "CBSE" | "West Bengal Board" =
+        boardRaw === "CBSE" || boardRaw === "West Bengal Board" ? boardRaw : "ICSE";
+      if (!studentMap.has(currentStudentId)) {
+        studentMap.set(currentStudentId, {
+          id: currentStudentId,
+          name: currentStudentName || "Student",
+          classGrade: studentClassGrade || snap.batches[0]?.className || "General",
+          board: normalizedBoard,
+          guardianName: guardianName || "-",
+          guardianPhone: "",
+          joiningDate: "",
+          studentStatus: "active",
+        });
+      }
+      for (const b of snap.batches) {
+        enrollmentList.push({
+          id: `${b.id}:${currentStudentId}`,
+          studentId: currentStudentId,
+          studentName: currentStudentName || "Student",
+          classGrade: b.className || "General",
+          subjectId: b.subjectId || undefined,
+          subjectName: b.subjectName || "General",
+          teacherId: b.teacherId || "",
+          teacherName: b.teacherName || "Faculty",
+          batchName: b.name,
+          batchId: b.id,
+          enrollmentDate: "",
+          monthlyFeeAmount: 0,
+          status: "active",
+        });
+      }
+    }
+
+    const batchIdByAssessment: Record<string, string> = {};
+    const marksByAssessment = new Map<string, typeof snap.marks>();
+    for (const m of snap.marks) {
+      const list = marksByAssessment.get(m.assessmentId) ?? [];
+      list.push(m);
+      marksByAssessment.set(m.assessmentId, list);
+    }
+
+    const mappedAssessments: AssessmentRecord[] = snap.assessments.map((a) => {
+      batchIdByAssessment[a.id] = a.batchId;
+      const b = batchMap.get(a.batchId);
+      const aMarks = marksByAssessment.get(a.id) ?? [];
+      return {
+        id: a.id,
+        title: a.title,
+        subject: b?.subjectName || "General",
+        batch: b?.name || a.batchId,
+        classGrade: b?.className || "General",
+        date: formatServerDate(a.publishedAt),
+        totalMarks: a.maxMarks,
+        teacherId: b?.teacherId || "",
+        type: "regular-class-test",
+        status: a.status === "published" ? "published" : "draft",
+        certificatePolicy: { enabled: false, minPercentage: 75, certificateType: "merit" },
+        studentScores: aMarks.map((m) => ({
+          studentId: m.studentId,
+          studentName: studentMap.get(m.studentId)?.name || "Student",
+          marksObtained: m.marks,
+          status: "evaluated",
+        })),
+      };
+    });
+
+    setServerBatchIdByAssessmentId(batchIdByAssessment);
+    setServerRosterByBatchId(rosterByBatch);
+    setBatchesState(mappedBatches);
+    setCatalogSubjects(
+      Array.from(
+        new Set(
+          [
+            ...(snap.catalog?.subjects.map((s) => s.name) ?? []),
+            ...snap.batches.map((b) => b.subjectName),
+          ].filter((v): v is string => Boolean(v && v.trim()))
+        )
+      )
+    );
+    setCatalogClasses(
+      Array.from(
+        new Set(
+          [
+            ...(snap.catalog?.classes.map((c) => c.name) ?? []),
+            ...snap.batches.map((b) => b.className),
+          ].filter((v): v is string => Boolean(v && v.trim()))
+        )
+      )
+    );
+    setStudentsState(Array.from(studentMap.values()));
+    setFacultyState(Array.from(facultyMap.values()));
+    setEnrollmentsState(enrollmentList);
+    setAssessmentsState(mappedAssessments);
+    assessmentsRef.current = mappedAssessments;
+    setMockExamsState([]);
+    setExamResultsState([]);
+    setIssuedCertificatesState([]);
+  }, [role, currentTeacherId, currentTeacherName, currentStudentId, currentStudentName, studentClassGrade, studentBoard, guardianName]);
+
+  useEffect(() => {
+    if (!isServerMode) return;
+    const controller = new AbortController();
+    let active = true;
+
+    void Promise.resolve().then(() => {
+      if (!active || controller.signal.aborted) return;
+      if ((role === "student" || role === "parent") && !currentStudentId) {
+        setServerLoading(false);
+        setServerError(null);
+        setAssessmentsState([]);
+        return;
+      }
+      setServerLoading(true);
+      setServerError(null);
+      void workspace.readAcademic({
+        studentId: role === "parent" ? currentStudentId : undefined,
+        signal: controller.signal,
+      }).then((res) => {
+        if (!active || controller.signal.aborted) return;
+        if (!res.ok) {
+          setServerError(res.error || "Unable to load assessment records.");
+          setServerLoading(false);
+          return;
+        }
+        applyServerSnapshot(res.data);
+        setServerLoading(false);
+      }).catch(() => {
+        if (!active || controller.signal.aborted) return;
+        setServerError("Unable to load assessment records.");
+        setServerLoading(false);
+      });
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [isServerMode, role, currentStudentId, workspace, serverRevision, applyServerSnapshot]);
 
   
   const [filterSubject, setFilterSubject] = useState<string>("all");
@@ -116,20 +497,10 @@ export function AssessmentsModule({
   const [activeCertIsIssued, setActiveCertIsIssued] = useState<boolean>(false);
 
   
-  const targetStudentId = useMemo(() => {
-    if (role === "student" || role === "parent") return currentStudentId;
-    return inspectedStudentId;
-  }, [role, currentStudentId, inspectedStudentId]);
-
-  const targetStudent = useMemo(() => {
-    if (!targetStudentId) return null;
-    return students.find((s) => s.id === targetStudentId) || null;
-  }, [students, targetStudentId]);
-
-  
   const currentTeacher = useMemo(() => {
-    return faculty.find((t) => t.id === currentTeacherId) || faculty[0] || null;
-  }, [faculty, currentTeacherId]);
+    if (role !== "teacher") return null;
+    return faculty.find((t) => t.id === currentTeacherId) || null;
+  }, [faculty, role, currentTeacherId]);
 
   
   const teacherEnrollments = useMemo(() => {
@@ -147,12 +518,106 @@ export function AssessmentsModule({
     return students;
   }, [students, role, teacherEnrollments]);
 
+  const teacherBatches = useMemo(() => {
+    if (role === "teacher") {
+      return batches.filter((b) => b.teacherId === currentTeacherId);
+    }
+    return batches;
+  }, [batches, role, currentTeacherId]);
+
+  const workspaceSubjectOptions = useMemo(() => {
+    const combined = Array.from(
+      new Set(
+        [
+          ...catalogSubjects,
+          ...batches.map((b) => b.subject),
+          ...assessments.map((a) => a.subject),
+        ].filter((v): v is string => Boolean(v && v.trim() && v !== "General"))
+      )
+    );
+    return combined;
+  }, [catalogSubjects, batches, assessments]);
+
+  const workspaceClassOptions = useMemo(() => {
+    const combined = Array.from(
+      new Set(
+        [
+          ...catalogClasses,
+          ...batches.map((b) => b.classGrade),
+        ].filter((v): v is string => Boolean(v && v.trim() && v !== "All Classes" && v !== "General"))
+      )
+    );
+    return combined;
+  }, [catalogClasses, batches]);
+
+  const activeServerTeacherBatches = useMemo(
+    () => teacherBatches.filter((b) => b.status === "active"),
+    [teacherBatches]
+  );
+
+  const effectiveFormBatchId = useMemo(
+    () =>
+      formBatchId && activeServerTeacherBatches.some((b) => b.id === formBatchId)
+        ? formBatchId
+        : activeServerTeacherBatches[0]?.id ?? "",
+    [activeServerTeacherBatches, formBatchId]
+  );
+
+  const effectiveAuthUser = useMemo<AuthUser | null>(() => {
+    if (!isServerMode) return authUser;
+    if (serverAuth.status !== "authenticated") return null;
+    const identity = serverAuth.user;
+    return {
+      id: identity.id,
+      name: identity.name,
+      identifier: identity.identifier,
+      role: identity.role,
+      createdAt: "",
+      profileId: identity.profile?.id,
+      linkedStudentId: identity.role === "student" ? identity.profile?.id : undefined,
+      linkedStudentIds: identity.role === "parent" ? identity.children.map((c) => c.id) : undefined,
+    };
+  }, [isServerMode, authUser, serverAuth]);
+
+  const targetStudentId = useMemo(() => {
+    if (role === "student" || role === "parent") {
+      return resolveAuthorizedStudentId(role, currentStudentId, effectiveAuthUser, allowedStudentIds);
+    }
+    if (role === "teacher") {
+      return teacherStudents.some((s) => s.id === inspectedStudentId)
+        ? inspectedStudentId
+        : teacherStudents[0]?.id || null;
+    }
+    if (role === "academy-admin") {
+      return students.some((s) => s.id === inspectedStudentId)
+        ? inspectedStudentId
+        : students[0]?.id || null;
+    }
+    return inspectedStudentId || null;
+  }, [role, currentStudentId, effectiveAuthUser, allowedStudentIds, teacherStudents, students, inspectedStudentId]);
+
+  const targetStudent = useMemo(() => {
+    if (!targetStudentId) return null;
+    return students.find((s) => s.id === targetStudentId) || null;
+  }, [students, targetStudentId]);
+
+  const scopeParams = useMemo(
+    () => ({
+      role,
+      teacherId: currentTeacherId,
+      targetStudent,
+      enrollments,
+      batches,
+      allowEnrolledBatchClass: isServerMode,
+    }),
+    [role, currentTeacherId, targetStudent, enrollments, batches, isServerMode]
+  );
+
   
-  const canTeacherConfigureCert = useMemo(() => {
-    if (role === "academy-admin") return true;
-    if (role === "teacher") return Boolean(allowTeacherCertControl);
-    return false;
-  }, [role, allowTeacherCertControl]);
+  const canTeacherConfigureCert = useMemo(
+    () => canConfigureAssessmentCert(role, allowTeacherCertControl),
+    [role, allowTeacherCertControl]
+  );
 
   
   
@@ -207,12 +672,39 @@ export function AssessmentsModule({
   
   
   const [isRecordModalOpen, setIsRecordModalOpen] = useState<boolean>(false);
-  const [recordExamId, setRecordExamId] = useState<string>(assessments[0]?.id || "exam-1");
+  const [recordExamId, setRecordExamId] = useState<string>(assessments[0]?.id || "");
   const [recordStudentId, setRecordStudentId] = useState<string>(() => teacherStudents[0]?.id || students[0]?.id || "");
   const [recordMarksInput, setRecordMarksInput] = useState<string>("45");
   const [recordFeedbackInput, setRecordFeedbackInput] = useState<string>("");
   const [recordStatusInput, setRecordStatusInput] = useState<"evaluated" | "absent" | "pending">("evaluated");
   const [recordError, setRecordError] = useState<string | null>(null);
+
+  const serverDraftAssessments = useMemo(
+    () =>
+      assessments.filter(
+        (ex) => ex.status === "draft" && (role !== "teacher" || ex.teacherId === currentTeacherId)
+      ),
+    [assessments, role, currentTeacherId]
+  );
+
+  const effectiveRecordExamId = useMemo(() => {
+    if (!isServerMode) return recordExamId;
+    return recordExamId && serverDraftAssessments.some((ex) => ex.id === recordExamId)
+      ? recordExamId
+      : serverDraftAssessments[0]?.id ?? "";
+  }, [isServerMode, recordExamId, serverDraftAssessments]);
+
+  const effectiveRecordRoster = useMemo(() => {
+    const bId = serverBatchIdByAssessmentId[effectiveRecordExamId];
+    return bId ? (serverRosterByBatchId[bId] ?? []) : [];
+  }, [effectiveRecordExamId, serverBatchIdByAssessmentId, serverRosterByBatchId]);
+
+  const effectiveRecordStudentId = useMemo(() => {
+    if (!isServerMode) return recordStudentId;
+    return recordStudentId && effectiveRecordRoster.some((s) => s.id === recordStudentId)
+      ? recordStudentId
+      : effectiveRecordRoster[0]?.id ?? "";
+  }, [isServerMode, recordStudentId, effectiveRecordRoster]);
 
   
   
@@ -242,6 +734,7 @@ export function AssessmentsModule({
         setIsConfirmRevokeOpen(false);
         setIsConfirmStartOpen(false);
         setIsConfirmSubmitOpen(false);
+        setConfirmPublishExam(null);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
@@ -251,34 +744,31 @@ export function AssessmentsModule({
   
   
   
-  const visibleAssessments = useMemo(() => {
-    return assessments.filter((exam) => {
-      
-      if (role === "teacher") {
-        
-        
-        if (exam.teacherId !== currentTeacherId && !currentTeacher?.assignedSubjects.includes(exam.subject)) {
-          return false;
-        }
-      } else if (role === "student" || role === "parent") {
-        if (!isAssessmentVisibleToStudent(exam, targetStudent, enrollments)) {
-          return false;
-        }
-      }
+  const roleAssessments = useMemo(
+    () => filterAssessmentsForRole(assessments, scopeParams),
+    [assessments, scopeParams]
+  );
 
-      
+  const visibleIssuedCertificates = useMemo(
+    () => filterIssuedCertificatesForRole(issuedCertificates, assessments, scopeParams),
+    [issuedCertificates, assessments, scopeParams]
+  );
+
+  const visibleMockExams = useMemo(
+    () => filterMockExamsForRole(mockExams, scopeParams),
+    [mockExams, scopeParams]
+  );
+
+  const visibleAssessments = useMemo(() => {
+    return roleAssessments.filter((exam) => {
       if (filterSubject !== "all" && exam.subject !== filterSubject) return false;
 
-      
       if (filterBatch !== "all" && exam.batch !== filterBatch) return false;
 
-      
       if (filterType !== "all" && (exam.type || "regular-class-test") !== filterType) return false;
 
-      
       if (filterStatus !== "all" && (exam.status || "published") !== filterStatus) return false;
 
-      
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesTitle = exam.title.toLowerCase().includes(q);
@@ -289,7 +779,7 @@ export function AssessmentsModule({
 
       return true;
     });
-  }, [assessments, role, currentTeacherId, currentTeacher, targetStudent, enrollments, filterSubject, filterBatch, filterType, filterStatus, searchQuery]);
+  }, [roleAssessments, filterSubject, filterBatch, filterType, filterStatus, searchQuery]);
 
   
   
@@ -308,19 +798,9 @@ export function AssessmentsModule({
       (a) => a.status === "draft" || a.status === "completed"
     ).length;
 
-    const activeIssuedCount = issuedCertificates.filter((c) => {
-      if (c.status !== "issued") return false;
-      if (role === "student" || role === "parent") {
-        if (!targetStudent || c.studentId !== targetStudent.id) return false;
-        const exam = assessments.find((a) => a.id === c.assessmentId);
-        return exam ? isAssessmentVisibleToStudent(exam, targetStudent, enrollments) : false;
-      }
-      if (role === "teacher") {
-        const matchingExam = assessments.find((a) => a.id === c.assessmentId);
-        return matchingExam ? matchingExam.teacherId === currentTeacherId : true;
-      }
-      return true;
-    }).length;
+    const activeIssuedCount = visibleIssuedCertificates.filter(
+      (c) => c.status === "issued"
+    ).length;
 
     return {
       totalAssessments,
@@ -328,7 +808,7 @@ export function AssessmentsModule({
       pendingPublicationCount,
       activeIssuedCount,
     };
-  }, [visibleAssessments, issuedCertificates, role, targetStudent, enrollments, assessments, currentTeacherId]);
+  }, [visibleAssessments, visibleIssuedCertificates]);
 
   
   
@@ -357,24 +837,17 @@ export function AssessmentsModule({
       issuedCertificate?: IssuedCertificateRecord;
     }> = [];
 
-    assessments.forEach((exam) => {
-      if (role === "student" || role === "parent") {
-        if (!isAssessmentVisibleToStudent(exam, targetStudent, enrollments)) return;
-      } else if (role === "teacher") {
-        if (exam.teacherId !== currentTeacherId && !currentTeacher?.assignedSubjects.includes(exam.subject)) {
-          return;
-        }
-      }
-
+    roleAssessments.forEach((exam) => {
       if (filterSubject !== "all" && exam.subject !== filterSubject) return;
 
-      const scoreEntry = exam.studentScores.find((sc) => sc.studentId === targetStudent.id);
+      const scopedScores = scopeAssessmentScoresForRole(exam, scopeParams);
+      const scoreEntry = scopedScores.find((sc) => sc.studentId === targetStudent.id);
       if (scoreEntry && scoreEntry.status === "evaluated") {
         const pct = exam.totalMarks > 0 ? Math.round((scoreEntry.marksObtained / exam.totalMarks) * 100) : 0;
         const certPolicy = exam.certificatePolicy || { enabled: false, minPercentage: 75 };
         const isEligible = isEligibleForCertificate(exam, scoreEntry.marksObtained);
 
-        const issuedCert = issuedCertificates.find(
+        const issuedCert = visibleIssuedCertificates.find(
           (c) => c.assessmentId === exam.id && c.studentId === targetStudent.id && c.status === "issued"
         );
 
@@ -409,7 +882,7 @@ export function AssessmentsModule({
     });
 
     return records;
-  }, [assessments, role, currentTeacherId, currentTeacher, filterSubject, targetStudent, enrollments, issuedCertificates, faculty]);
+  }, [roleAssessments, scopeParams, filterSubject, targetStudent, visibleIssuedCertificates, faculty]);
 
   
   const resultsSummary = useMemo(() => {
@@ -456,70 +929,31 @@ export function AssessmentsModule({
   
   
   const certificateAssessments = useMemo(() => {
-    return assessments.filter((exam) => {
-      if (!exam.certificatePolicy?.enabled) return false;
-      if (role === "student" || role === "parent") {
-        return isAssessmentVisibleToStudent(exam, targetStudent, enrollments);
-      }
-      if (role === "teacher" && exam.teacherId !== currentTeacherId) return false;
-      return true;
-    });
-  }, [assessments, role, currentTeacherId, targetStudent, enrollments]);
+    return roleAssessments.filter((exam) => Boolean(exam.certificatePolicy?.enabled));
+  }, [roleAssessments]);
 
   const [selectedCertAssessmentId, setSelectedCertAssessmentId] = useState<string>(
-    certificateAssessments[0]?.id || "exam-4"
+    certificateAssessments[0]?.id || ""
   );
 
   const activeCertAssessment = useMemo(() => {
-    return assessments.find((a) => a.id === selectedCertAssessmentId) || certificateAssessments[0] || assessments[0];
-  }, [assessments, selectedCertAssessmentId, certificateAssessments]);
+    return (
+      certificateAssessments.find((a) => a.id === selectedCertAssessmentId) ||
+      certificateAssessments[0] ||
+      null
+    );
+  }, [selectedCertAssessmentId, certificateAssessments]);
 
-  const certAuditList = useMemo(() => {
-    if (!activeCertAssessment || !activeCertAssessment.certificatePolicy?.enabled) {
-      return [];
-    }
-    if (
-      (role === "student" || role === "parent") &&
-      !isAssessmentVisibleToStudent(activeCertAssessment, targetStudent, enrollments)
-    ) {
-      return [];
-    }
-
-    return activeCertAssessment.studentScores.map((score) => {
-      const student = students.find((s) => s.id === score.studentId) || {
-        id: score.studentId,
-        name: score.studentName,
-        classGrade: activeCertAssessment.classGrade,
-        board: "ICSE",
-      };
-
-      const pct = activeCertAssessment.totalMarks > 0
-        ? Math.round((score.marksObtained / activeCertAssessment.totalMarks) * 100)
-        : 0;
-      const isEligible =
-        score.status === "evaluated" &&
-        isEligibleForCertificate(activeCertAssessment, score.marksObtained);
-
-      const issuedCert = issuedCertificates.find(
-        (c) => c.assessmentId === activeCertAssessment.id && c.studentId === score.studentId && c.status === "issued"
-      );
-
-      const revokedCert = issuedCertificates.find(
-        (c) => c.assessmentId === activeCertAssessment.id && c.studentId === score.studentId && c.status === "revoked"
-      );
-
-      return {
-        student,
-        marksObtained: score.marksObtained,
-        totalMarks: activeCertAssessment.totalMarks,
-        percentage: pct,
-        isEligible,
-        status: score.status,
-        issuedCert,
-        revokedCert,
-      };
-    });
-  }, [activeCertAssessment, issuedCertificates, students, role, targetStudent, enrollments]);
+  const certAuditList = useMemo(
+    () =>
+      buildScopedCertAuditList(
+        activeCertAssessment,
+        visibleIssuedCertificates,
+        students,
+        scopeParams
+      ),
+    [activeCertAssessment, visibleIssuedCertificates, students, scopeParams]
+  );
 
   
   
@@ -531,6 +965,10 @@ export function AssessmentsModule({
     percentage: number;
   }) => {
     if (!activeCertAssessment) return;
+    if (!canIssueCertificate(role, activeCertAssessment, currentTeacherId, allowTeacherCertControl)) {
+      showToast("Permission denied: You are not authorized to issue certificates for this assessment.");
+      return;
+    }
     setPendingIssueCandidate({
       assessment: activeCertAssessment,
       ...candidate,
@@ -540,30 +978,55 @@ export function AssessmentsModule({
 
   const handleConfirmIssueCertificate = () => {
     if (!pendingIssueCandidate) return;
-    const { assessment, student, marksObtained, totalMarks, percentage } = pendingIssueCandidate;
-
-    if (assessment.status !== "published") {
-      showToast("Certificates can only be issued for published assessments.");
+    const { assessment, student } = pendingIssueCandidate;
+    const liveAssessment = assessments.find((a) => a.id === assessment.id);
+    if (!liveAssessment) {
+      showToast("Assessment not found.");
       setIsConfirmIssueOpen(false);
+      setPendingIssueCandidate(null);
       return;
     }
+    if (!canIssueCertificate(role, liveAssessment, currentTeacherId, allowTeacherCertControl)) {
+      showToast("Permission denied: You are not authorized to issue certificates for this assessment.");
+      setIsConfirmIssueOpen(false);
+      setPendingIssueCandidate(null);
+      return;
+    }
+    const liveScore = liveAssessment.studentScores.find((sc) => sc.studentId === student.id);
+    if (
+      !liveScore ||
+      liveScore.status !== "evaluated" ||
+      !isEligibleForCertificate(liveAssessment, liveScore.marksObtained)
+    ) {
+      showToast("Student is not eligible for a certificate on this assessment.");
+      setIsConfirmIssueOpen(false);
+      setPendingIssueCandidate(null);
+      return;
+    }
+    const liveTotalMarks = liveAssessment.totalMarks;
+    const liveMarksObtained = liveScore.marksObtained;
+    const livePercentage =
+      liveTotalMarks > 0 ? Math.round((liveMarksObtained / liveTotalMarks) * 100) : 0;
 
     
     const alreadyIssued = issuedCertificates.some(
-      (c) => c.assessmentId === assessment.id && c.studentId === student.id && c.status === "issued"
+      (c) => c.assessmentId === liveAssessment.id && c.studentId === student.id && c.status === "issued"
     );
     if (alreadyIssued) {
       showToast(`A certificate has already been issued to ${student.name} for this assessment.`);
       setIsConfirmIssueOpen(false);
+      setPendingIssueCandidate(null);
       return;
     }
 
-    const certPolicy = assessment.certificatePolicy;
-    const certNum = `AA-2026-${assessment.subject.slice(0, 3).toUpperCase()}-${student.id.replace("std-", "")}-${Date.now().toString().slice(-4)}`;
-    const teacher = faculty.find((t) => t.id === assessment.teacherId) || currentTeacher;
+    const certPolicy = liveAssessment.certificatePolicy;
+    const certNum = `AA-2026-${liveAssessment.subject.slice(0, 3).toUpperCase()}-${student.id.replace("std-", "")}-${Date.now().toString().slice(-4)}`;
+    const teacher = faculty.find((t) => t.id === liveAssessment.teacherId) || currentTeacher;
+    const actorDisplayName =
+      role === "academy-admin" ? "Academy Administrator" : currentTeacher?.name || "Authorized Faculty";
 
     const newCert: IssuedCertificateRecord = {
-      id: `cert-${assessment.id}-${student.id}-${Date.now()}`,
+      id: `cert-${liveAssessment.id}-${student.id}-${Date.now()}`,
       certificateNumber: certNum,
       certificateType: certPolicy?.certificateType || "merit",
       title: certPolicy?.certificateTitle || "Certificate of Academic Distinction",
@@ -571,18 +1034,18 @@ export function AssessmentsModule({
       studentName: student.name,
       classGrade: student.classGrade,
       board: student.board,
-      subject: assessment.subject,
-      assessmentId: assessment.id,
-      assessmentName: assessment.title,
-      assessmentDate: assessment.date,
-      scoreObtained: marksObtained,
-      totalMarks,
-      percentage,
-      criteriaMet: `Scored ${percentage}% (Configured Policy Requirement: ≥ ${certPolicy?.minPercentage || 75}%)`,
+      subject: liveAssessment.subject,
+      assessmentId: liveAssessment.id,
+      assessmentName: liveAssessment.title,
+      assessmentDate: liveAssessment.date,
+      scoreObtained: liveMarksObtained,
+      totalMarks: liveTotalMarks,
+      percentage: livePercentage,
+      criteriaMet: `Scored ${livePercentage}% (Configured Policy Requirement: >= ${certPolicy?.minPercentage || 75}%)`,
       issuedDate: new Date().toISOString().split("T")[0],
-      issuedBy: role === "academy-admin" ? "Directorate of Examinations" : currentTeacher.name,
+      issuedBy: role === "academy-admin" ? "Directorate of Examinations" : actorDisplayName,
       issuedByRole: role,
-      facultyName: teacher.name,
+      facultyName: teacher?.name || actorDisplayName,
       status: "issued",
     };
 
@@ -592,8 +1055,8 @@ export function AssessmentsModule({
       action: "Issue Examination Certificate",
       type: "enrollment",
       target: `${student.name} · ${certNum}`,
-      details: `Issued academic certificate #${certNum} to ${student.name} for ${assessment.title} (Score: ${percentage}%). Issued by: ${newCert.issuedBy}.`,
-      performedBy: role === "academy-admin" ? "Academy Administrator" : currentTeacher.name,
+      details: `Issued academic certificate #${certNum} to ${student.name} for ${liveAssessment.title} (Score: ${livePercentage}%). Issued by: ${newCert.issuedBy}.`,
+      performedBy: actorDisplayName,
       actorRole: role,
       entityType: "certificate",
       entityId: newCert.id,
@@ -608,6 +1071,11 @@ export function AssessmentsModule({
   };
 
   const handleOpenRevokeConfirm = (cert: IssuedCertificateRecord) => {
+    const liveExam = assessments.find((a) => a.id === cert.assessmentId);
+    if (!canRevokeCertificate(role, liveExam, currentTeacherId, allowTeacherCertControl)) {
+      showToast("Permission denied: You are not authorized to revoke this certificate.");
+      return;
+    }
     setPendingRevokeCert(cert);
     setRevokeReasonInput("Administrative score adjustment / Faculty review");
     setIsConfirmRevokeOpen(true);
@@ -615,14 +1083,29 @@ export function AssessmentsModule({
 
   const handleConfirmRevoke = () => {
     if (!pendingRevokeCert) return;
+    const liveCert = issuedCertificates.find((c) => c.id === pendingRevokeCert.id);
+    if (!liveCert || liveCert.status !== "issued") {
+      setIsConfirmRevokeOpen(false);
+      setPendingRevokeCert(null);
+      return;
+    }
+    const liveExam = assessments.find((a) => a.id === liveCert.assessmentId);
+    if (!canRevokeCertificate(role, liveExam, currentTeacherId, allowTeacherCertControl)) {
+      showToast("Permission denied: You are not authorized to revoke this certificate.");
+      setIsConfirmRevokeOpen(false);
+      setPendingRevokeCert(null);
+      return;
+    }
+    const actorDisplayName =
+      role === "academy-admin" ? "Academy Administrator" : currentTeacher?.name || "Authorized Faculty";
     setIssuedCertificates((prev) =>
       prev.map((c) =>
-        c.id === pendingRevokeCert.id
+        c.id === liveCert.id
           ? {
               ...c,
               status: "revoked",
               revokedDate: new Date().toISOString().split("T")[0],
-              revokedBy: role === "academy-admin" ? "Academy Administrator" : (currentTeacher ? currentTeacher.name : "Teacher"),
+              revokedBy: actorDisplayName,
               revocationReason: revokeReasonInput.trim() || "Policy correction",
             }
           : c
@@ -633,12 +1116,12 @@ export function AssessmentsModule({
       action: "Revoke Examination Certificate",
       actionType: "CANCEL",
       type: "enrollment",
-      target: `${pendingRevokeCert.studentName} · ${pendingRevokeCert.certificateNumber}`,
-      details: `Revoked certificate #${pendingRevokeCert.certificateNumber} for ${pendingRevokeCert.studentName}. Reason: ${revokeReasonInput.trim() || "Policy correction"}.`,
-      performedBy: role === "academy-admin" ? "Academy Administrator" : (currentTeacher ? currentTeacher.name : "Teacher"),
+      target: `${liveCert.studentName} · ${liveCert.certificateNumber}`,
+      details: `Revoked certificate #${liveCert.certificateNumber} for ${liveCert.studentName}. Reason: ${revokeReasonInput.trim() || "Policy correction"}.`,
+      performedBy: actorDisplayName,
       actorRole: role,
       entityType: "certificate",
-      entityId: pendingRevokeCert.id,
+      entityId: liveCert.id,
       outcome: "SUCCESS",
       changedFields: ["status", "revocationReason"],
       diff: [{ fieldName: "status", before: "issued", after: "revoked" }],
@@ -646,18 +1129,20 @@ export function AssessmentsModule({
     });
 
     setIsConfirmRevokeOpen(false);
-    showToast(`Revoked certificate ${pendingRevokeCert.certificateNumber}. Status updated to Revoked.`);
+    showToast(`Revoked certificate ${liveCert.certificateNumber}. Status updated to Revoked.`);
     setPendingRevokeCert(null);
   };
 
   const handlePreviewCertificateModal = (cert: IssuedCertificateRecord | AcademicCertificateData, isIssued = true) => {
+    const certAssessmentId = "assessmentId" in cert ? cert.assessmentId : undefined;
+    const exam = certAssessmentId
+      ? assessments.find((a) => a.id === certAssessmentId)
+      : assessments.find((a) => a.title === cert.assessmentName && a.subject === cert.subject);
     if (role === "student" || role === "parent") {
       if (!targetStudent || cert.studentId !== targetStudent.id) return;
-      const certAssessmentId = "assessmentId" in cert ? cert.assessmentId : undefined;
-      const exam = certAssessmentId
-        ? assessments.find((a) => a.id === certAssessmentId)
-        : assessments.find((a) => a.title === cert.assessmentName && a.subject === cert.subject);
-      if (!exam || !isAssessmentVisibleToStudent(exam, targetStudent, enrollments)) return;
+      if (!exam || !isAssessmentVisibleToStudent(exam, targetStudent, enrollments, batches)) return;
+    } else if (role === "teacher") {
+      if (!exam || exam.teacherId !== currentTeacherId) return;
     }
     setActiveCertificate(cert);
     setActiveCertIsIssued(isIssued);
@@ -667,35 +1152,91 @@ export function AssessmentsModule({
   
   
   const handleTogglePublishStatus = (exam: AssessmentRecord, newStatus: AssessmentStatus) => {
+    const liveExam = assessments.find((a) => a.id === exam.id);
+    if (isServerMode) {
+      if (!isServerTeacher || !liveExam || liveExam.status !== "draft" || newStatus !== "published") {
+        showToast("Only the assigned teacher can publish a draft assessment in Server Mode.");
+        return;
+      }
+      setConfirmPublishExam(liveExam);
+      return;
+    }
+    if (!liveExam || !canManageAssessment(role, liveExam, currentTeacherId)) {
+      showToast("Permission denied: You are not authorized to change this assessment status.");
+      return;
+    }
+    if (
+      newStatus !== "draft" &&
+      newStatus !== "scheduled" &&
+      newStatus !== "completed" &&
+      newStatus !== "published"
+    ) {
+      return;
+    }
     setAssessments((prev) =>
-      prev.map((a) => (a.id === exam.id ? { ...a, status: newStatus } : a))
+      prev.map((a) => (a.id === liveExam.id ? { ...a, status: newStatus } : a))
     );
     recordUpdate({
       action: newStatus === "published" ? "Publish Assessment" : "Unpublish Assessment",
       type: "enrollment",
-      target: `${exam.title} · ${exam.subject}`,
-      details: `${newStatus === "published" ? "Published" : "Unpublished"} assessment "${exam.title}" (${exam.subject}). Status changed to ${newStatus}.`,
+      target: `${liveExam.title} · ${liveExam.subject}`,
+      details: `${newStatus === "published" ? "Published" : "Unpublished"} assessment "${liveExam.title}" (${liveExam.subject}). Status changed to ${newStatus}.`,
       performedBy: role === "academy-admin" ? "Academy Administrator" : (currentTeacher?.name || "Teacher"),
       actorRole: role,
       entityType: "assessment",
-      entityId: exam.id,
+      entityId: liveExam.id,
       outcome: "SUCCESS",
       changedFields: ["status"],
-      diff: [{ fieldName: "status", before: exam.status || "draft", after: newStatus }],
+      diff: [{ fieldName: "status", before: liveExam.status || "draft", after: newStatus }],
       sourcePortal: role,
     });
     showToast(
       newStatus === "published"
-        ? `Published assessment "${exam.title}". Now visible to enrolled students.`
-        : `Unpublished assessment "${exam.title}". Reverted to draft.`
+        ? `Published assessment "${liveExam.title}". Now visible to enrolled students.`
+        : `Unpublished assessment "${liveExam.title}". Reverted to draft.`
     );
   };
 
   
   
   
+  const handleConfirmServerPublish = async () => {
+    if (!confirmPublishExam || !isServerTeacher || serverSaving) return;
+    setServerSaving(true);
+    try {
+      const res = await workspace.publishAssessment({ id: confirmPublishExam.id, confirm: true });
+      if (!res.ok) {
+        showToast(res.error || "Unable to publish assessment. Ensure all enrolled students have saved marks.");
+        return;
+      }
+      setConfirmPublishExam(null);
+      setServerRevision((r) => r + 1);
+      showToast(`Published assessment "${confirmPublishExam.title}".`);
+    } catch {
+      showToast("Unable to publish assessment right now.");
+    } finally {
+      setServerSaving(false);
+    }
+  };
+
   const handleOpenCreateAssessmentModal = (examToEdit?: AssessmentRecord) => {
+    if (isServerMode && (!isServerTeacher || examToEdit)) {
+      showToast(
+        examToEdit
+          ? "Server assessment settings cannot be edited after creation. Use Enter Marks to score drafts."
+          : "Only teachers can create assessments in Server Mode."
+      );
+      return;
+    }
+    if (!canManageAssessmentRole(role)) {
+      showToast("Permission denied: Students and parents cannot manage assessments.");
+      return;
+    }
     if (examToEdit) {
+      if (!canManageAssessment(role, examToEdit, currentTeacherId)) {
+        showToast("Permission denied: You can only edit assessments assigned to you.");
+        return;
+      }
       setEditingAssessmentId(examToEdit.id);
       setFormTitle(examToEdit.title);
       setFormSubject(examToEdit.subject);
@@ -715,11 +1256,12 @@ export function AssessmentsModule({
       setEditingAssessmentId(null);
       setFormTitle("");
       setFormSubject(currentTeacher?.assignedSubjects[0] || "Mathematics");
-      setFormBatch(currentTeacher?.batches[0] || "Batch Alpha (Class IX-X)");
-      setFormClassGrade("Class X");
+      setFormBatch(teacherBatches[0]?.name || currentTeacher?.batches[0] || "Batch Alpha (Class IX-X)");
+      setFormBatchId(activeServerTeacherBatches[0]?.id || teacherBatches[0]?.id || batches[0]?.id || "");
+      setFormClassGrade(teacherBatches[0]?.classGrade || "Class X");
       setFormDate(new Date().toISOString().split("T")[0]);
       setFormTotalMarks(50);
-      setFormTeacherId(role === "teacher" ? currentTeacherId : "tch-azhar");
+      setFormTeacherId(role === "teacher" ? currentTeacherId : faculty[0]?.id || "tch-azhar");
       setFormType("regular-class-test");
       setFormStatus("draft");
       
@@ -732,37 +1274,107 @@ export function AssessmentsModule({
     setIsAssessmentModalOpen(true);
   };
 
-  const handleSaveAssessment = (e: React.FormEvent) => {
+  const handleSaveAssessment = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isServerMode) {
+      if (!isServerTeacher) {
+        setFormError("Only teachers can create assessments in Server Mode.");
+        return;
+      }
+      if (!effectiveFormBatchId) {
+        setFormError("Select an active assigned batch.");
+        return;
+      }
+      if (!formTitle.trim()) {
+        setFormError("Assessment title is required.");
+        return;
+      }
+      const roundedMarks = Math.round(formTotalMarks);
+      if (!Number.isInteger(roundedMarks) || roundedMarks < 1 || roundedMarks > 1000) {
+        setFormError("Maximum marks must be a whole number between 1 and 1000.");
+        return;
+      }
+      setServerSaving(true);
+      setFormError(null);
+      try {
+        const res = await workspace.createAssessment({
+          batchId: effectiveFormBatchId,
+          title: formTitle.trim(),
+          maxMarks: roundedMarks,
+        });
+        if (!res.ok) {
+          setFormError(res.error || "Unable to create assessment.");
+          return;
+        }
+        setIsAssessmentModalOpen(false);
+        setServerRevision((r) => r + 1);
+        showToast(`Created draft assessment "${formTitle.trim()}".`);
+      } catch {
+        setFormError("Unable to create assessment right now.");
+      } finally {
+        setServerSaving(false);
+      }
+      return;
+    }
+    if (!canManageAssessmentRole(role)) {
+      setFormError("Permission denied: You are not authorized to create or modify assessments.");
+      return;
+    }
     if (!formTitle.trim()) {
       setFormError("Assessment title is required.");
       return;
     }
-    if (formTotalMarks <= 0 || isNaN(formTotalMarks)) {
+    if (!Number.isFinite(formTotalMarks) || formTotalMarks <= 0) {
       setFormError("Maximum marks must be greater than 0.");
       return;
     }
-    if (formCertEnabled && (formCertMinPercentage < 1 || formCertMinPercentage > 100)) {
+    if (
+      canTeacherConfigureCert &&
+      formCertEnabled &&
+      (formCertMinPercentage < 1 || formCertMinPercentage > 100)
+    ) {
       setFormError("Certificate qualifying threshold must be between 1% and 100%.");
       return;
     }
 
-    
     if (role === "teacher") {
       if (formTeacherId !== currentTeacherId) {
         setFormError("You can only assign assessments to yourself.");
         return;
       }
+      const selectedBatch = batches.find((b) => b.name === formBatch || b.id === formBatch);
+      if (selectedBatch && selectedBatch.teacherId !== currentTeacherId) {
+        setFormError("You can only manage assessments for batches assigned to you.");
+        return;
+      }
     }
 
-    const certPolicy: CertificatePolicy = {
-      enabled: formCertEnabled,
-      minPercentage: formCertMinPercentage,
-      certificateTitle: formCertTitle.trim() || undefined,
-      certificateType: formCertType,
-    };
-
     if (editingAssessmentId) {
+      const existing = assessments.find((a) => a.id === editingAssessmentId);
+      if (!existing) {
+        setFormError("Assessment not found.");
+        return;
+      }
+      if (!canManageAssessment(role, existing, currentTeacherId)) {
+        setFormError("Permission denied: You can only edit assessments assigned to you.");
+        return;
+      }
+      if (existing.status === "published" && role === "teacher") {
+        setFormError("Published assessments must be unpublished to draft before editing settings.");
+        return;
+      }
+      const nextCertPolicy: CertificatePolicy = canTeacherConfigureCert
+        ? {
+            enabled: formCertEnabled,
+            minPercentage: formCertMinPercentage,
+            certificateTitle: formCertTitle.trim() || undefined,
+            certificateType: formCertType,
+          }
+        : existing.certificatePolicy || {
+            enabled: false,
+            minPercentage: 75,
+            certificateType: "merit",
+          };
       setAssessments((prev) =>
         prev.map((a) => {
           if (a.id === editingAssessmentId) {
@@ -774,10 +1386,10 @@ export function AssessmentsModule({
               classGrade: formClassGrade,
               date: formDate,
               totalMarks: formTotalMarks,
-              teacherId: formTeacherId,
+              teacherId: role === "teacher" ? currentTeacherId : formTeacherId,
               type: formType,
               status: formStatus,
-              certificatePolicy: certPolicy,
+              certificatePolicy: nextCertPolicy,
             };
           }
           return a;
@@ -798,6 +1410,18 @@ export function AssessmentsModule({
       });
       showToast(`Updated assessment "${formTitle.trim()}".`);
     } else {
+      const nextCertPolicy: CertificatePolicy = canTeacherConfigureCert
+        ? {
+            enabled: formCertEnabled,
+            minPercentage: formCertMinPercentage,
+            certificateTitle: formCertTitle.trim() || undefined,
+            certificateType: formCertType,
+          }
+        : {
+            enabled: false,
+            minPercentage: 75,
+            certificateType: "merit",
+          };
       const newAssessment: AssessmentRecord = {
         id: `exam-${Date.now()}`,
         title: formTitle.trim(),
@@ -806,10 +1430,10 @@ export function AssessmentsModule({
         classGrade: formClassGrade,
         date: formDate,
         totalMarks: formTotalMarks,
-        teacherId: formTeacherId,
+        teacherId: role === "teacher" ? currentTeacherId : formTeacherId,
         type: formType,
         status: formStatus,
-        certificatePolicy: certPolicy,
+        certificatePolicy: nextCertPolicy,
         studentScores: [],
       };
       setAssessments((prev) => [newAssessment, ...prev]);
@@ -836,55 +1460,140 @@ export function AssessmentsModule({
   
   
   const handleOpenRecordMarksModal = (assessment?: AssessmentRecord) => {
+    if (isServerMode && !isServerTeacher) {
+      showToast("Only teachers can enter marks in Server Mode.");
+      return;
+    }
+    if (!canManageAssessmentRole(role)) {
+      showToast("Permission denied: Students and parents cannot record marks.");
+      return;
+    }
+    let nextExamId = recordExamId;
     if (assessment) {
+      if (isServerMode && assessment.status !== "draft") {
+        showToast("Published assessment marks are locked in Server Mode.");
+        return;
+      }
+      const access = canEditAssessmentMarks(role, assessment, currentTeacherId);
+      if (!access.allowed) {
+        showToast(access.reason || "Permission denied.");
+        return;
+      }
+      nextExamId = assessment.id;
       setRecordExamId(assessment.id);
     } else if (visibleAssessments.length > 0) {
-      setRecordExamId(visibleAssessments[0].id);
+      const editable = visibleAssessments.find(
+        (a) => (!isServerMode || a.status === "draft") && canEditAssessmentMarks(role, a, currentTeacherId).allowed
+      );
+      if (isServerMode && !editable) {
+        showToast("No draft assessments are open for mark entry.");
+        return;
+      }
+      nextExamId = editable?.id || visibleAssessments[0].id;
+      setRecordExamId(nextExamId);
     }
-    setRecordStudentId(teacherStudents[0]?.id || students[0]?.id || "std-101");
-    setRecordMarksInput("40");
+    if (isServerMode) {
+      const bId = serverBatchIdByAssessmentId[nextExamId];
+      const roster = bId ? (serverRosterByBatchId[bId] ?? []) : [];
+      const firstStudentId = roster[0]?.id || "";
+      setRecordStudentId(firstStudentId);
+      const liveExam = assessments.find((a) => a.id === nextExamId);
+      const existingScore = liveExam?.studentScores.find((sc) => sc.studentId === firstStudentId);
+      setRecordMarksInput(existingScore ? String(existingScore.marksObtained) : "");
+    } else {
+      setRecordStudentId(teacherStudents[0]?.id || "");
+      setRecordMarksInput("40");
+    }
     setRecordFeedbackInput("");
     setRecordStatusInput("evaluated");
     setRecordError(null);
     setIsRecordModalOpen(true);
   };
 
-  const handleSaveMarks = (e: React.FormEvent) => {
+  const handleSaveMarks = async (e: React.FormEvent) => {
     e.preventDefault();
-    const targetExam = assessments.find((a) => a.id === recordExamId);
-    if (!targetExam) return;
+    const targetExamId = isServerMode ? effectiveRecordExamId : recordExamId;
+    const targetStudentIdForSave = isServerMode ? effectiveRecordStudentId : recordStudentId;
+    const targetExam = assessments.find((a) => a.id === targetExamId);
+    if (!targetExam) {
+      setRecordError("Assessment not found.");
+      return;
+    }
 
-    
-    if (role === "teacher" && targetExam.teacherId !== currentTeacherId) {
-      setRecordError("Permission denied: You can only record marks for assessments assigned to you.");
+    if (isServerMode) {
+      if (!isServerTeacher) {
+        setRecordError("Only teachers can record marks in Server Mode.");
+        return;
+      }
+      if (targetExam.status !== "draft") {
+        setRecordError("Published assessments are locked and cannot accept mark changes.");
+        return;
+      }
+      if (!targetStudentIdForSave) {
+        setRecordError("Select an enrolled student.");
+        return;
+      }
+      const parsed = Number(recordMarksInput);
+      if (recordMarksInput.trim() === "" || !Number.isInteger(parsed) || parsed < 0 || parsed > targetExam.totalMarks) {
+        setRecordError(`Marks obtained must be a whole number between 0 and ${targetExam.totalMarks}.`);
+        return;
+      }
+      setServerSaving(true);
+      setRecordError(null);
+      try {
+        const res = await workspace.saveAssessmentMark({
+          assessmentId: targetExam.id,
+          studentId: targetStudentIdForSave,
+          marks: parsed,
+        });
+        if (!res.ok) {
+          setRecordError(res.error || "Unable to save marks.");
+          return;
+        }
+        setIsRecordModalOpen(false);
+        setServerRevision((r) => r + 1);
+        const stdName = students.find((s) => s.id === targetStudentIdForSave)?.name || "student";
+        showToast(`Saved ${parsed}/${targetExam.totalMarks} for ${stdName}.`);
+      } catch {
+        setRecordError("Unable to save marks right now.");
+      } finally {
+        setServerSaving(false);
+      }
+      return;
+    }
+
+    const editAccess = canEditAssessmentMarks(role, targetExam, currentTeacherId);
+    if (!editAccess.allowed) {
+      setRecordError(editAccess.reason || "Permission denied.");
       return;
     }
 
     const marksNum = parseFloat(recordMarksInput);
-    if (isNaN(marksNum) || marksNum < 0) {
-      setRecordError("Please enter a valid non-negative mark.");
-      return;
-    }
-    if (marksNum > targetExam.totalMarks) {
-      setRecordError(`Marks obtained (${marksNum}) cannot exceed maximum marks (${targetExam.totalMarks}).`);
+    if (!validateAssessmentMark(marksNum, targetExam.totalMarks)) {
+      setRecordError(`Marks obtained must be between 0 and ${targetExam.totalMarks}.`);
       return;
     }
 
     const student = students.find((s) => s.id === recordStudentId);
-    if (!student) return;
+    if (!student) {
+      setRecordError("Selected student was not found.");
+      return;
+    }
 
-    const isStudentEnrolledInSubject = enrollments.some(
-      (enr) =>
-        enr.studentId === student.id &&
-        enr.status === "active" &&
-        enr.subjectName.trim().toLowerCase() === targetExam.subject.trim().toLowerCase()
+    const isStudentEnrolledInBatch = isStudentEnrolledForAssessment(
+      targetExam,
+      student.id,
+      enrollments,
+      batches
     );
-    if (!isStudentEnrolledInSubject) {
+    if (!isStudentEnrolledInBatch) {
       setRecordError(
-        `${student.name} does not have an active enrolment in ${targetExam.subject}.`
+        `${student.name} does not have an active enrolment in ${targetExam.subject} (${targetExam.batch}).`
       );
       return;
     }
+
+    const previousScore = targetExam.studentScores.find((sc) => sc.studentId === recordStudentId);
 
     setAssessments((prev) =>
       prev.map((exam) => {
@@ -918,7 +1627,11 @@ export function AssessmentsModule({
       entityId: `marks-${targetExam.id}-${student.id}`,
       outcome: "SUCCESS",
       changedFields: ["marksObtained", "status", "feedback"],
-      diff: [{ fieldName: "marksObtained", before: "unrecorded", after: String(marksNum) }],
+      diff: [{
+        fieldName: "marksObtained",
+        before: previousScore ? String(previousScore.marksObtained) : "unrecorded",
+        after: String(marksNum),
+      }],
       sourcePortal: role,
     });
     showToast(`Recorded score of ${marksNum}/${targetExam.totalMarks} for ${student.name}.`);
@@ -976,35 +1689,60 @@ export function AssessmentsModule({
   const handleFinalSubmit = useCallback(
     (submissionType: "manual" | "timeout") => {
       if (isSubmittedRef.current || !selectedExam) return;
+      if (role !== "student") {
+        isSubmittedRef.current = true;
+        setIsConfirmSubmitOpen(false);
+        setExamViewState("list");
+        showToast("Preview closed. Only enrolled students can submit mock examination attempts.");
+        return;
+      }
+      if (
+        !canSubmitMockExamAttempt(
+          selectedExam,
+          role,
+          targetStudent,
+          enrollments,
+          examResults,
+          batches
+        )
+      ) {
+        isSubmittedRef.current = true;
+        setIsConfirmSubmitOpen(false);
+        setExamViewState("list");
+        showToast("Submission rejected: You are ineligible or have already submitted this examination.");
+        return;
+      }
       isSubmittedRef.current = true;
 
       const result = calculateResult(selectedExam, userAnswers, submissionType);
+      const stdId = targetStudent?.id || "";
+      const stdName = targetStudent?.name || "Candidate";
+      if (!stdId) return;
 
-      
-      setExamResults((prev) => [
-        result,
-        ...prev.filter((r) => !(r.examId === selectedExam.id && r.studentId === result.studentId)),
-      ]);
+      setExamResults((prev) => [result, ...prev]);
       setActiveResult(result);
       setIsConfirmSubmitOpen(false);
       setExamViewState("result");
 
-      
-      const stdId = targetStudent?.id || "";
-      const stdName = targetStudent?.name || "Candidate";
-      if (!stdId) return;
       setAssessments((prev) =>
         prev.map((exam) => {
           if (exam.linkedMockExamId === selectedExam.id || exam.id === selectedExam.id) {
-            const updatedScores = exam.studentScores.filter((sc) => sc.studentId !== stdId);
-            updatedScores.push({
-              studentId: stdId,
-              studentName: stdName,
-              marksObtained: result.scoreObtained,
-              status: "evaluated",
-              feedback: `Automated mock exam submission (${result.percentage}%).`,
-            });
-            return { ...exam, studentScores: updatedScores };
+            if (exam.studentScores.some((sc) => sc.studentId === stdId)) {
+              return exam;
+            }
+            return {
+              ...exam,
+              studentScores: [
+                ...exam.studentScores,
+                {
+                  studentId: stdId,
+                  studentName: stdName,
+                  marksObtained: result.scoreObtained,
+                  status: "evaluated",
+                  feedback: `Automated mock exam submission (${result.percentage}%).`,
+                },
+              ],
+            };
           }
           return exam;
         })
@@ -1030,7 +1768,7 @@ export function AssessmentsModule({
           : "Exam submitted successfully! Scorecard generated."
       );
     },
-    [selectedExam, userAnswers, calculateResult, setExamResults, setAssessments, targetStudent, showToast]
+    [selectedExam, role, targetStudent, enrollments, examResults, batches, userAnswers, calculateResult, setExamResults, setAssessments, recordCreate, showToast]
   );
 
   
@@ -1061,12 +1799,38 @@ export function AssessmentsModule({
   };
 
   const handleOpenInstructions = (exam: MockExam) => {
+    if (!canAccessMockExam(exam, role, targetStudent, currentTeacherId, enrollments, batches)) {
+      showToast("Permission denied: You are not authorized to access this mock examination.");
+      return;
+    }
+    if (
+      role === "student" &&
+      !canSubmitMockExamAttempt(exam, role, targetStudent, enrollments, examResults, batches)
+    ) {
+      showToast("You have already submitted an attempt for this mock examination.");
+      return;
+    }
     setSelectedExam(exam);
     setExamViewState("instructions");
   };
 
   const handleStartExamConfirmed = () => {
     if (!selectedExam) return;
+    if (!canAccessMockExam(selectedExam, role, targetStudent, currentTeacherId, enrollments, batches)) {
+      setIsConfirmStartOpen(false);
+      setExamViewState("list");
+      showToast("Permission denied: You are not authorized to start this mock examination.");
+      return;
+    }
+    if (
+      role === "student" &&
+      !canSubmitMockExamAttempt(selectedExam, role, targetStudent, enrollments, examResults, batches)
+    ) {
+      setIsConfirmStartOpen(false);
+      setExamViewState("list");
+      showToast("Retake not permitted: An attempt has already been submitted.");
+      return;
+    }
     setIsConfirmStartOpen(false);
     isSubmittedRef.current = false;
     examStartTimeRef.current = Date.now();
@@ -1087,7 +1851,15 @@ export function AssessmentsModule({
 
   
   const handleOpenAuthorModal = (examToEdit?: MockExam) => {
+    if (!canManageAssessmentRole(role)) {
+      showToast("Permission denied: Students and parents cannot author mock examinations.");
+      return;
+    }
     if (examToEdit) {
+      if (role === "teacher" && examToEdit.teacherId !== currentTeacherId) {
+        showToast("Permission denied: You can only edit mock examinations assigned to you.");
+        return;
+      }
       setAuthoringExamId(examToEdit.id);
       setAuthorTitle(examToEdit.title);
       setAuthorSubject(examToEdit.subject);
@@ -1099,9 +1871,9 @@ export function AssessmentsModule({
     } else {
       setAuthoringExamId(null);
       setAuthorTitle("");
-      setAuthorSubject(currentTeacher.assignedSubjects[0] || "Mathematics");
-      setAuthorClassGrade("Class X");
-      setAuthorBatchName(currentTeacher.batches[0] || "Batch Alpha (Class IX-X)");
+      setAuthorSubject(currentTeacher?.assignedSubjects[0] || "Mathematics");
+      setAuthorClassGrade(teacherBatches[0]?.classGrade || "Class X");
+      setAuthorBatchName(teacherBatches[0]?.name || currentTeacher?.batches[0] || "Batch Alpha (Class IX-X)");
       setAuthorDuration(20);
       setAuthorPassingMarks("8");
       setAuthorQuestions([
@@ -1122,6 +1894,10 @@ export function AssessmentsModule({
 
   const handleSaveAuthorExam = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!canManageAssessmentRole(role)) {
+      setAuthorError("Permission denied: Only authorized faculty or administrators can author mock examinations.");
+      return;
+    }
     if (!authorTitle.trim()) {
       setAuthorError("Exam title cannot be empty.");
       return;
@@ -1130,10 +1906,55 @@ export function AssessmentsModule({
       setAuthorError("An exam must have at least one question.");
       return;
     }
+    if (
+      authorQuestions.some(
+        (q) =>
+          !Number.isFinite(q.marks) ||
+          q.marks <= 0 ||
+          q.correctOptionIndex < 0 ||
+          q.correctOptionIndex >= q.options.length
+      )
+    ) {
+      setAuthorError("Each question must have positive marks and a valid correct option.");
+      return;
+    }
+    if (role === "teacher") {
+      const selectedBatch = batches.find((b) => b.name === authorBatchName || b.id === authorBatchName);
+      if (selectedBatch && selectedBatch.teacherId !== currentTeacherId) {
+        setAuthorError("You can only author mock examinations for batches assigned to you.");
+        return;
+      }
+      if (authoringExamId) {
+        const existingMock = mockExams.find((ex) => ex.id === authoringExamId);
+        if (!existingMock || existingMock.teacherId !== currentTeacherId) {
+          setAuthorError("Permission denied: You can only edit mock examinations assigned to you.");
+          return;
+        }
+      }
+    }
 
     const calculatedTotalMarks = authorQuestions.reduce((acc, q) => acc + q.marks, 0);
     const parsedPassing = authorPassingMarks.trim() !== "" ? parseFloat(authorPassingMarks) : undefined;
-    const teacher = faculty.find((t) => t.id === currentTeacherId) || faculty[0] || SAMPLE_TEACHERS[0];
+    if (
+      parsedPassing !== undefined &&
+      (!Number.isFinite(parsedPassing) || parsedPassing < 0 || parsedPassing > calculatedTotalMarks)
+    ) {
+      setAuthorError(`Passing marks must be between 0 and ${calculatedTotalMarks}.`);
+      return;
+    }
+    const existingMock = authoringExamId
+      ? mockExams.find((ex) => ex.id === authoringExamId)
+      : undefined;
+    const ownerTeacher =
+      role === "teacher"
+        ? currentTeacher
+        : faculty.find((t) => t.id === (existingMock?.teacherId || formTeacherId)) || null;
+    if (role === "teacher" && !ownerTeacher) {
+      setAuthorError("Teacher profile not found.");
+      return;
+    }
+    const ownerTeacherId = role === "teacher" ? currentTeacherId : ownerTeacher?.id || "adm-central";
+    const ownerTeacherName = ownerTeacher?.name || "Academy Administrator";
 
     const examData: MockExam = {
       id: authoringExamId || `mock-custom-${Date.now()}`,
@@ -1141,8 +1962,8 @@ export function AssessmentsModule({
       subject: authorSubject,
       classGrade: authorClassGrade,
       batchName: authorBatchName,
-      teacherId: teacher.id,
-      teacherName: teacher.name,
+      teacherId: ownerTeacherId,
+      teacherName: ownerTeacherName,
       durationMinutes: Math.max(1, authorDuration),
       totalMarks: calculatedTotalMarks,
       passingMarks: parsedPassing,
@@ -1719,6 +2540,16 @@ export function AssessmentsModule({
   
   
   
+  if (!isServerMode && !demoReady) {
+    return (
+      <Card padding="md">
+        <p role="status" style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: 0 }}>
+          Loading assessments...
+        </p>
+      </Card>
+    );
+  }
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
       {actionNotice && (
@@ -1763,11 +2594,12 @@ export function AssessmentsModule({
           </div>
 
           <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-            {(role === "teacher" || role === "academy-admin") && (
+            {(!isServerMode ? (role === "teacher" || role === "academy-admin") : isServerTeacher) && (
               <>
                 <Button
                   variant="primary"
                   size="sm"
+                  disabled={isServerMode && serverLoading}
                   onClick={() => handleOpenCreateAssessmentModal()}
                 >
                   + Create Assessment
@@ -1775,13 +2607,14 @@ export function AssessmentsModule({
                 <Button
                   variant="secondary"
                   size="sm"
+                  disabled={isServerMode && serverLoading}
                   onClick={() => handleOpenRecordMarksModal()}
                 >
                   + Record Marks
                 </Button>
               </>
             )}
-            {role === "teacher" && (
+            {role === "teacher" && caps.supportsOnlineMcqExams && (
               <Button
                 variant="secondary"
                 size="sm"
@@ -1792,6 +2625,42 @@ export function AssessmentsModule({
             )}
           </div>
         </div>
+        {isServerAdminReadOnly && (
+          <div
+            style={{
+              marginTop: "var(--space-3)",
+              padding: "8px 12px",
+              borderRadius: "var(--radius-sm)",
+              border: "1px solid var(--color-border)",
+              backgroundColor: "var(--color-surface-muted)",
+              fontSize: "var(--text-xs)",
+              color: "var(--color-neutral-dark)",
+            }}
+          >
+            Read-only oversight: Teachers create draft assessments, record student marks, and publish final results.
+          </div>
+        )}
+        {isServerMode && serverLoading && (
+          <div style={{ marginTop: "var(--space-3)", fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>
+            Loading assessment records...
+          </div>
+        )}
+        {isServerMode && serverError && (
+          <div
+            role="alert"
+            style={{
+              marginTop: "var(--space-3)",
+              padding: "8px 12px",
+              borderRadius: "var(--radius-sm)",
+              border: "1px solid var(--color-error-border)",
+              backgroundColor: "var(--color-error-bg)",
+              color: "var(--color-error)",
+              fontSize: "var(--text-xs)",
+            }}
+          >
+            {serverError}
+          </div>
+        )}
 
         <div
           style={{
@@ -1868,7 +2737,10 @@ export function AssessmentsModule({
               cursor: "pointer",
             }}
           >
-            <Award size={14} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} /> Certificate Management ({certificateAssessments.length} Active Policies)
+            <Award size={14} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} />{" "}
+            {caps.supportsExamCertificates
+              ? `Certificate Management (${certificateAssessments.length} Active Policies)`
+              : "Certificates"}
           </button>
         </div>
       </Card>
@@ -1885,10 +2757,9 @@ export function AssessmentsModule({
                 style={{ fontSize: "11px", padding: "4px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)" }}
               >
                 <option value="all">All Subjects</option>
-                <option value="Mathematics">Mathematics</option>
-                <option value="Physics">Physics</option>
-                <option value="Chemistry">Chemistry</option>
-                <option value="Accountancy">Accountancy</option>
+                {workspaceSubjectOptions.map((subjectName) => (
+                  <option key={subjectName} value={subjectName}>{subjectName}</option>
+                ))}
               </select>
             </div>
 
@@ -2025,18 +2896,20 @@ export function AssessmentsModule({
 
             <Card padding="md">
               <div style={{ fontSize: "10px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 700 }}>
-                Certificates Issued
+                {caps.supportsExamCertificates ? "Certificates Issued" : "Published Results"}
               </div>
               <div style={{ fontSize: "var(--text-2xl)", fontWeight: 800, color: "var(--color-success)", marginTop: "4px" }}>
-                {overviewMetrics.activeIssuedCount}
+                {caps.supportsExamCertificates
+                  ? overviewMetrics.activeIssuedCount
+                  : visibleAssessments.filter((a) => a.status === "published").length}
               </div>
               <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)", marginTop: "2px" }}>
-                Verified honors awarded
+                {caps.supportsExamCertificates ? "Verified honors awarded" : "Released to students & parents"}
               </div>
             </Card>
           </div>
 
-          {role === "academy-admin" && (
+          {role === "academy-admin" && caps.supportsExamCertificates && (
             <Card padding="sm" style={{ borderLeft: "4px solid var(--brand-brick)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
                 <div>
@@ -2053,6 +2926,7 @@ export function AssessmentsModule({
                     variant="secondary"
                     size="sm"
                     onClick={() => {
+                      if (role !== "academy-admin") return;
                       const nextState = !allowTeacherCertControl;
                       setAllowTeacherCertControl(nextState);
                       recordUpdate({
@@ -2137,7 +3011,11 @@ export function AssessmentsModule({
                           </Badge>
                         </td>
                         <td style={{ padding: "10px 12px" }}>
-                          {certEnabled ? (
+                          {!caps.supportsExamCertificates ? (
+                            <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
+                              Not enabled
+                            </span>
+                          ) : certEnabled ? (
                             <Badge variant="success" size="sm">
                               Certificates Enabled (≥{threshold}%)
                             </Badge>
@@ -2148,7 +3026,7 @@ export function AssessmentsModule({
                           )}
                         </td>
                         <td style={{ padding: "10px 12px", textAlign: "right" }}>
-                          {(role === "teacher" || role === "academy-admin") ? (
+                          {(!isServerMode ? (role === "teacher" || role === "academy-admin") : (isServerTeacher && exam.status === "draft")) ? (
                             <Button
                               variant="secondary"
                               size="sm"
@@ -2156,7 +3034,9 @@ export function AssessmentsModule({
                             >
                               Marks Ledger
                             </Button>
-                          ) : exam.type === "online-mock-exam" && role === "student" ? (
+                          ) : isServerMode && exam.status === "published" && (role === "teacher" || role === "academy-admin") ? (
+                            <Badge variant="neutral" size="sm">Locked</Badge>
+                          ) : caps.supportsOnlineMcqExams && exam.type === "online-mock-exam" && role === "student" ? (
                             <Button
                               variant="primary"
                               size="sm"
@@ -2192,7 +3072,7 @@ export function AssessmentsModule({
               Assessment Catalog &amp; Marks Management ({visibleAssessments.length})
             </h3>
             <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
-              {role === "teacher" ? `Showing assessments managed by ${currentTeacher.name}` : "Showing academy assessment records"}
+              {role === "teacher" ? `Showing assessments managed by ${currentTeacher?.name || "you"}` : "Showing academy assessment records"}
             </span>
           </div>
 
@@ -2218,10 +3098,13 @@ export function AssessmentsModule({
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(340px, 1fr))", gap: "var(--space-4)" }}>
               {visibleAssessments.map((exam) => {
                 const isTeacherOwner = role === "teacher" && exam.teacherId === currentTeacherId;
-                const canEdit = role === "academy-admin" || isTeacherOwner;
+                const canEdit = isServerMode ? isTeacherOwner && exam.status === "draft" : (role === "academy-admin" || isTeacherOwner);
                 const certEnabled = Boolean(exam.certificatePolicy?.enabled);
                 const certThreshold = exam.certificatePolicy?.minPercentage ?? 75;
-                const evaluatedCount = exam.studentScores.filter((s) => s.status === "evaluated").length;
+                const scopedScoresForCard = scopeAssessmentScoresForRole(exam, scopeParams);
+                const evaluatedCount = scopedScoresForCard.filter((s) => s.status === "evaluated").length;
+                const serverBatchId = serverBatchIdByAssessmentId[exam.id];
+                const serverBatchTotal = serverBatchId ? (serverRosterByBatchId[serverBatchId]?.length ?? 0) : 0;
 
                 return (
                   <div
@@ -2275,6 +3158,7 @@ export function AssessmentsModule({
                         </div>
                       </div>
 
+                      {caps.supportsExamCertificates && (
                       <div
                         style={{
                           marginTop: "var(--space-3)",
@@ -2298,9 +3182,27 @@ export function AssessmentsModule({
                           </div>
                         )}
                       </div>
+                      )}
 
                       <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)", marginTop: "6px" }}>
-                        Evaluation Progress: <strong>{evaluatedCount} evaluated score(s)</strong> recorded
+                        {role === "student" || role === "parent" ? (
+                          <>
+                            Your Status:{" "}
+                            <strong>{evaluatedCount > 0 ? "Evaluated" : "Pending Evaluation"}</strong>
+                          </>
+                        ) : isServerMode ? (
+                          <>
+                            Evaluation Progress:{" "}
+                            <strong>
+                              {evaluatedCount} / {serverBatchTotal} enrolled student(s)
+                            </strong>{" "}
+                            scored
+                          </>
+                        ) : (
+                          <>
+                            Evaluation Progress: <strong>{evaluatedCount} evaluated score(s)</strong> recorded
+                          </>
+                        )}
                       </div>
                     </div>
 
@@ -2316,7 +3218,7 @@ export function AssessmentsModule({
                       }}
                     >
                       <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                        {canEdit && (
+                        {canEdit && !isServerMode && (
                           <>
                             <button
                               type="button"
@@ -2370,15 +3272,36 @@ export function AssessmentsModule({
                             )}
                           </>
                         )}
+                        {canEdit && isServerMode && exam.status === "draft" && (
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePublishStatus(exam, "published")}
+                            style={{
+                              fontSize: "11px",
+                              color: "var(--color-success)",
+                              background: "none",
+                              border: "none",
+                              cursor: "pointer",
+                              fontWeight: 600,
+                              padding: "4px",
+                            }}
+                            title="Publish this assessment once all enrolled students have saved marks"
+                          >
+                            Publish Results
+                          </button>
+                        )}
+                        {isServerMode && exam.status === "published" && (role === "teacher" || role === "academy-admin") && (
+                          <Badge variant="neutral" size="sm">Published &amp; Locked</Badge>
+                        )}
                       </div>
 
                       <div style={{ display: "flex", gap: "6px" }}>
-                        {exam.type === "online-mock-exam" && role !== "parent" ? (
+                        {caps.supportsOnlineMcqExams && exam.type === "online-mock-exam" && role !== "parent" ? (
                           <Button
                             variant="primary"
                             size="sm"
                             onClick={() => {
-                              const mock = mockExams.find((m) => m.id === exam.linkedMockExamId || m.id === exam.id);
+                              const mock = visibleMockExams.find((m) => m.id === exam.linkedMockExamId || m.id === exam.id);
                               if (mock) handleOpenInstructions(mock);
                               else showToast("Mock examination details not found.");
                             }}
@@ -2594,7 +3517,19 @@ export function AssessmentsModule({
         )
       )}
 
-      {activeTab === "certificates" && (
+      {activeTab === "certificates" && !caps.supportsExamCertificates && (
+        <Card padding="lg" style={{ borderLeft: "4px solid var(--color-border)" }}>
+          <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: "0 0 6px" }}>
+            Examination Certificates Not Enabled
+          </h3>
+          <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: 0, lineHeight: 1.5 }}>
+            Digital merit certificate issuance and certificate policy templates are not backed by the production database yet.
+            Use Tests &amp; Marks and Results &amp; Reports for verified draft assessments, mark entry, and published scorecards.
+          </p>
+        </Card>
+      )}
+
+      {activeTab === "certificates" && caps.supportsExamCertificates && (
         <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
           <Card padding="md" style={{ borderLeft: "4px solid var(--color-success)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-2)" }}>
@@ -2809,7 +3744,7 @@ export function AssessmentsModule({
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-3)", flexWrap: "wrap", gap: "var(--space-2)" }}>
               <div>
                 <h4 style={{ fontSize: "var(--text-sm)", fontWeight: 700, margin: 0 }}>
-                  Official Certificates Ledger ({issuedCertificates.length})
+                  Official Certificates Ledger ({visibleIssuedCertificates.length})
                 </h4>
                 <p style={{ fontSize: "11px", color: "var(--color-neutral-dark)", margin: "2px 0 0" }}>
                   Record of verified certificates issued during this academic session.
@@ -2817,7 +3752,7 @@ export function AssessmentsModule({
               </div>
             </div>
 
-            {issuedCertificates.length === 0 ? (
+            {visibleIssuedCertificates.length === 0 ? (
               <div style={{ padding: "var(--space-6)", textAlign: "center", color: "var(--color-neutral-dark)", fontSize: "var(--text-xs)" }}>
                 No certificates have been issued yet. Configure an assessment certificate policy and issue to qualifying candidates.
               </div>
@@ -2837,20 +3772,7 @@ export function AssessmentsModule({
                     </tr>
                   </thead>
                   <tbody>
-                    {issuedCertificates
-                      .filter((cert) => {
-                        if (role === "student" || role === "parent") {
-                          if (!targetStudent || cert.studentId !== targetStudent.id) return false;
-                          const exam = assessments.find((a) => a.id === cert.assessmentId);
-                          return exam ? isAssessmentVisibleToStudent(exam, targetStudent, enrollments) : false;
-                        }
-                        if (role === "teacher") {
-                          const exam = assessments.find((a) => a.id === cert.assessmentId);
-                          return exam ? (exam.teacherId === currentTeacherId || currentTeacher?.assignedSubjects.includes(exam.subject)) : true;
-                        }
-                        return true;
-                      })
-                      .map((cert) => (
+                    {visibleIssuedCertificates.map((cert) => (
                       <tr key={cert.id} style={{ borderBottom: "1px solid var(--color-border)" }}>
                         <td style={{ padding: "10px 12px", fontWeight: 700, color: "var(--color-primary)" }}>
                           {cert.certificateNumber}
@@ -2948,6 +3870,7 @@ export function AssessmentsModule({
                 <input
                   type="text"
                   required
+                  maxLength={isServerMode ? 160 : undefined}
                   value={formTitle}
                   onChange={(e) => setFormTitle(e.target.value)}
                   placeholder="e.g. Class X Mathematics Quadratic Equations Unit Test"
@@ -2955,6 +3878,38 @@ export function AssessmentsModule({
                 />
               </div>
 
+              {isServerMode ? (
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)", marginBottom: "var(--space-4)" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Assigned Active Batch *</label>
+                    <select
+                      aria-label="Assigned Active Batch"
+                      required
+                      value={effectiveFormBatchId}
+                      onChange={(e) => setFormBatchId(e.target.value)}
+                      style={{ width: "100%", padding: "6px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
+                    >
+                      {activeServerTeacherBatches.map((b) => (
+                        <option key={b.id} value={b.id}>{b.name} ({b.subject} - {b.classGrade})</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Maximum Marks *</label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={1000}
+                      step={1}
+                      required
+                      value={formTotalMarks}
+                      onChange={(e) => setFormTotalMarks(parseInt(e.target.value, 10) || 0)}
+                      style={{ width: "100%", padding: "6px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
+                    />
+                  </div>
+                </div>
+              ) : (
+              <>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)", marginBottom: "var(--space-3)" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Category / Type</label>
@@ -2975,14 +3930,13 @@ export function AssessmentsModule({
                   <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Subject</label>
                   <select
                     aria-label="Subject"
-                    value={formSubject}
+                    value={workspaceSubjectOptions.includes(formSubject) ? formSubject : (workspaceSubjectOptions[0] ?? formSubject)}
                     onChange={(e) => setFormSubject(e.target.value)}
                     style={{ width: "100%", padding: "6px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
                   >
-                    <option value="Mathematics">Mathematics</option>
-                    <option value="Physics">Physics</option>
-                    <option value="Chemistry">Chemistry</option>
-                    <option value="Accountancy">Accountancy</option>
+                    {(workspaceSubjectOptions.length > 0 ? workspaceSubjectOptions : [formSubject]).map((subjectName) => (
+                      <option key={subjectName} value={subjectName}>{subjectName}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -3127,13 +4081,15 @@ export function AssessmentsModule({
                   </div>
                 )}
               </div>
+              </>
+              )}
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-                <Button type="button" variant="secondary" size="sm" onClick={() => setIsAssessmentModalOpen(false)}>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setIsAssessmentModalOpen(false)} disabled={serverSaving}>
                   Cancel
                 </Button>
-                <Button type="submit" variant="primary" size="sm">
-                  {editingAssessmentId ? "Save Changes" : "Create Assessment"}
+                <Button type="submit" variant="primary" size="sm" disabled={serverSaving}>
+                  {serverSaving ? "Saving..." : editingAssessmentId ? "Save Changes" : "Create Assessment"}
                 </Button>
               </div>
             </form>
@@ -3178,11 +4134,23 @@ export function AssessmentsModule({
                 <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Target Assessment:</label>
                 <select
                   aria-label="Target Assessment"
-                  value={recordExamId}
-                  onChange={(e) => setRecordExamId(e.target.value)}
+                  value={isServerMode ? effectiveRecordExamId : recordExamId}
+                  onChange={(e) => {
+                    const nextExamId = e.target.value;
+                    setRecordExamId(nextExamId);
+                    if (isServerMode) {
+                      const bId = serverBatchIdByAssessmentId[nextExamId];
+                      const roster = bId ? (serverRosterByBatchId[bId] ?? []) : [];
+                      const nextStd = roster[0]?.id || "";
+                      setRecordStudentId(nextStd);
+                      const liveExam = assessments.find((a) => a.id === nextExamId);
+                      const existingScore = liveExam?.studentScores.find((sc) => sc.studentId === nextStd);
+                      setRecordMarksInput(existingScore ? String(existingScore.marksObtained) : "");
+                    }
+                  }}
                   style={{ width: "100%", padding: "6px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
                 >
-                  {visibleAssessments.map((ex) => (
+                  {(isServerMode ? serverDraftAssessments : visibleAssessments).map((ex) => (
                     <option key={ex.id} value={ex.id}>
                       {ex.title} ({ex.subject} &bull; Max {ex.totalMarks})
                     </option>
@@ -3194,25 +4162,40 @@ export function AssessmentsModule({
                 <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Student:</label>
                 <select
                   aria-label="Student"
-                  value={recordStudentId}
-                  onChange={(e) => setRecordStudentId(e.target.value)}
+                  value={isServerMode ? effectiveRecordStudentId : recordStudentId}
+                  onChange={(e) => {
+                    const nextStd = e.target.value;
+                    setRecordStudentId(nextStd);
+                    if (isServerMode) {
+                      const liveExam = assessments.find((a) => a.id === effectiveRecordExamId);
+                      const existingScore = liveExam?.studentScores.find((sc) => sc.studentId === nextStd);
+                      setRecordMarksInput(existingScore ? String(existingScore.marksObtained) : "");
+                    }
+                  }}
                   style={{ width: "100%", padding: "6px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
                 >
-                  {teacherStudents.map((std) => (
-                    <option key={std.id} value={std.id}>
-                      {std.name} ({std.classGrade} &bull; {std.board})
-                    </option>
-                  ))}
+                  {isServerMode
+                    ? effectiveRecordRoster.map((std) => (
+                        <option key={std.id} value={std.id}>
+                          {std.name} ({std.admissionNumber})
+                        </option>
+                      ))
+                    : teacherStudents.map((std) => (
+                        <option key={std.id} value={std.id}>
+                          {std.name} ({std.classGrade} &bull; {std.board})
+                        </option>
+                      ))}
                 </select>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-3)", marginBottom: "var(--space-3)" }}>
+              <div style={{ display: "grid", gridTemplateColumns: isServerMode ? "1fr" : "1fr 1fr", gap: "var(--space-3)", marginBottom: "var(--space-3)" }}>
                 <div>
                   <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Marks Obtained *</label>
                   <input
                     type="number"
                     min={0}
-                    step={0.5}
+                    max={assessments.find((a) => a.id === (isServerMode ? effectiveRecordExamId : recordExamId))?.totalMarks}
+                    step={isServerMode ? 1 : 0.5}
                     required
                     value={recordMarksInput}
                     onChange={(e) => setRecordMarksInput(e.target.value)}
@@ -3220,41 +4203,90 @@ export function AssessmentsModule({
                   />
                 </div>
 
-                <div>
-                  <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Evaluation State</label>
-                  <select
-                    aria-label="Evaluation State"
-                    value={recordStatusInput}
-                    onChange={(e) => setRecordStatusInput(e.target.value as "evaluated" | "absent" | "pending")}
-                    style={{ width: "100%", padding: "6px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
-                  >
-                    <option value="evaluated">Evaluated</option>
-                    <option value="absent">Absent</option>
-                    <option value="pending">Pending Review</option>
-                  </select>
-                </div>
+                {!isServerMode && (
+                  <div>
+                    <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Evaluation State</label>
+                    <select
+                      aria-label="Evaluation State"
+                      value={recordStatusInput}
+                      onChange={(e) => setRecordStatusInput(e.target.value as "evaluated" | "absent" | "pending")}
+                      style={{ width: "100%", padding: "6px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
+                    >
+                      <option value="evaluated">Evaluated</option>
+                      <option value="absent">Absent</option>
+                      <option value="pending">Pending Review</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
-              <div style={{ marginBottom: "var(--space-4)" }}>
-                <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Teacher Diagnostic Feedback</label>
-                <input
-                  type="text"
-                  value={recordFeedbackInput}
-                  onChange={(e) => setRecordFeedbackInput(e.target.value)}
-                  placeholder="e.g. Excellent conceptual rigor; practice numerical calculations"
-                  style={{ width: "100%", padding: "6px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
-                />
-              </div>
+              {!isServerMode && (
+                <div style={{ marginBottom: "var(--space-4)" }}>
+                  <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Teacher Diagnostic Feedback</label>
+                  <input
+                    type="text"
+                    value={recordFeedbackInput}
+                    onChange={(e) => setRecordFeedbackInput(e.target.value)}
+                    placeholder="e.g. Excellent conceptual rigor; practice numerical calculations"
+                    style={{ width: "100%", padding: "6px 8px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
+                  />
+                </div>
+              )}
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-                <Button type="button" variant="secondary" size="sm" onClick={() => setIsRecordModalOpen(false)}>
+                <Button type="button" variant="secondary" size="sm" onClick={() => setIsRecordModalOpen(false)} disabled={serverSaving}>
                   Cancel
                 </Button>
-                <Button type="submit" variant="primary" size="sm">
-                  Save Marks Entry
+                <Button type="submit" variant="primary" size="sm" disabled={serverSaving}>
+                  {serverSaving ? "Saving..." : "Save Marks Entry"}
                 </Button>
               </div>
             </form>
+          </Card>
+        </div>
+      )}
+
+      {confirmPublishExam && isServerTeacher && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm publish assessment"
+          style={{
+            position: "fixed",
+            inset: 0,
+            backgroundColor: "rgba(0,0,0,0.5)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 60,
+            padding: "var(--space-4)",
+          }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !serverSaving) setConfirmPublishExam(null);
+          }}
+        >
+          <Card padding="lg" style={{ maxWidth: "460px", width: "100%" }}>
+            <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: "0 0 8px" }}>
+              Publish Assessment Results
+            </h3>
+            <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "0 0 12px", lineHeight: 1.5 }}>
+              Publishing <strong>{confirmPublishExam.title}</strong> locks all student marks permanently and releases them to students and linked parents.
+            </p>
+            <p style={{ fontSize: "var(--text-xs)", margin: "0 0 16px" }}>
+              Scored students:{" "}
+              <strong>
+                {confirmPublishExam.studentScores.length} /{" "}
+                {serverRosterByBatchId[serverBatchIdByAssessmentId[confirmPublishExam.id] || ""]?.length ?? 0}
+              </strong>
+            </p>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
+              <Button type="button" variant="secondary" size="sm" disabled={serverSaving} onClick={() => setConfirmPublishExam(null)}>
+                Cancel
+              </Button>
+              <Button type="button" variant="primary" size="sm" disabled={serverSaving} onClick={() => { void handleConfirmServerPublish(); }}>
+                {serverSaving ? "Publishing..." : "Confirm Publish"}
+              </Button>
+            </div>
           </Card>
         </div>
       )}
@@ -3418,14 +4450,13 @@ export function AssessmentsModule({
                   <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Subject</label>
                   <select
                     aria-label="Subject"
-                    value={authorSubject}
+                    value={workspaceSubjectOptions.includes(authorSubject) ? authorSubject : (workspaceSubjectOptions[0] ?? authorSubject)}
                     onChange={(e) => setAuthorSubject(e.target.value)}
                     style={{ width: "100%", padding: "6px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
                   >
-                    <option value="Mathematics">Mathematics</option>
-                    <option value="Physics">Physics</option>
-                    <option value="Chemistry">Chemistry</option>
-                    <option value="Accountancy">Accountancy</option>
+                    {(workspaceSubjectOptions.length > 0 ? workspaceSubjectOptions : [authorSubject]).map((subjectName) => (
+                      <option key={subjectName} value={subjectName}>{subjectName}</option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -3435,13 +4466,13 @@ export function AssessmentsModule({
                   <label style={{ display: "block", fontSize: "11px", fontWeight: 600, marginBottom: "4px" }}>Class Grade</label>
                   <select
                     aria-label="Class Grade"
-                    value={authorClassGrade}
+                    value={workspaceClassOptions.includes(authorClassGrade) ? authorClassGrade : (workspaceClassOptions[0] ?? authorClassGrade)}
                     onChange={(e) => setAuthorClassGrade(e.target.value)}
                     style={{ width: "100%", padding: "6px 10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)", fontSize: "var(--text-xs)" }}
                   >
-                    <option value="Class X">Class X</option>
-                    <option value="Class XII">Class XII</option>
-                    <option value="Class IX">Class IX</option>
+                    {(workspaceClassOptions.length > 0 ? workspaceClassOptions : [authorClassGrade]).map((clsName) => (
+                      <option key={clsName} value={clsName}>{clsName}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -3679,6 +4710,7 @@ export function AssessmentsModule({
                             exam,
                             targetStudent,
                             enrollments,
+                            batches,
                           )
                         : false;
                     })(),

@@ -17,7 +17,18 @@ export interface TeacherProfile {
   assignedSubjects: string[];
   batches: string[];
   email: string;
+  phone?: string;
+  specialization?: string;
+  qualification?: string;
+  experience?: string;
+  address?: string;
+  avatarUrl?: string;
+  joiningDate?: string;
+  bio?: string;
+  userId?: string;
+  accountLinkStatus?: "unlinked" | "invited" | "activated" | "inactive";
   status?: "active" | "inactive";
+  updatedAt?: string;
 }
 
 export type { AcademicClass, AcademicBoard, AcademicSubject } from "@/data/academicMasterData";
@@ -40,6 +51,7 @@ export interface SubjectEnrollment {
   studentId: string;
   studentName: string;
   classGrade: string;
+  subjectId?: string;
   subjectName: string;
   teacherId: string;
   teacherName: string;
@@ -477,11 +489,18 @@ export type StudyMaterialType =
 
 export type MaterialPublicationStatus = "draft" | "published";
 
+export type MaterialAudienceRole = "all" | "students" | "parents" | "teachers";
+
 export interface StudyMaterialItem {
   id: string;
   title: string;
   subject: string;
+  subjectId?: string;
   classGrade: string;
+  classId?: string;
+  boardName?: string;
+  batchId?: string;
+  batchIds?: string[];
   batchName?: string;
   type: StudyMaterialType;
   size: string;
@@ -489,9 +508,12 @@ export interface StudyMaterialItem {
   teacherId: string;
   date: string;
   createdAt?: string;
+  updatedAt?: string;
   content?: string;
   description?: string;
   status?: MaterialPublicationStatus;
+  audience?: MaterialAudienceRole;
+  institutionWide?: boolean;
   fileName?: string;
   fileType?: string;
   fileSizeBytes?: number;
@@ -517,6 +539,8 @@ export interface BatchDefinition {
   name: string;
   subject: string;
   classGrade: string;
+  board?: string;
+  boards?: string[];
   teacherId: string;
   teacherName: string;
   capacity: number;
@@ -741,6 +765,7 @@ export interface StudentIdCardRecord {
   issuedBy?: string;
   rejectionReason?: string;
   deactivationReason?: string;
+  verificationToken?: string;
   history: IdCardHistoryEntry[];
 }
 

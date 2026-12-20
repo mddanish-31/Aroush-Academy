@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gte, notLike, or, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, notLike, or, sql } from "drizzle-orm";
 import type { db as defaultAppDb } from "../../db";
 import { login_attempts, users } from "../../db/schema/identity";
 import { normalizeIdentifier } from "./identifier";
@@ -37,7 +37,7 @@ export async function loginWithPassword(
   const safeIp = ip && ip.trim() !== "" && ip.trim() !== "unknown" ? ip.trim().slice(0, 45) : null;
   const lockKeys = [
     `login:id:${safeIdentifier}`,
-    ...(safeIp ? [`login:ip:${safeIp}`] : []),
+    safeIp ? `login:ip:${safeIp}` : "login:ip:unknown",
   ].sort();
 
   const reservation = await targetDb.transaction(async (tx) => {
@@ -60,26 +60,25 @@ export async function loginWithPassword(
     const identifierFailures = identifierCountResult[0]?.count ?? 0;
 
     let ipFailures = 0;
-    if (safeIp) {
-      const ipCountResult = await tx
-        .select({ count: sql<number>`count(*)::int` })
-        .from(login_attempts)
-        .where(
-          and(
-            eq(login_attempts.ip_address, safeIp),
-            eq(login_attempts.success, false),
-            notLike(login_attempts.identifier, "redeem:%"),
-            notLike(login_attempts.identifier, "handoff:%"),
-            notLike(login_attempts.identifier, "change:%"),
-            notLike(login_attempts.identifier, "register:%"),
-            notLike(login_attempts.identifier, "payee:%"),
-            gte(login_attempts.created_at, fifteenMinutesAgo)
-          )
-        );
-      ipFailures = ipCountResult[0]?.count ?? 0;
-    }
+    const ipLimit = safeIp ? 20 : 40;
+    const ipCountResult = await tx
+      .select({ count: sql<number>`count(*)::int` })
+      .from(login_attempts)
+      .where(
+        and(
+          safeIp ? eq(login_attempts.ip_address, safeIp) : isNull(login_attempts.ip_address),
+          eq(login_attempts.success, false),
+          notLike(login_attempts.identifier, "redeem:%"),
+          notLike(login_attempts.identifier, "handoff:%"),
+          notLike(login_attempts.identifier, "change:%"),
+          notLike(login_attempts.identifier, "register:%"),
+          notLike(login_attempts.identifier, "payee:%"),
+          gte(login_attempts.created_at, fifteenMinutesAgo)
+        )
+      );
+    ipFailures = ipCountResult[0]?.count ?? 0;
 
-    if (identifierFailures >= 5 || ipFailures >= 20) {
+    if (identifierFailures >= 5 || ipFailures >= ipLimit) {
       return { locked: true as const, attemptId: null };
     }
 

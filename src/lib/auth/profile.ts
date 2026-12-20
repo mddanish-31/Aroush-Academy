@@ -27,7 +27,7 @@ export async function getCurrentIdentity(
   const db = database ?? (await import("../../db")).db;
   if (identity.role === "student") {
     const [profile] = await db
-      .select({ id: students.id, name: students.name, admissionNumber: students.admission_number })
+      .select({ id: students.id, name: students.name, admissionNumber: students.admission_number, status: students.status })
       .from(students)
       .where(eq(students.user_id, identity.id))
       .limit(1);
@@ -48,7 +48,7 @@ export async function getCurrentIdentity(
     identity.profile = profile ?? null;
     if (profile) {
       identity.children = await db
-        .select({ id: students.id, name: students.name, admissionNumber: students.admission_number })
+        .select({ id: students.id, name: students.name, admissionNumber: students.admission_number, status: students.status })
         .from(parent_student_links)
         .innerJoin(students, eq(parent_student_links.student_id, students.id))
         .where(and(

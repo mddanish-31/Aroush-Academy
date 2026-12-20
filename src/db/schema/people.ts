@@ -19,6 +19,7 @@ export const teachers = pgTable(
   },
   (table) => [
     uniqueIndex("idx_teachers_user_id").on(table.user_id),
+    uniqueIndex("idx_teachers_email_lower").on(sql`lower(${table.email})`),
     index("idx_teachers_status").on(table.status),
   ]
 );

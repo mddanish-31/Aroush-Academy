@@ -59,20 +59,22 @@ export async function verifySetup(pool, base, fixture) {
   assert.ok(persisted.batches.some((item) => item.id === batch.id));
   assert.ok(persisted.enrollments.some((item) => item.id === enrollment.id));
   await request("/api/admin/setup", "PATCH", admin, { kind: "batch", id: batch.id, version: "2000-01-01T00:00:00.000Z", status: "archived" }, 409);
+  await request("/api/admin/setup", "PATCH", admin, { kind: "batch", id: batch.id, version: batch.updated_at, status: "archived" }, 409);
+  const enrollmentVersion = persisted.enrollments.find((item) => item.id === enrollment.id).updated_at;
+  await request("/api/admin/setup", "PATCH", admin, { kind: "enrollment", id: enrollment.id, version: enrollmentVersion, status: "paused" }, 200);
   await request("/api/admin/setup", "PATCH", admin, { kind: "batch", id: batch.id, version: batch.updated_at, status: "archived" }, 200);
   await request("/api/admin/setup", "PATCH", admin, { kind: "teacherSubject", teacherId: provisioned.id, subjectId: subject.id, version: "present", status: "removed" }, 200);
   await request("/api/admin/setup", "PATCH", admin, { kind: "teacherSubject", teacherId: provisioned.id, subjectId: subject.id, version: "present", status: "removed" }, 409);
   // Recreate teacherSubject for subsequent browser tests
   await create("teacherSubject", { teacherId: provisioned.id, subjectId: subject.id });
-  const enrollmentVersion = persisted.enrollments.find((item) => item.id === enrollment.id).updated_at;
-  await request("/api/admin/setup", "PATCH", admin, { kind: "enrollment", id: enrollment.id, version: enrollmentVersion, status: "paused" }, 200);
   await request(`/api/assignments?batchId=${batch.id}`, "GET", assignedTeacher, null, 403);
   assert.ok((await request(`/api/assignments?studentId=${studentId}`, "GET", parent, null, 200)).batches.some((item) => item.enrollmentStatus === "paused"));
   const archivedClass = (await create("class", { name: "Archive Target", code: "ARCHIVE-TARGET" })).item;
   await request("/api/admin/setup", "PATCH", admin, { kind: "class", id: archivedClass.id, version: "active", status: "inactive" }, 200);
   await request("/api/admin/setup", "PATCH", admin, { kind: "class", id: archivedClass.id, version: "active", status: "inactive" }, 409);
   await request("/api/admin/setup", "PATCH", admin, { kind: "teacher", id: "00000000-0000-4000-8000-000000000300", version: "active", status: "inactive" }, 200);
-  assert.equal((await request("/api/assignments", "GET", teacher, null, 200)).batches.length, 0);
+  await request("/api/assignments", "GET", teacher, null, 401);
+  await request("/api/admin/setup", "PATCH", admin, { kind: "teacher", id: "00000000-0000-4000-8000-000000000300", version: "inactive", status: "active" }, 200);
   await pool.query("REVOKE INSERT ON audit_logs FROM attendance_app");
   try {
     await create("class", { name: "Audit Failure", code: "AUDIT-FAILURE" }, 503);

@@ -55,6 +55,7 @@ export const academic_posts = pgTable("academic_posts", {
   check("academic_posts_kind", sql`${table.kind} in ('notice', 'material', 'homework')`),
   check("academic_posts_audience", sql`${table.audience} in ('all', 'teachers', 'students', 'parents')`),
   check("academic_posts_status", sql`${table.status} in ('draft', 'published')`),
+  check("academic_posts_file_size", sql`${table.file_size_bytes} IS NULL OR (${table.file_size_bytes} > 0 AND ${table.file_size_bytes} <= 15728640)`),
   index("idx_academic_posts_batch_time").on(table.batch_id, table.published_at.desc()),
 ]);
 
@@ -75,6 +76,7 @@ export const homework_submissions = pgTable("homework_submissions", {
   updated_at: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   check("homework_submissions_status", sql`${table.status} in ('submitted', 'reviewed')`),
+  check("homework_submissions_file_size", sql`${table.file_size_bytes} IS NULL OR (${table.file_size_bytes} > 0 AND ${table.file_size_bytes} <= 15728640)`),
   uniqueIndex("idx_homework_submission_post_student").on(table.post_id, table.student_id),
   index("idx_homework_submission_student").on(table.student_id, table.submitted_at.desc()),
 ]);

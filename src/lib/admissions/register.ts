@@ -187,41 +187,24 @@ export async function registerStudent(
     return { ok: false, error: "Registration request could not be processed" };
   }
 
-  const studentPasswordHash = await hashPassword(input.password);
   const lockKeys = [
     `reg:id:${studentIdentifier}`,
     `reg:id:${guardianIdentifier}`,
     ...(hasKnownIp ? [`reg:ip:${clientIp}`] : []),
   ].sort();
 
-  return targetDb.transaction(async (tx) => {
+  const reservation = await targetDb.transaction(async (tx) => {
     for (const key of lockKeys) {
       await tx.execute(sql`select pg_advisory_xact_lock(9424, hashtext(${key}))`);
     }
 
     if (!await hasRateLimitRoom(tx)) {
-      return { ok: false, error: "Too many registration attempts. Please try again later." };
+      return { ok: false as const, error: "Too many registration attempts. Please try again later." };
     }
 
     if (await hasIdentityConflict(tx)) {
-      return { ok: false, error: "Registration request could not be processed" };
+      return { ok: false as const, error: "Registration request could not be processed" };
     }
-
-    const [row] = await tx.insert(registrations).values({
-      name: trimmedStudentName,
-      identifier: studentIdentifier,
-      password_hash: studentPasswordHash,
-      role: "student",
-      class_id: input.class_id,
-      board_id: input.board_id,
-      guardian_name: trimmedGuardianName,
-      guardian_identifier: guardianIdentifier,
-      guardian_email: guardianEmail,
-      guardian_phone: guardianIdentifier,
-      class_grade: classRows[0].name,
-      ward_name: trimmedStudentName,
-      status: "pending",
-    }).returning({ id: registrations.id });
 
     if (hasKnownIp) {
       await tx.insert(login_attempts).values({
@@ -243,6 +226,40 @@ export async function registerStudent(
         });
       }
     }
+
+    return { ok: true as const };
+  });
+
+  if (!reservation.ok) {
+    return reservation;
+  }
+
+  const studentPasswordHash = await hashPassword(input.password);
+
+  return targetDb.transaction(async (tx) => {
+    for (const key of lockKeys) {
+      await tx.execute(sql`select pg_advisory_xact_lock(9424, hashtext(${key}))`);
+    }
+
+    if (await hasIdentityConflict(tx)) {
+      return { ok: false, error: "Registration request could not be processed" };
+    }
+
+    const [row] = await tx.insert(registrations).values({
+      name: trimmedStudentName,
+      identifier: studentIdentifier,
+      password_hash: studentPasswordHash,
+      role: "student",
+      class_id: input.class_id,
+      board_id: input.board_id,
+      guardian_name: trimmedGuardianName,
+      guardian_identifier: guardianIdentifier,
+      guardian_email: guardianEmail,
+      guardian_phone: guardianIdentifier,
+      class_grade: classRows[0].name,
+      ward_name: trimmedStudentName,
+      status: "pending",
+    }).returning({ id: registrations.id });
 
     return { ok: true, registrationId: row.id };
   });

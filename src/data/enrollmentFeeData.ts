@@ -91,6 +91,18 @@ export const SAMPLE_STUDENTS: StudentProfile[] = [
     joiningDate: "2026-06-01",
     studentStatus: "active",
   },
+  {
+    id: "std-106",
+    name: "Zayan Sheikh",
+    classGrade: "Class XI",
+    board: "CBSE",
+    guardianName: "Imran Sheikh",
+    guardianPhone: "098830 66778",
+    joiningDate: "2026-10-10",
+    studentStatus: "active",
+    accountLinkStatus: "invited",
+    linkedUserIdentifier: "zayan.sheikh@student.aroush.in",
+  },
 ];
 
 
@@ -212,6 +224,19 @@ export const SAMPLE_ENROLLMENTS: SubjectEnrollment[] = [
     monthlyFeeAmount: 1400,
     status: "active",
   },
+  {
+    id: "enr-106-math",
+    studentId: "std-106",
+    studentName: "Zayan Sheikh",
+    classGrade: "Class XI",
+    subjectName: "Mathematics",
+    teacherId: "tch-azhar",
+    teacherName: "Azhar Sir",
+    batchName: "Batch Higher Secondary (Class XI-XII)",
+    enrollmentDate: "2026-10-10",
+    monthlyFeeAmount: 1600,
+    status: "active",
+  },
 ];
 
 
@@ -323,6 +348,18 @@ export const SAMPLE_OBLIGATIONS: MonthlyFeeObligation[] = [
     month: "2026-10",
     monthLabel: "October 2026",
     feeAmount: 1400,
+    dueDate: "2026-10-15",
+  },
+  {
+    id: "ob-106-math-2026-10",
+    enrollmentId: "enr-106-math",
+    studentId: "std-106",
+    studentName: "Zayan Sheikh",
+    subjectName: "Mathematics",
+    teacherId: "tch-azhar",
+    month: "2026-10",
+    monthLabel: "October 2026",
+    feeAmount: 1600,
     dueDate: "2026-10-15",
   },
 

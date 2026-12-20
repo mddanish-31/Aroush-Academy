@@ -29,7 +29,7 @@ const query = async ({ text }, params) => {
     assert.ok(text.includes('"parent_student_links"."is_verified" = $2'));
     assert.ok(text.includes('"parent_student_links"."student_id" = "students"."id"'));
     assert.deepEqual(params, ["profile-parent", true]);
-    return { rows: noChildren ? [] : [["child-a", "Child A", "AA-1"], ["child-b", "Child B", "AA-2"]] };
+    return { rows: noChildren ? [] : [["child-a", "Child A", "AA-1", "active"], ["child-b", "Child B", "AA-2", "inactive"]] };
   }
   for (const role of ["student", "teacher", "parent"]) {
     const table = role === "parent" ? "parents" : `${role}s`;
@@ -37,7 +37,7 @@ const query = async ({ text }, params) => {
     assert.ok(text.includes(`"${table}"."user_id" = $1`));
     assert.equal(params[0], `user-${role}`);
     return { rows: missingProfile ? [] : [role === "student"
-      ? ["profile-student", "Own Student", "AA-3"] : [`profile-${role}`, `Own ${role}`]] };
+      ? ["profile-student", "Own Student", "AA-3", "on-leave"] : [`profile-${role}`, `Own ${role}`]] };
   }
   throw new Error(`Unexpected query: ${text}`);
 };
@@ -50,6 +50,12 @@ for (const account of accounts) {
   assert.equal(result.profile?.id ?? null, account.role === "academy-admin" ? null : `profile-${account.role}`);
   assert.equal(result.profileStatus, "ready");
   assert.deepEqual(result.children.map((child) => child.id), account.role === "parent" ? ["child-a", "child-b"] : []);
+  if (account.role === "student") {
+    assert.equal(result.profile?.status, "on-leave");
+  }
+  if (account.role === "parent") {
+    assert.deepEqual(result.children.map((child) => child.status), ["active", "inactive"]);
+  }
   assert.deepEqual(Object.keys(result).sort(), ["children", "id", "identifier", "name", "profile", "profileStatus", "role"]);
 }
 console.log("PASS: session identity scopes student, teacher, parent and admin profiles");

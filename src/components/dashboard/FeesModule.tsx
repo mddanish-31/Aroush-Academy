@@ -1,3159 +1,1597 @@
 "use client";
-import Link from "next/link";
-import { Check, X, Clock, AlertCircle, Camera, ExternalLink, RotateCcw, Info } from "lucide-react";
 
-import React, { useState, useMemo } from "react";
-import {
-  UserRole,
-  StudentProfile,
-  TeacherProfile,
-  SubjectEnrollment,
-  MonthlyFeeObligation,
-  PaymentTransaction,
-  FeePaymentStatus,
-  PaymentDestination,
-  PaymentSubmission,
-  FeeAdjustment,
-  FeeConfigurationRule,
-  VerifiedFeeReceipt,
-} from "@/types";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Image from "next/image";
+import Link from "next/link";
+import { AlertCircle, Check, Clock, Lock, RefreshCw, X } from "lucide-react";
+import { useWorkspace, useWorkspaceCapabilities } from "@/lib/workspace";
+import { formatPaise, formatTitleStatus, kolkataToday, parsePaiseInput, pluralizeCount } from "@/lib/workspace/money";
+import type {
+  WorkspaceFeeObligation,
+  WorkspaceFeeReceipt,
+  WorkspaceFeesData,
+} from "@/lib/workspace";
+import type { StudentProfile, UserRole } from "@/types";
 import { Badge } from "../ui/Badge";
-import { Card } from "../ui/Card";
 import { Button } from "../ui/Button";
-import { FeeReceiptModal } from "./FeeReceiptModal";
-import { useDemoStorage, DEMO_STORAGE_KEYS, resetFeeDemoStorage } from "@/lib/demoStorage";
-import {
-  recordCreate,
-  recordUpdate,
-  recordApprove,
-  recordReject,
-} from "@/lib/auditService";
-import {
-  SAMPLE_TEACHERS,
-  SAMPLE_STUDENTS,
-  SAMPLE_ENROLLMENTS,
-  SAMPLE_OBLIGATIONS,
-  SAMPLE_PAYMENTS,
-  SAMPLE_PAYMENT_DESTINATIONS,
-  SAMPLE_PAYMENT_SUBMISSIONS,
-  SAMPLE_FEE_ADJUSTMENTS,
-  SAMPLE_FEE_RECEIPTS,
-  SAMPLE_FEE_CONFIGURATIONS,
-  calculateAccountBalance,
-  generateUniqueReceiptNumber,
-  isBillDuplicate,
-  formatBillingMonthLabel,
-} from "@/data/enrollmentFeeData";
+import { Card } from "../ui/Card";
+import { FeeReceiptModal, type FeeReceiptVoucherData } from "./FeeReceiptModal";
+
+const DemoFeeExtras =
+  process.env.NODE_ENV === "production" ||
+  process.env.NEXT_PUBLIC_AUTH_MODE === "server"
+    ? null
+    : dynamic(
+        () => import("./DemoFeeExtras").then((m) => m.DemoFeeExtras),
+        { ssr: false }
+      );
+
+type AdminFeeTab = "ledgers" | "collection" | "review" | "receipts" | "payee";
 
 export interface FeesModuleProps {
   role: UserRole;
   studentId?: string;
   parentStudent?: StudentProfile | null;
+  onNavigateTab?: (tab: string) => void;
+}
+
+function formatWorkspaceError(reason: string | undefined, fallback: string): string {
+  switch (reason) {
+    case "unauthorized":
+      return "Your session expired. Sign in again to access fees.";
+    case "forbidden":
+      return "You do not have permission to access this fee record.";
+    case "conflict":
+      return "This record changed, balance was exceeded, or the request key was already used. Refresh and review before retrying.";
+    case "invalid_request":
+      return fallback || "Check the entered values and try again.";
+    case "incomplete_setup":
+      return "Your account is not linked to a student record yet.";
+    case "unavailable":
+      return fallback || "Receiving details are not configured yet.";
+    default:
+      return fallback || "Unable to complete request. Try again.";
+  }
+}
+
+function PayerObligationCard({
+  item,
+  data,
+  page,
+  studentId,
+  busy,
+  isServerMode,
+  onSubmitUpi,
+  onOpenReceipt,
+}: {
+  item: WorkspaceFeeObligation;
+  data: WorkspaceFeesData;
+  page: number;
+  studentId?: string;
+  busy: boolean;
+  isServerMode: boolean;
+  onSubmitUpi: (input: {
+    obligationId: string;
+    amountPaise: number;
+    transferOn: string;
+    referenceId: string;
+  }) => Promise<boolean>;
+  onOpenReceipt: (receipt: WorkspaceFeeReceipt, periodKey: string, remainingBalancePaise: number) => void;
+}) {
+  const workspace = useWorkspace();
+  const [expanded, setExpanded] = useState(item.balancePaise > 0);
+  const [amountText, setAmountText] = useState((item.balancePaise / 100).toFixed(2));
+  const [transferOn, setTransferOn] = useState(kolkataToday());
+  const [referenceId, setReferenceId] = useState("");
+  const [copyMsg, setCopyMsg] = useState("");
+  const [formErr, setFormErr] = useState("");
+
+  const parsedPaise = parsePaiseInput(amountText);
+  const validAmount = parsedPaise !== null && parsedPaise > 0 && parsedPaise <= item.balancePaise;
+
+  const qrResult =
+    validAmount && data.payee?.upiId
+      ? workspace.getUpiQrUrl({
+          obligationId: item.id,
+          amountPaise: parsedPaise,
+          page,
+          studentId,
+        })
+      : null;
+
+  const qrUrl = qrResult?.ok ? qrResult.data : "";
+  const upiAppUrl =
+    validAmount && data.payee?.upiId
+      ? `upi://pay?${new URLSearchParams({
+          pa: data.payee.upiId,
+          pn: data.payee.name,
+          am: (parsedPaise / 100).toFixed(2),
+          cu: "INR",
+        })}`
+      : "";
+
+  const obSubmissions = data.submissions.filter((s) => s.obligationId === item.id);
+  const obPayments = data.payments.filter((p) => p.obligationId === item.id);
+  const obAdjustments = data.adjustments.filter((a) => a.obligationId === item.id);
+  const paymentIds = new Set(obPayments.map((p) => p.id));
+  const obReceipts = data.receipts.filter((r) => paymentIds.has(r.paymentId));
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormErr("");
+    if (!validAmount || parsedPaise === null) {
+      setFormErr("Enter a positive amount up to the remaining balance.");
+      return;
+    }
+    const cleanRef = referenceId.trim();
+    if (!/^[A-Za-z0-9/-]{2,100}$/.test(cleanRef)) {
+      setFormErr("Enter a valid UPI reference ID (2-100 letters, digits, /, or -).");
+      return;
+    }
+    const ok = await onSubmitUpi({
+      obligationId: item.id,
+      amountPaise: parsedPaise,
+      transferOn,
+      referenceId: cleanRef,
+    });
+    if (ok) {
+      setReferenceId("");
+    }
+  };
+
+  return (
+    <Card padding="md" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "var(--space-2)" }}>
+        <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+          <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>{item.periodKey}</h3>
+          <p style={{ margin: "4px 0 0", fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>
+            {item.studentName} - Due {item.dueOn} - Balance <strong>{formatPaise(item.balancePaise)}</strong> of {formatPaise(item.amountPaise)}
+          </p>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+          <Badge variant={item.balancePaise === 0 ? "success" : "warning"} size="sm">
+            {item.balancePaise === 0 ? "Settled" : "Due"}
+          </Badge>
+          {item.balancePaise > 0 && data.payee?.upiId && (
+            <Button
+              type="button"
+              size="sm"
+              variant={expanded ? "secondary" : "primary"}
+              onClick={() => setExpanded((prev) => !prev)}
+            >
+              {expanded ? "Hide UPI Panel" : "Pay via UPI"}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {item.balancePaise > 0 &&
+        (data.payee?.upiId ? (
+          expanded && (
+            <div style={{ display: "grid", gap: "var(--space-3)", paddingTop: "var(--space-3)", borderTop: "1px solid var(--color-border)" }}>
+              <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--color-primary)" }}>
+                Payee: <strong>{data.payee.name}</strong>. Verify receiving details before transferring. Returning from a UPI app does not settle this ledger.
+              </p>
+              <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)", fontSize: "var(--text-xs)" }}>
+                <span>UPI ID: <strong>{data.payee.upiId}</strong></span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(data.payee?.upiId ?? "");
+                      setCopyMsg("UPI ID copied.");
+                    } catch {
+                      setCopyMsg("Could not copy automatically. Select and copy the UPI ID manually.");
+                    }
+                  }}
+                >
+                  Copy UPI ID
+                </Button>
+              </div>
+              {data.payee.phone && (
+                <p style={{ margin: 0, fontSize: "var(--text-xs)" }}>Payment phone: {data.payee.phone}</p>
+              )}
+              {copyMsg && (
+                <p role="status" style={{ margin: 0, fontSize: "11px", color: "var(--color-positive)" }}>
+                  {copyMsg}
+                </p>
+              )}
+
+              <label className="server-label" style={{ maxWidth: "240px" }}>
+                Intended amount in rupees
+                <input
+                  aria-label={`Intended amount in rupees for ${item.periodKey}`}
+                  inputMode="decimal"
+                  value={amountText}
+                  onChange={(e) => setAmountText(e.target.value)}
+                  className="server-field"
+                />
+              </label>
+
+              {!validAmount && (
+                <p role="alert" style={{ margin: 0, fontSize: "11px", color: "var(--color-danger)" }}>
+                  Enter an amount above zero and no greater than {formatPaise(item.balancePaise)}.
+                </p>
+              )}
+
+              {validAmount && qrUrl && (
+                <div style={{ display: "grid", gap: "var(--space-2)", justifyItems: "start" }}>
+                  <Image
+                    src={qrUrl}
+                    unoptimized
+                    alt={`UPI QR for ${data.payee.name} and ${formatPaise(parsedPaise)}`}
+                    width={220}
+                    height={220}
+                    style={{ maxWidth: "100%", height: "auto", border: "1px solid var(--color-border)", borderRadius: "var(--radius-md)" }}
+                  />
+                  <div style={{ display: "flex", gap: "var(--space-4)", flexWrap: "wrap", fontSize: "var(--text-xs)" }}>
+                    {isServerMode && (
+                      <a href={`${qrUrl}&download=1`} style={{ textDecoration: "underline", color: "var(--color-primary)" }}>
+                        Download QR
+                      </a>
+                    )}
+                    {upiAppUrl && (
+                      <a href={upiAppUrl} style={{ textDecoration: "underline", color: "var(--color-primary)" }}>
+                        Open in UPI app for {formatPaise(parsedPaise)}
+                      </a>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {validAmount && qrResult && !qrResult.ok && (
+                <p role="alert" style={{ margin: 0, fontSize: "11px", color: "var(--color-danger)" }}>
+                  {qrResult.error || "Unable to generate UPI QR code."}
+                </p>
+              )}
+
+              <form onSubmit={handleSubmit} style={{ display: "grid", gap: "var(--space-3)" }}>
+                <p style={{ margin: 0, fontSize: "11px", color: "var(--color-neutral-dark)" }}>
+                  {isServerMode
+                    ? "After transferring, submit your UPI reference for manual verification. No proof upload is available."
+                    : "After transferring, submit your UPI reference for manual verification. Optional demo screenshot upload is available below."}
+                </p>
+                {formErr && (
+                  <p role="alert" style={{ margin: 0, fontSize: "11px", color: "var(--color-danger)" }}>
+                    {formErr}
+                  </p>
+                )}
+                <div className="server-form-grid">
+                  <label className="server-label">
+                    Transfer date (Asia/Kolkata)
+                    <input
+                      className="server-field"
+                      type="date"
+                      required
+                      value={transferOn}
+                      onChange={(e) => setTransferOn(e.target.value)}
+                    />
+                  </label>
+                  <label className="server-label">
+                    UPI reference
+                    <input
+                      className="server-field"
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      value={referenceId}
+                      onChange={(e) => setReferenceId(e.target.value)}
+                      placeholder="UTR / reference number"
+                    />
+                  </label>
+                  <div style={{ display: "flex", alignItems: "end" }}>
+                    <Button type="submit" size="sm" disabled={busy || !validAmount}>
+                      {busy ? "Submitting..." : "Submit for review"}
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </div>
+          )
+        ) : (
+          <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>
+            UPI payments are unavailable until the academy configures receiving details. Contact the administrator about cash collection.
+          </p>
+        ))}
+
+      {obSubmissions.length > 0 && (
+        <div style={{ display: "grid", gap: "6px", borderTop: "1px solid var(--color-border-subtle)", paddingTop: "var(--space-2)" }}>
+          {obSubmissions.map((subm) => (
+            <div key={subm.id} className="server-list-row" style={{ gap: "8px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "var(--text-xs)" }}>
+                UPI Ref <strong>{subm.referenceId || "Pending"}</strong>: {formatPaise(subm.amountPaise)} on {subm.transferOn}
+                {subm.reviewReason ? ` - ${subm.reviewReason}` : ""}
+                {subm.status === "pending" ? " (Not yet settled in this ledger)" : ""}
+              </span>
+              <Badge variant={subm.status === "verified" ? "success" : subm.status === "rejected" ? "danger" : "warning"} size="sm">
+                {subm.status || "pending"}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {obPayments.length > 0 && (
+        <div style={{ display: "grid", gap: "6px", borderTop: "1px solid var(--color-border-subtle)", paddingTop: "var(--space-2)" }}>
+          {obPayments.map((pay) => (
+            <div key={pay.id} className="server-list-row" style={{ gap: "8px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "var(--text-xs)" }}>
+                Collected <strong>{formatPaise(pay.amountPaise)}</strong> by {formatTitleStatus(pay.method)} on {pay.collectedOn}.
+              </span>
+              <Badge variant="success" size="sm">Paid</Badge>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {obAdjustments.length > 0 && (
+        <div style={{ display: "grid", gap: "6px", borderTop: "1px solid var(--color-border-subtle)", paddingTop: "var(--space-2)" }}>
+          {obAdjustments.map((adj) => (
+            <div key={adj.id} className="server-list-row" style={{ gap: "8px", flexWrap: "wrap" }}>
+              <span style={{ fontSize: "var(--text-xs)" }}>
+                {adj.kind}: <strong>{formatPaise(adj.amountPaise)}</strong> - {adj.reason}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {obReceipts.length > 0 && (
+        <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+          {obReceipts.map((rec) => (
+            <Button
+              key={rec.receiptNumber}
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => onOpenReceipt(rec, item.periodKey, item.balancePaise)}
+            >
+              View Receipt {rec.receiptNumber}
+            </Button>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
 }
 
 export function FeesModule({
   role,
-  studentId = "std-101",
+  studentId,
   parentStudent,
+  onNavigateTab,
 }: FeesModuleProps) {
-  
-  const [payments, setPayments] = useDemoStorage<PaymentTransaction[]>(
-    DEMO_STORAGE_KEYS.PAYMENTS,
-    SAMPLE_PAYMENTS
-  );
-  const [obligations, setObligations] = useDemoStorage<MonthlyFeeObligation[]>(
-    DEMO_STORAGE_KEYS.OBLIGATIONS,
-    SAMPLE_OBLIGATIONS
-  );
-  const [enrollments] = useDemoStorage<SubjectEnrollment[]>(
-    DEMO_STORAGE_KEYS.ENROLLMENTS,
-    SAMPLE_ENROLLMENTS
-  );
-  const [students] = useDemoStorage<StudentProfile[]>(
-    DEMO_STORAGE_KEYS.STUDENTS,
-    SAMPLE_STUDENTS
-  );
-  const [faculty] = useDemoStorage<TeacherProfile[]>(
-    DEMO_STORAGE_KEYS.FACULTY,
-    SAMPLE_TEACHERS
-  );
-  const [destinations, setDestinations] = useDemoStorage<PaymentDestination[]>(
-    DEMO_STORAGE_KEYS.PAYMENT_DESTINATIONS,
-    SAMPLE_PAYMENT_DESTINATIONS
-  );
-  const [submissions, setSubmissions] = useDemoStorage<PaymentSubmission[]>(
-    DEMO_STORAGE_KEYS.PAYMENT_SUBMISSIONS,
-    SAMPLE_PAYMENT_SUBMISSIONS
-  );
-  const [adjustments, setAdjustments] = useDemoStorage<FeeAdjustment[]>(
-    DEMO_STORAGE_KEYS.FEE_ADJUSTMENTS,
-    SAMPLE_FEE_ADJUSTMENTS
-  );
-  const [receipts, setReceipts] = useDemoStorage<VerifiedFeeReceipt[]>(
-    DEMO_STORAGE_KEYS.FEE_RECEIPTS,
-    SAMPLE_FEE_RECEIPTS
-  );
-  const [configurations, setConfigurations] = useDemoStorage<FeeConfigurationRule[]>(
-    DEMO_STORAGE_KEYS.FEE_CONFIGURATIONS,
-    SAMPLE_FEE_CONFIGURATIONS
-  );
+  const workspace = useWorkspace();
+  const caps = useWorkspaceCapabilities();
+  const isServerMode = caps.persistsToDatabase;
 
-  
-  const currentBillingMonth = useMemo(() => {
-    if (!obligations || obligations.length === 0) return "2026-10";
-    const sorted = Array.from(new Set(obligations.map((o) => o.month))).sort();
-    return sorted[sorted.length - 1] || "2026-10";
-  }, [obligations]);
+  const isUnlinkedParent = role === "parent" && parentStudent === null;
+  const scopedStudentId =
+    role === "parent"
+      ? parentStudent === null
+        ? undefined
+        : parentStudent?.id ?? studentId
+      : role === "student"
+        ? studentId
+        : undefined;
 
-  const [adminTab, setAdminTab] = useState<
-    "overview" | "review" | "ledgers" | "config" | "destinations" | "receipts"
-  >("overview");
+  const showDemoExtras =
+    !isServerMode &&
+    (caps.supportsPaymentProofUpload ||
+      caps.supportsBankTransferInstructions ||
+      caps.supportsPerTeacherPaymentDestination ||
+      caps.supportsDemoReset);
 
-  
-  const [reviewStatusFilter, setReviewStatusFilter] = useState<string>("all");
-  const [reviewSubjectFilter, setReviewSubjectFilter] = useState<string>("all");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+  const [data, setData] = useState<WorkspaceFeesData | null>(null);
+  const [pendingRegCount, setPendingRegCount] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [revision, setRevision] = useState(0);
 
-  
-  const [selectedLedgerStudentId, setSelectedLedgerStudentId] = useState<string>(
-    studentId || "std-101"
-  );
+  const [page, setPage] = useState(0);
+  const [pendingPage, setPendingPage] = useState(0);
+  const [enrollmentPage, setEnrollmentPage] = useState(0);
+  const [adminTab, setAdminTab] = useState<AdminFeeTab>("ledgers");
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "paid">("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [receiptSearch, setReceiptSearch] = useState("");
 
-  
-  const [submissionDetailModal, setSubmissionDetailModal] = useState<PaymentSubmission | null>(null);
-  const [rejectReasonInput, setRejectReasonInput] = useState<string>("");
-  const [isRejecting, setIsRejecting] = useState<boolean>(false);
+  const [obEnrollmentId, setObEnrollmentId] = useState("");
+  const [obPeriodKey, setObPeriodKey] = useState("");
+  const [obAmountText, setObAmountText] = useState("");
+  const [obDueOn, setObDueOn] = useState(kolkataToday());
 
-  
-  const [adjustmentModal, setAdjustmentModal] = useState<{
-    isOpen: boolean;
-    obligation: MonthlyFeeObligation;
-    enrollment: SubjectEnrollment;
-  } | null>(null);
-  const [adjType, setAdjType] = useState<FeeAdjustment["adjustmentType"]>("discount");
-  const [adjAmount, setAdjAmount] = useState<string>("");
-  const [adjReason, setAdjReason] = useState<string>("");
+  const [cashObligationId, setCashObligationId] = useState("");
+  const [cashAmountText, setCashAmountText] = useState("");
+  const [cashDate, setCashDate] = useState(kolkataToday());
 
-  
-  const [editingDestination, setEditingDestination] = useState<PaymentDestination | null>(null);
-  const [destFormUpi, setDestFormUpi] = useState<string>("");
-  const [destFormHolder, setDestFormHolder] = useState<string>("");
-  const [destFormBank, setDestFormBank] = useState<string>("");
-  const [destFormAccount, setDestFormAccount] = useState<string>("");
-  const [destFormIfsc, setDestFormIfsc] = useState<string>("");
-  const [destFormBranch, setDestFormBranch] = useState<string>("");
-  const [destFormConfirmed, setDestFormConfirmed] = useState<boolean>(false);
-  const [destQrPreview, setDestQrPreview] = useState<string>("");
-  const [destFormError, setDestFormError] = useState<string>("");
+  const [adjObligationId, setAdjObligationId] = useState("");
+  const [adjKind, setAdjKind] = useState<"discount" | "waiver">("discount");
+  const [adjAmountText, setAdjAmountText] = useState("");
+  const [adjReason, setAdjReason] = useState("");
 
-  
-  const [payModal, setPayModal] = useState<{
-    isOpen: boolean;
-    obligation: MonthlyFeeObligation;
-    enrollment: SubjectEnrollment;
-    balance: number;
-  } | null>(null);
-  const [payAmountInput, setPayAmountInput] = useState<string>("");
-  const [payMethodInput, setPayMethodInput] = useState<"upi" | "bank_transfer">("upi");
-  const [payRefInput, setPayRefInput] = useState<string>("");
-  const [payDateInput, setPayDateInput] = useState<string>("2026-10-16");
-  const [payProofFile, setPayProofFile] = useState<{ name: string; size: number; dataUrl: string } | null>(null);
-  const [payFormError, setPayFormError] = useState<string>("");
-  const [copiedUpi, setCopiedUpi] = useState<boolean>(false);
-  const [copiedBank, setCopiedBank] = useState<boolean>(false);
-  const [copiedAccount, setCopiedAccount] = useState<boolean>(false);
-  const [copiedIfsc, setCopiedIfsc] = useState<boolean>(false);
+  const [verifyChecks, setVerifyChecks] = useState<Record<string, boolean>>({});
+  const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
 
-  
-  const [activeReceiptModal, setActiveReceiptModal] = useState<{
-    isOpen: boolean;
-    receipt: VerifiedFeeReceipt;
-    transaction: PaymentTransaction;
-    obligation: MonthlyFeeObligation;
-    student: StudentProfile;
-    enrollment: SubjectEnrollment;
-  } | null>(null);
+  const [payeeName, setPayeeName] = useState("");
+  const [payeeUpi, setPayeeUpi] = useState("");
+  const [payeePhone, setPayeePhone] = useState("");
+  const [payeePassword, setPayeePassword] = useState("");
 
-  
-  const [revisionModal, setRevisionModal] = useState<FeeConfigurationRule | null>(null);
-  const [revisedFeeInput, setRevisedFeeInput] = useState<string>("");
-  const [revisionDateInput, setRevisionDateInput] = useState<string>("2026-11-01");
-  const [revisionReasonInput, setRevisionReasonInput] = useState<string>("");
+  const [activeVoucher, setActiveVoucher] = useState<FeeReceiptVoucherData | null>(null);
 
-  
-  const [isGenerateBillsOpen, setIsGenerateBillsOpen] = useState<boolean>(false);
-  const [generateMonthInput, setGenerateMonthInput] = useState<string>("2026-11");
-  const [generationFeedback, setGenerationFeedback] = useState<string>("");
+  const inFlightRef = useRef(false);
+  const retryKeysRef = useRef<Map<string, string>>(new Map());
 
-  
-  const [showResetConfirmModal, setShowResetConfirmModal] = useState<boolean>(false);
-  const [resetNotification, setResetNotification] = useState<string>("");
-
-  
-  const effectiveStudent = useMemo(() => {
-    if (role === "student") {
-      if (!studentId) return null;
-      return students.find((s) => s.id === studentId) || null;
+  const getIdempotencyKey = useCallback((action: string, payload: Record<string, unknown>) => {
+    const fingerprint = `${action}:${JSON.stringify(payload)}`;
+    let existing = retryKeysRef.current.get(fingerprint);
+    if (!existing) {
+      existing = crypto.randomUUID();
+      retryKeysRef.current.set(fingerprint, existing);
     }
-    if (role === "parent") {
-      return parentStudent || null;
+    return { fingerprint, key: existing };
+  }, []);
+
+  const refresh = useCallback(() => {
+    setRevision((r) => r + 1);
+  }, []);
+
+  useEffect(() => {
+    if (role === "teacher" || role === "developer" || isUnlinkedParent || (role === "parent" && !scopedStudentId)) {
+      return;
     }
-    return students.find((s) => s.id === selectedLedgerStudentId) || students[0];
-  }, [role, studentId, parentStudent, students, selectedLedgerStudentId]);
 
-  
-  const studentEnrollments = useMemo(() => {
-    if (!effectiveStudent) return [];
-    return enrollments.filter((e) => e.studentId === effectiveStudent.id);
-  }, [effectiveStudent, enrollments]);
-
-  
-  const adminKPIs = useMemo(() => {
-    let totalCharged = 0;
-    let realizedCollections = 0;
-    let overdueCount = 0;
-
-    for (const ob of obligations) {
-      const calc = calculateAccountBalance(ob, payments, adjustments);
-      totalCharged += calc.netCharge;
-      realizedCollections += calc.paidAmount;
-      if (calc.status === "overdue") {
-        overdueCount++;
+    const controller = new AbortController();
+    let active = true;
+    queueMicrotask(() => {
+      if (active) {
+        setLoading(true);
+        setLoadError(null);
       }
-    }
-
-    const pendingSubmissions = submissions.filter((s) => s.status === "pending");
-    const pendingAmount = pendingSubmissions.reduce((sum, s) => sum + s.amount, 0);
-    const outstandingDues = Math.max(0, totalCharged - realizedCollections);
-
-    return {
-      totalCharged,
-      realizedCollections,
-      outstandingDues,
-      pendingCount: pendingSubmissions.length,
-      pendingAmount,
-      overdueCount,
-    };
-  }, [obligations, payments, adjustments, submissions]);
-
-  const studentKPIs = useMemo(() => {
-    let target = 0;
-    let paid = 0;
-    let balance = 0;
-
-    for (const enr of studentEnrollments) {
-      const currentOb = obligations.find(
-        (o) => o.enrollmentId === enr.id && o.month === currentBillingMonth
-      );
-      if (currentOb) {
-        const calc = calculateAccountBalance(currentOb, payments, adjustments);
-        target += calc.netCharge;
-        paid += calc.paidAmount;
-        balance += calc.balance;
-      }
-    }
-
-    return {
-      subjectsCount: studentEnrollments.length,
-      target,
-      paid,
-      balance,
-    };
-  }, [studentEnrollments, obligations, payments, adjustments, currentBillingMonth]);
-
-  
-  const renderStatusBadge = (status: FeePaymentStatus) => {
-    switch (status) {
-      case "paid":
-        return <Badge variant="success" size="sm">Paid</Badge>;
-      case "partially-paid":
-        return <Badge variant="warning" size="sm">Partial</Badge>;
-      case "overdue":
-        return <Badge variant="danger" size="sm">Overdue</Badge>;
-      case "unpaid":
-      default:
-        return <Badge variant="neutral" size="sm">Unpaid</Badge>;
-    }
-  };
-
-  
-  
-  
-  const handleApproveSubmission = (subm: PaymentSubmission) => {
-    if (role !== "academy-admin") return;
-    if (subm.status !== "pending") return;
-
-    const submMonth = subm.obligationId.match(/\d{4}-\d{2}/)?.[0] || currentBillingMonth;
-    const receiptNo = generateUniqueReceiptNumber(receipts, submMonth);
-    const txId = `tx-${Date.now()}`;
-    const verifiedDate = new Date().toISOString().slice(0, 10);
-    const finalRef = subm.referenceId || receiptNo;
-
-    
-    const actualStudent = students.find((s) => s.id === subm.studentId);
-    const actualEnrollment =
-      enrollments.find((e) => e.id === subm.enrollmentId) ||
-      enrollments.find(
-        (e) =>
-          e.studentId === subm.studentId &&
-          e.subjectName.toLowerCase() === subm.subjectName.toLowerCase()
-      );
-
-    
-    const newTx: PaymentTransaction = {
-      id: txId,
-      obligationId: subm.obligationId,
-      enrollmentId: subm.enrollmentId || actualEnrollment?.id || "",
-      studentId: subm.studentId,
-      amount: subm.amount,
-      paymentDate: subm.transferDate || verifiedDate,
-      paymentMethod: subm.paymentMethod === "cash" ? "cash" : "online",
-      referenceId: finalRef,
-      collectedByRole: "academy-admin",
-      collectedByName: "Academy Admin Office",
-      isGatewayVerified: false,
-      notes: `Verified ${subm.paymentMethod.toUpperCase()} proof (${subm.proofFileName || "Screenshot Attached"})`,
-    };
-
-    
-    const obligation = obligations.find((o) => o.id === subm.obligationId);
-    const currentCalc = obligation
-      ? calculateAccountBalance(obligation, [...payments, newTx], adjustments)
-      : { balance: 0 };
-
-    
-    const newReceipt: VerifiedFeeReceipt = {
-      id: `rec-${Date.now()}`,
-      receiptNumber: receiptNo,
-      submissionId: subm.id,
-      paymentTransactionId: txId,
-      obligationId: subm.obligationId,
-      enrollmentId: subm.enrollmentId || actualEnrollment?.id || "",
-      studentId: subm.studentId,
-      studentName: subm.studentName,
-      classGrade: actualStudent?.classGrade || actualEnrollment?.classGrade || "Class X",
-      guardianName: actualStudent?.guardianName || "Guardian",
-      subjectName: subm.subjectName,
-      teacherId: subm.teacherId || actualEnrollment?.teacherId || "",
-      teacherName: subm.teacherName || actualEnrollment?.teacherName || "",
-      monthLabel: subm.monthLabel,
-      amountReceived: subm.amount,
-      paymentMethod: subm.paymentMethod,
-      referenceId: finalRef,
-      verifiedDate,
-      issuedBy: "Academy Admin Office",
-      remainingBalanceAfterPayment: currentCalc.balance,
-    };
-
-    
-    const updatedSubmissions = submissions.map((s) =>
-      s.id === subm.id
-        ? {
-            ...s,
-            status: "verified" as const,
-            verifiedAt: new Date().toISOString(),
-            verifiedBy: "Academy Admin Office",
-            receiptNumber: receiptNo,
-          }
-        : s
-    );
-
-    setPayments((prev) => [newTx, ...prev]);
-    setReceipts((prev) => [newReceipt, ...prev]);
-    setSubmissions(updatedSubmissions);
-
-    
-    recordApprove({
-      action: "Approve Fee Payment Submission",
-      target: `Receipt ${receiptNo} for ${subm.studentName} (${subm.subjectName})`,
-      details: `Approved payment submission ${subm.id} of ₹${subm.amount.toLocaleString("en-IN")}. Ref: ${subm.referenceId}. Issued receipt ${receiptNo}.`,
-      performedBy: "Academy Admin Office",
-      actorRole: "academy-admin",
-      entityType: "fee_payment",
-      entityId: newTx.id,
-      outcome: "SUCCESS",
-      changedFields: ["status", "receiptNumber", "balance"],
-      diff: [
-        { fieldName: "status", before: "pending", after: "verified" },
-        { fieldName: "receiptNumber", before: null, after: receiptNo },
-        { fieldName: "amountReceived", before: 0, after: subm.amount },
-      ],
-      sourcePortal: "academy-admin",
     });
 
-    setSubmissionDetailModal(null);
-  };
+    void (async () => {
+      try {
+        const feePromise = workspace.readFees(
+          {
+            studentId: scopedStudentId,
+            page,
+            pendingPage,
+            enrollmentPage,
+          },
+          controller.signal
+        );
+        const regPromise =
+          role === "academy-admin" && onNavigateTab
+            ? workspace.listRegistrations(controller.signal).catch(() => null)
+            : Promise.resolve(null);
 
-  const handleRejectSubmission = () => {
-    if (role !== "academy-admin") return;
-    if (!submissionDetailModal || !rejectReasonInput.trim()) return;
+        const [feeRes, regRes] = await Promise.all([feePromise, regPromise]);
+        if (!active || controller.signal.aborted) return;
 
-    const reason = rejectReasonInput.trim();
-    const subm = submissionDetailModal;
+        if (!feeRes.ok) {
+          setData(null);
+          setLoadError(formatWorkspaceError(feeRes.reason, feeRes.error));
+          return;
+        }
+        setData(feeRes.data);
+        setPayeeName(feeRes.data.payee?.name ?? "");
+        setPayeeUpi(feeRes.data.payee?.upiId ?? "");
+        setPayeePhone(feeRes.data.payee?.phone ?? "");
 
-    const updatedSubmissions = submissions.map((s) =>
-      s.id === subm.id
-        ? {
-            ...s,
-            status: "rejected" as const,
-            rejectionReason: reason,
-          }
-        : s
-    );
+        if (regRes && regRes.ok) {
+          setPendingRegCount(
+            regRes.data.registrations.filter((r) => r.status === "pending").length
+          );
+        }
+      } catch {
+        if (active && !controller.signal.aborted) {
+          setLoadError("Unable to load fee ledger. Please try again.");
+        }
+      } finally {
+        if (active && !controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    })();
 
-    setSubmissions(updatedSubmissions);
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [workspace, role, scopedStudentId, isUnlinkedParent, page, pendingPage, enrollmentPage, revision, onNavigateTab]);
 
-    
-    recordReject({
-      action: "Reject Fee Payment Submission",
-      target: `Submission ${subm.id} (${subm.studentName} - ${subm.subjectName})`,
-      details: `Rejected submission of ₹${subm.amount.toLocaleString("en-IN")} with UTR ${subm.referenceId}. Reason: ${reason}.`,
-      performedBy: "Academy Admin Office",
-      actorRole: "academy-admin",
-      entityType: "payment_submission",
-      entityId: subm.id,
-      outcome: "SUCCESS",
-      changedFields: ["status", "rejectionReason"],
-      diff: [
-        { fieldName: "status", before: "pending", after: "rejected" },
-        { fieldName: "rejectionReason", before: null, after: reason },
-      ],
-      sourcePortal: "academy-admin",
+  useEffect(() => {
+    if (isServerMode || typeof window === "undefined") return;
+    const handleStorage = () => setRevision((r) => r + 1);
+    window.addEventListener("aroush-demo-storage-change", handleStorage);
+    return () => window.removeEventListener("aroush-demo-storage-change", handleStorage);
+  }, [isServerMode]);
+
+  const filteredObligations = useMemo(() => {
+    if (!data) return [];
+    const q = searchQuery.trim().toLowerCase();
+    return data.obligations.filter((item) => {
+      if (statusFilter === "pending" && item.balancePaise === 0) return false;
+      if (statusFilter === "paid" && item.balancePaise > 0) return false;
+      if (q) {
+        const hay = `${item.studentName} ${item.periodKey} ${item.dueOn} ${item.id}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
     });
+  }, [data, statusFilter, searchQuery]);
 
-    setSubmissionDetailModal(null);
-    setIsRejecting(false);
-    setRejectReasonInput("");
+  const filteredReceipts = useMemo(() => {
+    if (!data) return [];
+    const q = receiptSearch.trim().toLowerCase();
+    if (!q) return data.receipts;
+    return data.receipts.filter((r) =>
+      `${r.receiptNumber} ${r.studentName} ${r.method} ${r.collectedOn} ${r.paymentId}`
+        .toLowerCase()
+        .includes(q)
+    );
+  }, [data, receiptSearch]);
+
+  const totals = useMemo(() => {
+    const totalChargedPaise = data?.obligations.reduce((sum, item) => sum + item.amountPaise, 0) ?? 0;
+    const totalBalancePaise = data?.obligations.reduce((sum, item) => sum + item.balancePaise, 0) ?? 0;
+    const totalCollectedPaise = data?.payments.reduce((sum, item) => sum + item.amountPaise, 0) ?? 0;
+    const totalAdjustedPaise = data?.adjustments.reduce((sum, item) => sum + item.amountPaise, 0) ?? 0;
+    return { totalChargedPaise, totalBalancePaise, totalCollectedPaise, totalAdjustedPaise };
+  }, [data]);
+
+  const unpaidObligations = useMemo(
+    () => (data?.obligations ?? []).filter((o) => o.balancePaise > 0),
+    [data]
+  );
+
+  const runMutation = async (
+    fn: () => Promise<boolean>
+  ) => {
+    if (inFlightRef.current) return false;
+    inFlightRef.current = true;
+    setBusy(true);
+    setNotice(null);
+    try {
+      return await fn();
+    } catch {
+      setNotice({ type: "error", text: "An unexpected error occurred. Try again." });
+      return false;
+    } finally {
+      inFlightRef.current = false;
+      setBusy(false);
+    }
   };
 
-  
-  
-  
-  const handleSaveAdjustment = () => {
-    if (!adjustmentModal) return;
-    const amountNum = parseFloat(adjAmount);
-    if (isNaN(amountNum) || amountNum <= 0) return;
-    if (!adjReason.trim()) return;
+  const handleCreateObligation = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountPaise = parsePaiseInput(obAmountText);
+    if (!obEnrollmentId) {
+      setNotice({ type: "error", text: "Select an enrollment first." });
+      return;
+    }
+    if (obPeriodKey.trim().length < 2 || obPeriodKey.trim().length > 80) {
+      setNotice({ type: "error", text: "Period label must be between 2 and 80 characters." });
+      return;
+    }
+    if (!amountPaise) {
+      setNotice({ type: "error", text: "Enter a positive rupee amount with up to 2 decimal places." });
+      return;
+    }
+    const basePayload = {
+      enrollmentId: obEnrollmentId,
+      periodKey: obPeriodKey.trim(),
+      amountPaise,
+      dueOn: obDueOn,
+    };
+    const { fingerprint, key } = getIdempotencyKey("obligation", basePayload);
+    await runMutation(async () => {
+      const res = await workspace.createFeeObligation({ ...basePayload, requestKey: key });
+      if (!res.ok) {
+        if (res.reason === "invalid_request" || res.reason === "forbidden" || res.reason === "unauthorized") {
+          retryKeysRef.current.delete(fingerprint);
+        }
+        setNotice({ type: "error", text: formatWorkspaceError(res.reason, res.error) });
+        return false;
+      }
+      retryKeysRef.current.delete(fingerprint);
+      setObPeriodKey("");
+      setObAmountText("");
+      setNotice({ type: "success", text: `Fee obligation created for ${formatPaise(amountPaise)}.` });
+      refresh();
+      return true;
+    });
+  };
 
-    const { obligation, enrollment } = adjustmentModal;
+  const handleRecordCash = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountPaise = parsePaiseInput(cashAmountText);
+    if (!cashObligationId) {
+      setNotice({ type: "error", text: "Select an unpaid obligation first." });
+      return;
+    }
+    if (!amountPaise) {
+      setNotice({ type: "error", text: "Enter a positive rupee amount with up to 2 decimal places." });
+      return;
+    }
+    const basePayload = {
+      obligationId: cashObligationId,
+      amountPaise,
+      collectedOn: cashDate,
+    };
+    const { fingerprint, key } = getIdempotencyKey("cash", basePayload);
+    await runMutation(async () => {
+      const res = await workspace.recordCashPayment({ ...basePayload, requestKey: key });
+      if (!res.ok) {
+        if (res.reason === "invalid_request" || res.reason === "forbidden" || res.reason === "unauthorized") {
+          retryKeysRef.current.delete(fingerprint);
+        }
+        setNotice({ type: "error", text: formatWorkspaceError(res.reason, res.error) });
+        return false;
+      }
+      retryKeysRef.current.delete(fingerprint);
+      setCashAmountText("");
+      setCashObligationId("");
+      setNotice({
+        type: "success",
+        text: `Cash payment recorded (${formatPaise(res.data.receipt.amountPaise)}). Receipt: ${res.data.receipt.receiptNumber}.`,
+      });
+      refresh();
+      return true;
+    });
+  };
 
-    const newAdjustment: FeeAdjustment = {
-      id: `adj-${Date.now()}`,
-      obligationId: obligation.id,
-      enrollmentId: enrollment.id,
-      studentId: enrollment.studentId,
-      studentName: enrollment.studentName,
-      subjectName: enrollment.subjectName,
-      monthLabel: obligation.monthLabel,
-      adjustmentType: adjType,
-      amount: amountNum,
+  const handleRecordAdjustment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountPaise = parsePaiseInput(adjAmountText);
+    if (!adjObligationId) {
+      setNotice({ type: "error", text: "Select an unpaid obligation first." });
+      return;
+    }
+    if (!amountPaise) {
+      setNotice({ type: "error", text: "Enter a positive rupee amount with up to 2 decimal places." });
+      return;
+    }
+    if (adjReason.trim().length < 2 || adjReason.trim().length > 500) {
+      setNotice({ type: "error", text: "Enter an adjustment reason between 2 and 500 characters." });
+      return;
+    }
+    const basePayload = {
+      obligationId: adjObligationId,
+      kind: adjKind,
+      amountPaise,
       reason: adjReason.trim(),
-      authorizedBy: "Academy Admin Office",
-      createdAt: new Date().toISOString(),
     };
-
-    setAdjustments((prev) => [newAdjustment, ...prev]);
-
-    recordCreate({
-      action: "Authorize Fee Adjustment",
-      target: `${obligation.monthLabel} (${enrollment.studentName} - ${enrollment.subjectName})`,
-      details: `Granted ${adjType} of ₹${amountNum.toLocaleString("en-IN")}. Reason: ${adjReason.trim()}.`,
-      performedBy: "Academy Admin Office",
-      actorRole: "academy-admin",
-      entityType: "fee_adjustment",
-      entityId: newAdjustment.id,
-      outcome: "SUCCESS",
-      changedFields: ["adjustmentType", "amount", "reason"],
-      diff: [
-        { fieldName: "adjustmentType", after: adjType },
-        { fieldName: "amount", before: 0, after: amountNum },
-        { fieldName: "reason", after: adjReason.trim() },
-      ],
-      sourcePortal: "academy-admin",
-    });
-
-    setAdjustmentModal(null);
-    setAdjAmount("");
-    setAdjReason("");
-  };
-
-  
-  
-  
-  const handleOpenEditDestination = (dest: PaymentDestination) => {
-    if (role !== "academy-admin") return;
-    setEditingDestination(dest);
-    setDestFormUpi(dest.upiId);
-    setDestFormHolder(dest.accountHolderName);
-    setDestFormBank(dest.bankName);
-    setDestFormAccount(dest.accountNumber);
-    setDestFormIfsc(dest.ifscCode);
-    setDestFormBranch(dest.branchName);
-    setDestQrPreview(dest.qrImageUrl || "");
-    setDestFormConfirmed(false);
-    setDestFormError("");
-  };
-
-  const handleSaveDestination = () => {
-    if (role !== "academy-admin" || !editingDestination) return;
-
-    if (!destFormUpi.trim() || !destFormHolder.trim() || !destFormBank.trim() || !destFormAccount.trim() || !destFormIfsc.trim()) {
-      setDestFormError("Please complete all required banking and UPI destination fields.");
-      return;
-    }
-
-    if (!destFormConfirmed) {
-      setDestFormError("Please confirm institutional verification of these receiving details.");
-      return;
-    }
-
-    const updated: PaymentDestination = {
-      ...editingDestination,
-      upiId: destFormUpi.trim(),
-      accountHolderName: destFormHolder.trim(),
-      bankName: destFormBank.trim(),
-      accountNumber: destFormAccount.trim(),
-      ifscCode: destFormIfsc.trim().toUpperCase(),
-      branchName: destFormBranch.trim(),
-      qrImageUrl: destQrPreview,
-      lastUpdated: new Date().toISOString().slice(0, 10),
-      updatedBy: "Academy Admin Office",
-    };
-
-    setDestinations((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-
-    recordUpdate({
-      action: "Update Subject Payment Destination",
-      target: `${updated.subjectName} (${updated.teacherName})`,
-      details: `Updated receiving UPI ID (${updated.upiId}) and bank account for ${updated.subjectName}.`,
-      performedBy: "Academy Admin Office",
-      actorRole: "academy-admin",
-      entityType: "payment_destination",
-      entityId: updated.id,
-      outcome: "SUCCESS",
-      changedFields: ["upiId", "bankName", "accountHolderName"],
-      diff: [
-        { fieldName: "upiId", before: editingDestination.upiId, after: updated.upiId },
-        { fieldName: "bankName", before: editingDestination.bankName, after: updated.bankName },
-      ],
-      sourcePortal: "academy-admin",
-    });
-
-    setEditingDestination(null);
-  };
-
-  const handleToggleDestinationActive = (dest: PaymentDestination) => {
-    if (role !== "academy-admin") return;
-    const nextState = !dest.isActive;
-    setDestinations((prev) =>
-      prev.map((d) => (d.id === dest.id ? { ...d, isActive: nextState } : d))
-    );
-
-    recordUpdate({
-      action: nextState ? "Activate Payment Destination" : "Deactivate Payment Destination",
-      target: `${dest.subjectName} (${dest.teacherName})`,
-      details: `${nextState ? "Activated" : "Deactivated"} payment destination for ${dest.subjectName}.`,
-      performedBy: "Academy Admin Office",
-      actorRole: "academy-admin",
-      entityType: "payment_destination",
-      entityId: dest.id,
-      outcome: "SUCCESS",
-      changedFields: ["isActive"],
-      diff: [{ fieldName: "isActive", before: dest.isActive, after: nextState }],
-      sourcePortal: "academy-admin",
-    });
-  };
-
-  
-  
-  
-  const handleSaveFeeRevision = () => {
-    if (role !== "academy-admin" || !revisionModal) return;
-    const newFee = parseFloat(revisedFeeInput);
-    if (isNaN(newFee) || newFee <= 0) return;
-
-    const updated = {
-      ...revisionModal,
-      monthlyFee: newFee,
-      revisedFrom: revisionModal.monthlyFee,
-      revisedAt: revisionDateInput,
-      revisedBy: "Academy Admin Office",
-      notes: revisionReasonInput.trim() || revisionModal.notes,
-    };
-
-    setConfigurations((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-
-    recordUpdate({
-      action: "Revise Subject Fee Rule",
-      target: `${updated.classGrade} - ${updated.subjectName}`,
-      details: `Revised monthly fee from ₹${revisionModal.monthlyFee} to ₹${newFee} effective ${revisionDateInput}. Reason: ${revisionReasonInput.trim()}`,
-      performedBy: "Academy Admin Office",
-      actorRole: "academy-admin",
-      entityType: "fee_configuration",
-      entityId: updated.id,
-      outcome: "SUCCESS",
-      changedFields: ["monthlyFee", "effectiveFrom"],
-      diff: [
-        { fieldName: "monthlyFee", before: revisionModal.monthlyFee, after: newFee },
-        { fieldName: "effectiveFrom", after: revisionDateInput },
-      ],
-      sourcePortal: "academy-admin",
-    });
-
-    setRevisionModal(null);
-    setRevisedFeeInput("");
-    setRevisionReasonInput("");
-  };
-
-  const handleGenerateNextMonthBills = () => {
-    if (role !== "academy-admin") return;
-    const month = generateMonthInput; 
-    const monthLabel = formatBillingMonthLabel(month);
-    const dueDate = `${month}-15`;
-
-    let createdCount = 0;
-    const newObligations: MonthlyFeeObligation[] = [];
-
-    for (const enr of enrollments) {
-      if (enr.status !== "active") continue;
-      if (isBillDuplicate(enr.studentId, enr.subjectName, month, obligations)) {
-        continue;
+    const { fingerprint, key } = getIdempotencyKey("adjustment", basePayload);
+    await runMutation(async () => {
+      const res = await workspace.recordFeeAdjustment({ ...basePayload, requestKey: key });
+      if (!res.ok) {
+        if (res.reason === "invalid_request" || res.reason === "forbidden" || res.reason === "unauthorized") {
+          retryKeysRef.current.delete(fingerprint);
+        }
+        setNotice({ type: "error", text: formatWorkspaceError(res.reason, res.error) });
+        return false;
       }
+      retryKeysRef.current.delete(fingerprint);
+      setAdjAmountText("");
+      setAdjReason("");
+      setAdjObligationId("");
+      setNotice({ type: "success", text: `${adjKind === "waiver" ? "Waiver" : "Discount"} recorded for ${formatPaise(amountPaise)}.` });
+      refresh();
+      return true;
+    });
+  };
 
-      
-      const enrollmentMonth = enr.enrollmentDate.slice(0, 7);
-      if (enrollmentMonth > month) {
-        continue; 
+  const handleSubmitUpi = async (input: {
+    obligationId: string;
+    amountPaise: number;
+    transferOn: string;
+    referenceId: string;
+  }): Promise<boolean> => {
+    const basePayload = {
+      studentId: scopedStudentId,
+      obligationId: input.obligationId,
+      amountPaise: input.amountPaise,
+      transferOn: input.transferOn,
+      referenceId: input.referenceId,
+    };
+    const { fingerprint, key } = getIdempotencyKey("submit", basePayload);
+    return runMutation(async () => {
+      const res = await workspace.submitUpiPayment({ ...basePayload, requestKey: key });
+      if (!res.ok) {
+        if (res.reason === "invalid_request" || res.reason === "forbidden" || res.reason === "unauthorized") {
+          retryKeysRef.current.delete(fingerprint);
+        }
+        setNotice({ type: "error", text: formatWorkspaceError(res.reason, res.error) });
+        return false;
       }
-
-      const newOb: MonthlyFeeObligation = {
-        id: `ob-${enr.id}-${month}`,
-        enrollmentId: enr.id,
-        studentId: enr.studentId,
-        studentName: enr.studentName,
-        subjectName: enr.subjectName,
-        teacherId: enr.teacherId,
-        month,
-        monthLabel,
-        feeAmount: enr.monthlyFeeAmount,
-        dueDate,
-      };
-
-      newObligations.push(newOb);
-      createdCount++;
-    }
-
-    if (newObligations.length > 0) {
-      setObligations((prev) => [...prev, ...newObligations]);
-
-      recordCreate({
-        action: "Generate Monthly Fee Bills",
-        target: `Billing Cycle ${monthLabel}`,
-        details: `Generated ${createdCount} subject fee bills for cycle ${monthLabel}. Duplicate charges safely skipped.`,
-        performedBy: "Academy Admin Office",
-        actorRole: "academy-admin",
-        entityType: "fee_billing_cycle",
-        outcome: "SUCCESS",
-        changedFields: ["billsGeneratedCount", "billingMonth"],
-        diff: [{ fieldName: "createdCount", before: 0, after: createdCount }],
-        sourcePortal: "academy-admin",
+      retryKeysRef.current.delete(fingerprint);
+      setNotice({
+        type: "success",
+        text: `UPI reference ${input.referenceId.toUpperCase()} submitted for ${formatPaise(input.amountPaise)}. Pending manual review.`,
       });
-
-      setGenerationFeedback(`Successfully generated ${createdCount} fee bills for ${monthLabel}.`);
-    } else {
-      setGenerationFeedback(`All eligible bills for ${monthLabel} already exist. No duplicate charges generated.`);
-    }
-
-    setIsGenerateBillsOpen(false);
+      refresh();
+      return true;
+    });
   };
 
-  
-  
-  
-  const handleOpenPayModal = (
-    obligation: MonthlyFeeObligation,
-    enrollment: SubjectEnrollment,
-    balance: number
-  ) => {
-    setPayModal({ isOpen: true, obligation, enrollment, balance });
-    setPayAmountInput(String(balance));
-    setPayMethodInput("upi");
-    setPayRefInput("");
-    setPayProofFile(null);
-    setPayFormError("");
-    setCopiedUpi(false);
-    setCopiedBank(false);
-    setCopiedAccount(false);
-    setCopiedIfsc(false);
-  };
-
-  const handleCopyAccountNumber = (accountNumber: string) => {
-    if (typeof navigator !== "undefined") {
-      navigator.clipboard.writeText(accountNumber);
-      setCopiedAccount(true);
-      setTimeout(() => setCopiedAccount(false), 2000);
-    }
-  };
-
-  const handleCopyIfsc = (ifsc: string) => {
-    if (typeof navigator !== "undefined") {
-      navigator.clipboard.writeText(ifsc);
-      setCopiedIfsc(true);
-      setTimeout(() => setCopiedIfsc(false), 2000);
-    }
-  };
-
-  const handleCopyBankDetails = (dest: PaymentDestination) => {
-    if (typeof navigator !== "undefined") {
-      const bankDetails = `Aroush Academy Fee Account:\nAccount Holder: ${dest.accountHolderName}\nBank: ${dest.bankName} (${dest.branchName})\nAccount Number: ${dest.accountNumber}\nIFSC Code: ${dest.ifscCode}`;
-      navigator.clipboard.writeText(bankDetails);
-      setCopiedBank(true);
-      setTimeout(() => setCopiedBank(false), 2000);
-    }
-  };
-
-  const handleProofFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const allowedTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
-    const allowedExts = [".png", ".jpg", ".jpeg", ".webp"];
-    const fileExt = file.name.toLowerCase().slice(file.name.lastIndexOf("."));
-    const isAllowedType = allowedTypes.includes(file.type.toLowerCase()) || allowedExts.includes(fileExt);
-
-    if (!isAllowedType) {
-      setPayFormError("Please select a valid image file (PNG, JPEG, or WebP).");
+  const handleReviewSubmission = async (id: string, decision: "verify" | "reject") => {
+    if (decision === "verify" && !verifyChecks[id]) {
+      setNotice({ type: "error", text: "Confirm that settlement was checked independently before verifying." });
       return;
     }
-
-    if (file.size <= 0 || file.size > 2 * 1024 * 1024) {
-      setPayFormError("Screenshot image exceeds 2 MB limit. Please select a smaller file.");
+    const reason = (rejectReasons[id] ?? "").trim();
+    if (decision === "reject" && (reason.length < 2 || reason.length > 500)) {
+      setNotice({ type: "error", text: "Enter a rejection reason between 2 and 500 characters." });
       return;
     }
-
-    setPayFormError("");
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPayProofFile({
-        name: file.name,
-        size: file.size,
-        dataUrl: reader.result as string,
+    await runMutation(async () => {
+      const res = await workspace.reviewUpiSubmission({
+        id,
+        decision,
+        confirmVerification: decision === "verify" ? true : undefined,
+        reason: decision === "reject" ? reason : undefined,
       });
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSubmitTransfer = () => {
-    if (!payModal) return;
-
-    const amountNum = parseFloat(payAmountInput);
-    if (isNaN(amountNum) || amountNum <= 0) {
-      setPayFormError("Please enter a valid positive payment amount.");
-      return;
-    }
-
-    if (amountNum > payModal.balance) {
-      setPayFormError(`Amount exceeds outstanding balance (₹${payModal.balance.toLocaleString("en-IN")}).`);
-      return;
-    }
-
-    
-    if (!payProofFile) {
-      setPayFormError("Please upload a payment screenshot of your successful transaction.");
-      return;
-    }
-
-    
-    const isDupPending = submissions.some(
-      (s) => s.obligationId === payModal.obligation.id && s.status === "pending"
-    );
-    if (isDupPending) {
-      setPayFormError("A payment submission for this billing period is already pending Admin verification.");
-      return;
-    }
-
-    const { obligation, enrollment } = payModal;
-    const dest = destinations.find(
-      (d) =>
-        d.subjectName.toLowerCase() === enrollment.subjectName.toLowerCase() &&
-        d.isActive &&
-        (!enrollment.teacherId || d.teacherId === enrollment.teacherId)
-    ) || destinations.find(
-      (d) => d.subjectName.toLowerCase() === enrollment.subjectName.toLowerCase() && d.isActive
-    );
-
-    if (!dest) {
-      setPayFormError("Payment details are not configured. Please contact the Academy Office.");
-      return;
-    }
-
-    const newSubm: PaymentSubmission = {
-      id: `subm-${Date.now()}`,
-      studentId: enrollment.studentId,
-      studentName: enrollment.studentName,
-      subjectName: enrollment.subjectName,
-      teacherId: enrollment.teacherId,
-      teacherName: enrollment.teacherName,
-      enrollmentId: enrollment.id,
-      obligationId: obligation.id,
-      monthLabel: obligation.monthLabel,
-      amount: amountNum,
-      paymentMethod: payMethodInput,
-      referenceId: payRefInput.trim() || undefined,
-      transferDate: payDateInput || new Date().toISOString().slice(0, 10),
-      status: "pending",
-      submittedAt: new Date().toISOString(),
-      submittedByRole: role === "parent" ? "parent" : "student",
-      submittedByName:
-        role === "parent"
-          ? effectiveStudent?.guardianName || "Guardian"
-          : effectiveStudent?.name || "Student",
-      proofFileName: payProofFile.name,
-      proofFileSize: payProofFile.size,
-      proofFileType: "image",
-      proofFileData: payProofFile.dataUrl,
-      destinationSnapshot: {
-        upiId: dest.upiId,
-        accountHolderName: dest.accountHolderName,
-        bankName: dest.bankName,
-        ifscCode: dest.ifscCode,
-      },
-    };
-
-    setSubmissions((prev) => [newSubm, ...prev]);
-
-    recordCreate({
-      action: "Submit Fee Payment for Verification",
-      target: `${obligation.monthLabel} (${enrollment.studentName} - ${enrollment.subjectName})`,
-      details: `Submitted ${payMethodInput === "upi" ? "UPI payment" : "Bank Transfer"} screenshot proof (₹${amountNum.toLocaleString("en-IN")}, File: ${payProofFile.name}). Awaiting Academy Admin verification.`,
-      performedBy:
-        role === "parent"
-          ? effectiveStudent?.guardianName || "Guardian"
-          : effectiveStudent?.name || "Student",
-      actorRole: role === "parent" ? "parent" : "student",
-      entityType: "payment_submission",
-      entityId: newSubm.id,
-      outcome: "SUCCESS",
-      changedFields: ["amount", "status", "proofFileName"],
-      diff: [
-        { fieldName: "amount", before: 0, after: amountNum },
-        { fieldName: "status", after: "pending" },
-      ],
-      sourcePortal: role === "parent" ? "parent" : "student",
-    });
-
-    setPayModal(null);
-  };
-
-  
-  const handleOpenReceiptForObligation = (
-    obligation: MonthlyFeeObligation,
-    enrollment: SubjectEnrollment,
-    calc: ReturnType<typeof calculateAccountBalance>
-  ) => {
-    const existingReceipt = receipts.find(
-      (r) =>
-        r.enrollmentId === enrollment.id &&
-        (r.obligationId === obligation.id || r.monthLabel === obligation.monthLabel)
-    );
-    if (existingReceipt) {
-      handleOpenReceiptVoucher(existingReceipt);
-      return;
-    }
-
-    const tx = payments.find((p) => p.obligationId === obligation.id) || {
-      id: `tx-auto-${obligation.id}`,
-      obligationId: obligation.id,
-      enrollmentId: enrollment.id,
-      studentId: enrollment.studentId,
-      amount: calc.paidAmount,
-      paymentDate: "2026-10-04",
-      paymentMethod: "cash" as const,
-      referenceId: `CSH-${obligation.id.slice(-6)}`,
-      collectedByRole: "academy-admin" as const,
-      collectedByName: "Academy Admin Office",
-      isGatewayVerified: false,
-      notes: "Tuition settlement",
-    };
-
-    const syntheticReceipt: VerifiedFeeReceipt = {
-      id: `rec-auto-${obligation.id}`,
-      receiptNumber: generateUniqueReceiptNumber(receipts),
-      paymentTransactionId: tx.id,
-      obligationId: obligation.id,
-      enrollmentId: enrollment.id,
-      studentId: enrollment.studentId,
-      studentName: enrollment.studentName,
-      classGrade: enrollment.classGrade,
-      guardianName: effectiveStudent?.guardianName || "Guardian",
-      subjectName: enrollment.subjectName,
-      teacherId: enrollment.teacherId,
-      teacherName: enrollment.teacherName,
-      monthLabel: obligation.monthLabel,
-      amountReceived: calc.paidAmount,
-      paymentMethod: tx.paymentMethod === "online" ? "online" : "cash",
-      referenceId: tx.referenceId,
-      verifiedDate: tx.paymentDate,
-      issuedBy: "Academy Admin Office",
-      remainingBalanceAfterPayment: calc.balance,
-    };
-
-    handleOpenReceiptVoucher(syntheticReceipt);
-  };
-
-  
-  const handleOpenReceiptVoucher = (rec: VerifiedFeeReceipt) => {
-    const ob = obligations.find((o) => o.id === rec.obligationId) || {
-      id: rec.obligationId,
-      enrollmentId: rec.enrollmentId,
-      studentId: rec.studentId,
-      studentName: rec.studentName,
-      subjectName: rec.subjectName,
-      teacherId: rec.teacherId,
-      month: rec.obligationId.match(/\d{4}-\d{2}/)?.[0] || currentBillingMonth,
-      monthLabel: rec.monthLabel,
-      feeAmount: rec.amountReceived,
-      dueDate: `${rec.obligationId.match(/\d{4}-\d{2}/)?.[0] || currentBillingMonth}-15`,
-    };
-
-    const st = students.find((s) => s.id === rec.studentId) || {
-      id: rec.studentId,
-      name: rec.studentName,
-      classGrade: rec.classGrade,
-      board: "ICSE",
-      guardianName: rec.guardianName,
-      guardianPhone: "098830 11221",
-      joiningDate: "2026-04-10",
-      studentStatus: "active",
-    };
-
-    const enr = enrollments.find((e) => e.id === rec.enrollmentId) || {
-      id: rec.enrollmentId,
-      studentId: rec.studentId,
-      studentName: rec.studentName,
-      classGrade: rec.classGrade,
-      subjectName: rec.subjectName,
-      teacherId: rec.teacherId,
-      teacherName: rec.teacherName,
-      batchName: "Batch Alpha",
-      enrollmentDate: "2026-04-10",
-      monthlyFeeAmount: rec.amountReceived,
-      status: "active",
-    };
-
-    const tx: PaymentTransaction = {
-      id: rec.paymentTransactionId,
-      obligationId: rec.obligationId,
-      enrollmentId: rec.enrollmentId,
-      studentId: rec.studentId,
-      amount: rec.amountReceived,
-      paymentDate: rec.verifiedDate,
-      paymentMethod: rec.paymentMethod === "cash" ? "cash" : "online",
-      referenceId: rec.referenceId,
-      collectedByRole: "academy-admin",
-      collectedByName: rec.issuedBy,
-      isGatewayVerified: false,
-    };
-
-    setActiveReceiptModal({
-      isOpen: true,
-      receipt: rec,
-      transaction: tx,
-      obligation: ob,
-      student: st,
-      enrollment: enr,
+      if (!res.ok) {
+        setNotice({ type: "error", text: formatWorkspaceError(res.reason, res.error) });
+        return false;
+      }
+      setNotice({
+        type: "success",
+        text:
+          decision === "verify" && res.data.receipt
+            ? `Submission verified. Issued receipt ${res.data.receipt.receiptNumber}.`
+            : "Submission rejected.",
+      });
+      refresh();
+      return true;
     });
   };
 
-  
-  const handleConfirmResetFeeDemo = () => {
-    resetFeeDemoStorage();
-    setPayments(SAMPLE_PAYMENTS);
-    setObligations(SAMPLE_OBLIGATIONS);
-    setDestinations(SAMPLE_PAYMENT_DESTINATIONS);
-    setSubmissions(SAMPLE_PAYMENT_SUBMISSIONS);
-    setAdjustments(SAMPLE_FEE_ADJUSTMENTS);
-    setReceipts(SAMPLE_FEE_RECEIPTS);
-    setConfigurations(SAMPLE_FEE_CONFIGURATIONS);
-
-    recordUpdate({
-      action: "Reset Demo Fee Data",
-      target: "Tuition Fee Demo System",
-      details: "Restored seed balances: Mathematics paid (₹0 due), Physics unpaid (₹1,400 due with Pay Now button).",
-      performedBy:
-        role === "academy-admin"
-          ? "Academy Administrator"
-          : role === "parent"
-          ? effectiveStudent?.guardianName || "Guardian"
-          : effectiveStudent?.name || "Student",
-      actorRole: role,
-      entityType: "system",
-      outcome: "SUCCESS",
+  const handleUpdatePayee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const pwd = payeePassword;
+    setPayeePassword("");
+    if (payeeName.trim().length < 2) {
+      setNotice({ type: "error", text: "Approved payee name must be at least 2 characters." });
+      return;
+    }
+    if (caps.requiresAdminPasswordForPayeeChange && !pwd) {
+      setNotice({ type: "error", text: "Administrator password is required to change receiving details." });
+      return;
+    }
+    await runMutation(async () => {
+      const res = await workspace.updatePayee({
+        name: payeeName.trim(),
+        upiId: payeeUpi.trim(),
+        phone: payeePhone.trim(),
+        adminPassword: pwd,
+        version: data?.payeeVersion ?? null,
+      });
+      if (!res.ok) {
+        setNotice({ type: "error", text: formatWorkspaceError(res.reason, res.error) });
+        if (res.reason === "conflict") refresh();
+        return false;
+      }
+      setNotice({ type: "success", text: "Central receiving details updated." });
+      refresh();
+      return true;
     });
-
-    setShowResetConfirmModal(false);
-    setResetNotification("Fee demo data has been safely reset to initial defaults.");
-    setTimeout(() => setResetNotification(""), 4000);
   };
 
-  
-  
-  
-  if (role !== "academy-admin" && role !== "student" && role !== "parent") {
+  if (role === "teacher" || role === "developer") {
     return (
       <Card padding="lg" style={{ textAlign: "center", margin: "var(--space-6) 0" }}>
         <div style={{ marginBottom: "var(--space-2)" }}>
-          <AlertCircle size={36} style={{ margin: "0 auto var(--space-2)" }} />
+          <Lock size={40} style={{ margin: "0 auto" }} aria-hidden="true" />
         </div>
-        <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 var(--space-2)" }}>
-          Access Restricted: Fee Records Belong to Administration
-        </h3>
-        <p style={{ fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)", maxWidth: "520px", margin: "0 auto", lineHeight: 1.5 }}>
-          Fee management, payment ledgers, and receipts are restricted to Academy Administrators and authorized student or parent accounts.
+        <h2 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 var(--space-2)" }}>
+          Access Restricted: Fee Ledgers &amp; Financial Controls
+        </h2>
+        <p role="alert" style={{ fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)", maxWidth: "520px", margin: "0 auto", lineHeight: 1.5 }}>
+          Fee ledgers, payment verification, and receiving details are restricted strictly to Academy Administrators, linked students, and verified parents.
         </p>
       </Card>
     );
   }
 
-  if ((role === "parent" || role === "student") && !effectiveStudent) {
+  if (isUnlinkedParent || (role === "parent" && !scopedStudentId)) {
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
-        <Card padding="lg">
-          <div style={{ textAlign: "center", padding: "var(--space-8)" }}>
-            <p style={{ fontSize: "var(--text-base)", color: "var(--color-primary)", margin: "0 0 var(--space-4)" }}>
-              Your account is not linked to a student yet
-            </p>
-            <Link
-              href="/#enquiry"
-              style={{
-                color: "var(--color-primary)",
-                fontWeight: 600,
-                textDecoration: "underline",
-                fontSize: "var(--text-sm)",
-              }}
-            >
-              Contact Academy Office
-            </Link>
-          </div>
-        </Card>
-      </div>
+      <Card padding="lg">
+        <div style={{ textAlign: "center", padding: "var(--space-8)" }}>
+          <p role="status" style={{ fontSize: "var(--text-base)", color: "var(--color-primary)", margin: "0 0 var(--space-4)" }}>
+            Your account is not linked to a student yet
+          </p>
+          <Link
+            href="/#enquiry"
+            style={{
+              color: "var(--color-primary)",
+              fontWeight: 600,
+              textDecoration: "underline",
+              fontSize: "var(--text-sm)",
+            }}
+          >
+            Contact Academy Office
+          </Link>
+        </div>
+      </Card>
     );
   }
 
+  const openReceiptModal = (rec: WorkspaceFeeReceipt, periodKey?: string, remainingBalancePaise?: number) => {
+    setActiveVoucher({
+      receiptNumber: rec.receiptNumber,
+      paymentId: rec.paymentId,
+      studentName: rec.studentName,
+      amountPaise: rec.amountPaise,
+      method: rec.method,
+      collectedOn: rec.collectedOn,
+      periodKey,
+      payeeName: data?.payee?.name,
+      remainingBalancePaise,
+    });
+  };
+
+  const title =
+    role === "academy-admin"
+      ? "Academy Financial Control & Subject-Wise Fee Management"
+      : role === "parent"
+        ? `Ward Fee Account & Receipts${parentStudent?.name ? ` - ${parentStudent.name}` : ""}`
+        : "My Enrolled Subject Fees & Receipts";
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
+    <section aria-label="Fees and Receipts" style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", minWidth: 0 }}>
       <Card padding="md" style={{ borderLeft: "4px solid var(--color-accent)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-3)" }}>
-          <div>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
               <h2 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: 0 }}>
-                {role === "academy-admin"
-                  ? "Academy Financial Control & Subject-Wise Fee Management"
-                  : role === "parent"
-                  ? `Ward Fee Account & Receipts - ${effectiveStudent?.name || "Student"}`
-                  : `My Enrolled Subject Fees & Receipts - ${effectiveStudent?.name || "Student"}`}
+                {title}
               </h2>
               <Badge variant="accent" size="sm">
-                Subject-Wise Isolation
+                {isServerMode ? "Paise-Exact Ledger" : "Subject-Wise Isolation"}
               </Badge>
             </div>
             <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "4px 0 0" }}>
               {role === "academy-admin"
-                ? "Full administrative control: separate subject ledgers, manual transfer reconciliation, admin-only QR destinations, and audit logs."
-                : "Independent accounts for each subject. Payments remain Pending Verification until reconciled by the Admin Office."}
+                ? "Manage fee obligations, cash collections, discounts/waivers, manual UPI review, official receipts, and central payee details."
+                : "View obligations, official receipts, payment history, and submit UPI references for manual review."}
             </p>
           </div>
-
-          <div style={{ display: "flex", gap: "var(--space-2)", alignItems: "center", flexWrap: "wrap" }}>
-            <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
-              Active Cycle: <strong>{formatBillingMonthLabel(currentBillingMonth)}</strong>
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowResetConfirmModal(true)}
-              title="Reset fee demo data back to initial seed state"
-              style={{ fontSize: "11px", padding: "4px 10px", display: "flex", alignItems: "center", gap: "4px" }}
-            >
-              <RotateCcw size={12} aria-hidden="true" /> Reset Fee Demo Data
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled={loading || busy}
+            onClick={refresh}
+            style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+          >
+            <RefreshCw size={14} aria-hidden="true" /> Refresh Ledger
+          </Button>
         </div>
 
-        {resetNotification && (
-          <div
-            style={{
-              marginTop: "var(--space-3)",
-              padding: "8px 12px",
-              backgroundColor: "var(--color-success-bg)",
-              border: "1px solid var(--color-success-border)",
-              borderRadius: "var(--radius-sm)",
-              color: "var(--color-success)",
-              fontSize: "12px",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-            }}
-          >
-            <span><Check size={14} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} />{resetNotification}</span>
-            <button
-              onClick={() => setResetNotification("")}
-              style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", fontWeight: 700 }}
-            ><X size={14} /></button>
+        {role === "academy-admin" && (
+          <div role="tablist" aria-label="Fee management sections" style={{ display: "flex", gap: "6px", flexWrap: "wrap", marginTop: "var(--space-4)" }}>
+            {(
+              [
+                { id: "ledgers", label: `Obligations & Dues (${data?.obligations.length ?? 0})` },
+                { id: "collection", label: "Cash & Adjustments" },
+                { id: "review", label: `UPI Review Queue (${data?.pending.length ?? 0})` },
+                { id: "receipts", label: `Official Receipts (${data?.receipts.length ?? 0})` },
+                { id: "payee", label: "Receiving Details" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={adminTab === tab.id}
+                className={`server-subtab-btn ${adminTab === tab.id ? "is-active" : ""}`}
+                onClick={() => setAdminTab(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
         )}
       </Card>
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))",
-          gap: "var(--space-3)",
-        }}
-      >
-        {role === "academy-admin" ? (
-          <>
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Total Fees Charged
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, marginTop: "4px" }}>
-                ₹{adminKPIs.totalCharged.toLocaleString("en-IN")}
+      {role === "academy-admin" && pendingRegCount > 0 && onNavigateTab && (
+        <div
+          role="alert"
+          style={{
+            backgroundColor: "var(--brand-limestone-light)",
+            border: "1px solid var(--color-warning-border)",
+            borderRadius: "var(--radius-md)",
+            padding: "var(--space-3) var(--space-4)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: "var(--space-3)",
+          }}
+        >
+          <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)" }}>
+            <Clock size={18} aria-hidden="true" />
+            <div>
+              <div style={{ fontWeight: 600, fontSize: "var(--text-xs)", color: "var(--color-primary)" }}>
+                {pendingRegCount} Registration Application{pendingRegCount > 1 ? "s" : ""} Awaiting Review
               </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                Across all active subjects
-              </span>
-            </Card>
-
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Verified Collections
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, color: "var(--color-success)", marginTop: "4px" }}>
-                ₹{adminKPIs.realizedCollections.toLocaleString("en-IN")}
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-success)" }}>
-                Reconciled &amp; verified money
-              </span>
-            </Card>
-
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Outstanding Dues
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, color: "var(--color-warning)", marginTop: "4px" }}>
-                ₹{adminKPIs.outstandingDues.toLocaleString("en-IN")}
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                {adminKPIs.overdueCount} overdue bills
-              </span>
-            </Card>
-
-            <Card padding="md" style={{ backgroundColor: adminKPIs.pendingCount > 0 ? "var(--color-warning-bg)" : undefined }}>
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Pending Verification
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, color: "var(--color-warning)", marginTop: "4px" }}>
-                {adminKPIs.pendingCount} Submissions
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                ₹{adminKPIs.pendingAmount.toLocaleString("en-IN")} awaiting review
-              </span>
-            </Card>
-          </>
-        ) : (
-          <>
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Enrolled Subjects
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, marginTop: "4px" }}>
-                {studentKPIs.subjectsCount} Subjects
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                Independent accounts
-              </span>
-            </Card>
-
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                October Obligation
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, marginTop: "4px" }}>
-                ₹{studentKPIs.target.toLocaleString("en-IN")}
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                Total payable
-              </span>
-            </Card>
-
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Verified Paid
-              </span>
-              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, color: "var(--color-success)", marginTop: "4px" }}>
-                ₹{studentKPIs.paid.toLocaleString("en-IN")}
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-success)" }}>
-                Receipts issued
-              </span>
-            </Card>
-
-            <Card padding="md">
-              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
-                Outstanding Due
-              </span>
-              <div
-                style={{
-                  fontSize: "var(--text-xl)",
-                  fontWeight: 700,
-                  color: studentKPIs.balance > 0 ? "var(--color-warning)" : "var(--color-success)",
-                  marginTop: "4px",
-                }}
-              >
-                ₹{studentKPIs.balance.toLocaleString("en-IN")}
-              </div>
-              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                {studentKPIs.balance === 0 ? "All cleared" : "Action required"}
-              </span>
-            </Card>
-          </>
-        )}
-      </div>
-
-      {role === "academy-admin" && (
-        <Card padding="lg">
-          <div
-            style={{
-              display: "flex",
-              gap: "var(--space-2)",
-              borderBottom: "1px solid var(--color-border)",
-              paddingBottom: "var(--space-3)",
-              marginBottom: "var(--space-4)",
-              flexWrap: "wrap",
-            }}
-          >
-            {[
-              { id: "overview", label: "Overview & Analytics" },
-              {
-                id: "review",
-                label: `Payment Review (${submissions.filter((s) => s.status === "pending").length} Pending)`,
-              },
-              { id: "ledgers", label: "Student Fee Ledgers" },
-              { id: "config", label: "Fee Configuration & Billing" },
-              { id: "destinations", label: "Payment Destinations (Admin Only)" },
-              { id: "receipts", label: "Receipts & Reports" },
-            ].map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                onClick={() => setAdminTab(t.id as typeof adminTab)}
-                style={{
-                  padding: "6px 12px",
-                  fontSize: "var(--text-xs)",
-                  fontWeight: adminTab === t.id ? 700 : 500,
-                  borderRadius: "var(--radius-md)",
-                  border: "none",
-                  backgroundColor: adminTab === t.id ? "var(--color-primary)" : "transparent",
-                  color: adminTab === t.id ? "var(--brand-white)" : "var(--color-neutral-dark)",
-                  cursor: "pointer",
-                  transition: "all var(--transition-fast)",
-                }}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-
-          {adminTab === "overview" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
-              <div>
-                <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: "0 0 var(--space-2)" }}>
-                  Subject-Wise Tuition Collection Summary
-                </h3>
-                <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-                    <thead>
-                      <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                        <th style={{ padding: "8px 10px" }}>Subject</th>
-                        <th style={{ padding: "8px 10px" }}>Active Enrollments</th>
-                        <th style={{ padding: "8px 10px" }}>Total Obligation</th>
-                        <th style={{ padding: "8px 10px" }}>Realized Collections</th>
-                        <th style={{ padding: "8px 10px" }}>Pending Dues</th>
-                        <th style={{ padding: "8px 10px" }}>Collection Rate</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {["Mathematics", "Physics", "Chemistry", "Accountancy", "Economics"].map((sub) => {
-                        const matchingEnr = enrollments.filter((e) => e.subjectName.toLowerCase() === sub.toLowerCase());
-                        let subObligation = 0;
-                        let subPaid = 0;
-
-                        for (const enr of matchingEnr) {
-                          const ob = obligations.find((o) => o.enrollmentId === enr.id && o.month === currentBillingMonth);
-                          if (ob) {
-                            const calc = calculateAccountBalance(ob, payments, adjustments);
-                            subObligation += calc.netCharge;
-                            subPaid += calc.paidAmount;
-                          }
-                        }
-
-                        const due = Math.max(0, subObligation - subPaid);
-                        const rate = subObligation > 0 ? Math.round((subPaid / subObligation) * 100) : 0;
-
-                        return (
-                          <tr key={sub} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                            <td style={{ padding: "10px", fontWeight: 700, color: "var(--color-primary)" }}>{sub}</td>
-                            <td style={{ padding: "10px" }}>{matchingEnr.length} Students</td>
-                            <td style={{ padding: "10px", fontWeight: 600 }}>₹{subObligation.toLocaleString("en-IN")}</td>
-                            <td style={{ padding: "10px", color: "var(--color-success)", fontWeight: 600 }}>₹{subPaid.toLocaleString("en-IN")}</td>
-                            <td style={{ padding: "10px", color: due > 0 ? "var(--color-warning)" : "var(--color-neutral-dark)", fontWeight: 600 }}>
-                              ₹{due.toLocaleString("en-IN")}
-                            </td>
-                            <td style={{ padding: "10px" }}>
-                              <Badge variant={rate >= 70 ? "success" : rate >= 30 ? "warning" : "neutral"} size="sm">
-                                {rate}%
-                              </Badge>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div>
-                <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: "0 0 var(--space-2)" }}>
-                  Faculty-Wise Realization Status
-                </h3>
-                <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-                    <thead>
-                      <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                        <th style={{ padding: "8px 10px" }}>Faculty Member</th>
-                        <th style={{ padding: "8px 10px" }}>Assigned Subjects</th>
-                        <th style={{ padding: "8px 10px" }}>Assigned Students</th>
-                        <th style={{ padding: "8px 10px" }}>Monthly Target</th>
-                        <th style={{ padding: "8px 10px" }}>Realized</th>
-                        <th style={{ padding: "8px 10px" }}>Outstanding</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {faculty.map((f) => {
-                        const facEnrollments = enrollments.filter((e) => e.teacherId === f.id);
-                        let facTarget = 0;
-                        let facPaid = 0;
-
-                        for (const enr of facEnrollments) {
-                          const ob = obligations.find((o) => o.enrollmentId === enr.id && o.month === currentBillingMonth);
-                          if (ob) {
-                            const calc = calculateAccountBalance(ob, payments, adjustments);
-                            facTarget += calc.netCharge;
-                            facPaid += calc.paidAmount;
-                          }
-                        }
-
-                        const due = Math.max(0, facTarget - facPaid);
-
-                        return (
-                          <tr key={f.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                            <td style={{ padding: "10px", fontWeight: 700 }}>{f.name}</td>
-                            <td style={{ padding: "10px", color: "var(--color-primary)" }}>{f.assignedSubjects.join(", ")}</td>
-                            <td style={{ padding: "10px" }}>{facEnrollments.length}</td>
-                            <td style={{ padding: "10px", fontWeight: 600 }}>₹{facTarget.toLocaleString("en-IN")}</td>
-                            <td style={{ padding: "10px", color: "var(--color-success)", fontWeight: 600 }}>₹{facPaid.toLocaleString("en-IN")}</td>
-                            <td style={{ padding: "10px", color: due > 0 ? "var(--color-warning)" : "var(--color-neutral-dark)", fontWeight: 600 }}>
-                              ₹{due.toLocaleString("en-IN")}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              <div>
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-2)", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                  <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
-                    Searchable Student Fee Accounts
-                  </h3>
-                  <input
-                    type="text"
-                    placeholder="Search by student name, grade, or guardian..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    style={{ padding: "6px 12px", fontSize: "11px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)", minWidth: "260px" }}
-                  />
-                </div>
-                <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-                    <thead>
-                      <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                        <th style={{ padding: "8px 10px" }}>Student Name</th>
-                        <th style={{ padding: "8px 10px" }}>Grade / Board</th>
-                        <th style={{ padding: "8px 10px" }}>Guardian</th>
-                        <th style={{ padding: "8px 10px" }}>Enrolled Subjects</th>
-                        <th style={{ padding: "8px 10px" }}>Total Oct Fee</th>
-                        <th style={{ padding: "8px 10px" }}>Total Oct Paid</th>
-                        <th style={{ padding: "8px 10px" }}>Oct Balance</th>
-                        <th style={{ padding: "8px 10px", textAlign: "right" }}>Inspect Ledger</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {students
-                        .filter(
-                          (s) =>
-                            s.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            s.classGrade.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                            s.guardianName.toLowerCase().includes(searchQuery.toLowerCase())
-                        )
-                        .map((s) => {
-                          const sEnr = enrollments.filter((e) => e.studentId === s.id);
-                          let stTarget = 0;
-                          let stPaid = 0;
-
-                          for (const enr of sEnr) {
-                            const ob = obligations.find((o) => o.enrollmentId === enr.id && o.month === currentBillingMonth);
-                            if (ob) {
-                              const calc = calculateAccountBalance(ob, payments, adjustments);
-                              stTarget += calc.netCharge;
-                              stPaid += calc.paidAmount;
-                            }
-                          }
-
-                          const stDue = Math.max(0, stTarget - stPaid);
-
-                          return (
-                            <tr key={s.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                              <td style={{ padding: "10px", fontWeight: 700 }}>{s.name}</td>
-                              <td style={{ padding: "10px" }}>{s.classGrade} ({s.board})</td>
-                              <td style={{ padding: "10px", color: "var(--color-neutral-dark)" }}>{s.guardianName}</td>
-                              <td style={{ padding: "10px", color: "var(--color-primary)", fontWeight: 500 }}>
-                                {sEnr.map((e) => e.subjectName).join(", ")}
-                              </td>
-                              <td style={{ padding: "10px", fontWeight: 600 }}>₹{stTarget.toLocaleString("en-IN")}</td>
-                              <td style={{ padding: "10px", color: "var(--color-success)", fontWeight: 600 }}>
-                                ₹{stPaid.toLocaleString("en-IN")}
-                              </td>
-                              <td style={{ padding: "10px", color: stDue > 0 ? "var(--color-warning)" : "var(--color-success)", fontWeight: 600 }}>
-                                ₹{stDue.toLocaleString("en-IN")}
-                              </td>
-                              <td style={{ padding: "10px", textAlign: "right" }}>
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={() => {
-                                    setSelectedLedgerStudentId(s.id);
-                                    setAdminTab("ledgers");
-                                  }}
-                                  style={{ fontSize: "10px", padding: "2px 8px" }}
-                                >
-                                  View Ledger →
-                                </Button>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                    </tbody>
-                  </table>
-                </div>
+              <div style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
+                New applicant accounts remain blocked until approved by an administrator.
               </div>
             </div>
+          </div>
+          <Button type="button" variant="primary" size="sm" onClick={() => onNavigateTab("Registration Approvals")}>
+            Review Applications
+          </Button>
+        </div>
+      )}
+
+      {notice && (
+        <div
+          role={notice.type === "error" ? "alert" : "status"}
+          style={{
+            padding: "var(--space-3) var(--space-4)",
+            borderRadius: "var(--radius-md)",
+            border: `1px solid ${notice.type === "error" ? "var(--color-danger-border)" : "var(--color-success-border)"}`,
+            backgroundColor: notice.type === "error" ? "var(--brand-limestone-light)" : "var(--brand-sage-light)",
+            color: notice.type === "error" ? "var(--color-danger)" : "var(--color-positive)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "var(--space-2)",
+            fontSize: "var(--text-xs)",
+            fontWeight: 500,
+          }}
+        >
+          <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+            {notice.type === "error" ? <AlertCircle size={15} aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
+            {notice.text}
+          </span>
+          <button
+            type="button"
+            aria-label="Dismiss message"
+            onClick={() => setNotice(null)}
+            style={{ background: "none", border: "none", cursor: "pointer", color: "inherit", padding: "2px" }}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {loading && !data ? (
+        <Card padding="lg">
+          <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)" }}>
+            Loading fee ledger and receipts...
+          </p>
+        </Card>
+      ) : loadError ? (
+        <Card padding="lg">
+          <div role="alert" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "var(--space-3)" }}>
+            <span style={{ color: "var(--color-danger)", fontSize: "var(--text-sm)", fontWeight: 600 }}>
+              {loadError}
+            </span>
+            <Button type="button" variant="secondary" size="sm" onClick={refresh}>
+              Retry
+            </Button>
+          </div>
+        </Card>
+      ) : data ? (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "var(--space-3)" }}>
+            <Card padding="md">
+              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
+                Total Charged (Page {page + 1})
+              </span>
+              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, marginTop: "4px" }}>
+                {formatPaise(totals.totalChargedPaise)}
+              </div>
+              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
+                {pluralizeCount(data.obligations.length, "obligation loaded", "obligations loaded")}
+              </span>
+            </Card>
+            <Card padding="md">
+              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
+                Verified Collected
+              </span>
+              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, color: "var(--color-success)", marginTop: "4px" }}>
+                {formatPaise(totals.totalCollectedPaise)}
+              </div>
+              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
+                Adjustments: {formatPaise(totals.totalAdjustedPaise)}
+              </span>
+            </Card>
+            <Card padding="md">
+              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
+                Balance Due (Page {page + 1})
+              </span>
+              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, color: totals.totalBalancePaise > 0 ? "var(--color-warning)" : "var(--color-success)", marginTop: "4px" }}>
+                {formatPaise(totals.totalBalancePaise)}
+              </div>
+              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
+                {unpaidObligations.length} unpaid obligations
+              </span>
+            </Card>
+            <Card padding="md">
+              <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600 }}>
+                {role === "academy-admin" ? "UPI Review Queue" : "Official Receipts"}
+              </span>
+              <div style={{ fontSize: "var(--text-xl)", fontWeight: 700, marginTop: "4px" }}>
+                {role === "academy-admin" ? data.pending.length : data.receipts.length}
+              </div>
+              <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
+                Payee: {data.payee?.name || "Not configured"}
+              </span>
+            </Card>
+          </div>
+
+          {role === "academy-admin" && adminTab === "ledgers" && (
+            <>
+              <Card padding="lg">
+                <h3 style={{ fontSize: "var(--text-base)", margin: "0 0 4px" }}>Create Fee Obligation</h3>
+                <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "0 0 var(--space-3)" }}>
+                  Enter the enrollment, billing period, exact rupee amount (up to 2 decimal places), and due date.
+                </p>
+                <form onSubmit={handleCreateObligation} style={{ display: "grid", gap: "var(--space-3)" }}>
+                  <div className="server-form-grid">
+                    <label className="server-label">
+                      Enrollment
+                      <select
+                        className="server-field"
+                        required
+                        value={obEnrollmentId}
+                        onChange={(e) => setObEnrollmentId(e.target.value)}
+                      >
+                        <option value="">Select enrollment</option>
+                        {data.enrollments.map((item) => (
+                          <option value={item.id} key={item.id}>
+                            {item.studentName} ({item.id.slice(0, 8)})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="server-label">
+                      Period
+                      <input
+                        className="server-field"
+                        required
+                        minLength={2}
+                        maxLength={80}
+                        placeholder="e.g. November 2026"
+                        value={obPeriodKey}
+                        onChange={(e) => setObPeriodKey(e.target.value)}
+                      />
+                    </label>
+                    <label className="server-label">
+                      Amount in rupees
+                      <input
+                        className="server-field"
+                        required
+                        inputMode="decimal"
+                        placeholder="e.g. 1400.00"
+                        value={obAmountText}
+                        onChange={(e) => setObAmountText(e.target.value)}
+                      />
+                    </label>
+                    <label className="server-label">
+                      Due date (Asia/Kolkata)
+                      <input
+                        className="server-field"
+                        type="date"
+                        required
+                        value={obDueOn}
+                        onChange={(e) => setObDueOn(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  <div>
+                    <Button type="submit" size="sm" disabled={busy || data.enrollments.length === 0}>
+                      {busy ? "Creating..." : "Create obligation"}
+                    </Button>
+                  </div>
+                </form>
+              </Card>
+
+              <Card padding="lg" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
+                  <h3 style={{ fontSize: "var(--text-base)", margin: 0 }}>Obligations and dues</h3>
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+                    <select
+                      aria-label="Filter obligations by status"
+                      className="server-field"
+                      value={statusFilter}
+                      onChange={(e) => setStatusFilter(e.target.value as "all" | "pending" | "paid")}
+                    >
+                      <option value="all">All Statuses</option>
+                      <option value="pending">Due / Pending</option>
+                      <option value="paid">Paid / Settled</option>
+                    </select>
+                    <input
+                      aria-label="Search obligations"
+                      className="server-field"
+                      placeholder="Search student or period..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                {filteredObligations.length === 0 ? (
+                  <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)" }}>
+                    No obligations match the current filter on this page.
+                  </p>
+                ) : (
+                  <div tabIndex={0} role="region" aria-label="Fee obligations table" style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left", minWidth: "680px" }}>
+                      <thead>
+                        <tr style={{ backgroundColor: "var(--color-surface-muted)", borderBottom: "1px solid var(--color-border)" }}>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Student</th>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Period</th>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Due Date</th>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Total</th>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Remaining</th>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Status</th>
+                          <th scope="col" style={{ padding: "10px 12px", textAlign: "right" }}>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredObligations.map((item) => (
+                          <tr key={item.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
+                            <td style={{ padding: "10px 12px", fontWeight: 600 }}>{item.studentName}</td>
+                            <td style={{ padding: "10px 12px" }}>{item.periodKey}</td>
+                            <td style={{ padding: "10px 12px" }}>{item.dueOn}</td>
+                            <td style={{ padding: "10px 12px" }}>{formatPaise(item.amountPaise)}</td>
+                            <td style={{ padding: "10px 12px", fontWeight: 600 }}>{formatPaise(item.balancePaise)}</td>
+                            <td style={{ padding: "10px 12px" }}>
+                              <Badge variant={item.balancePaise === 0 ? "success" : "warning"} size="sm">
+                                {item.balancePaise === 0 ? "Paid" : "Pending"}
+                              </Badge>
+                            </td>
+                            <td style={{ padding: "10px 12px", textAlign: "right" }}>
+                              {item.balancePaise > 0 ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setCashObligationId(item.id);
+                                    setCashAmountText((item.balancePaise / 100).toFixed(2));
+                                    setAdjObligationId(item.id);
+                                    setAdminTab("collection");
+                                  }}
+                                >
+                                  Collect / Adjust
+                                </Button>
+                              ) : (
+                                <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>Settled</span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+            </>
           )}
 
-          {adminTab === "review" && (
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-3)", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                <div>
-                  <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
-                    Online Transfer &amp; UPI Verification Ledger
-                  </h3>
-                  <p style={{ fontSize: "11px", color: "var(--color-neutral-dark)", margin: "2px 0 0" }}>
-                    Manual bank reconciliation queue. Submissions remain Pending Verification until approved by an administrator.
+          {role === "academy-admin" && adminTab === "collection" && (
+            <>
+              <div className="server-form-grid" style={{ alignItems: "start" }}>
+                <Card padding="lg">
+                  <h3 style={{ fontSize: "var(--text-base)", margin: "0 0 4px" }}>Record cash collection</h3>
+                  <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "0 0 var(--space-3)" }}>
+                    {data.payee?.name
+                      ? `Central payee: ${data.payee.name}`
+                      : "Configure the approved payee name before recording cash."}
                   </p>
-                </div>
+                  <form onSubmit={handleRecordCash} style={{ display: "grid", gap: "var(--space-3)" }}>
+                    <label className="server-label">
+                      Obligation
+                      <select className="server-field" required value={cashObligationId} onChange={(e) => setCashObligationId(e.target.value)}>
+                        <option value="">Select obligation</option>
+                        {unpaidObligations.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.studentName}: {item.periodKey}, due {formatPaise(item.balancePaise)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="server-label">
+                      Collected amount in rupees
+                      <input className="server-field" required inputMode="decimal" value={cashAmountText} onChange={(e) => setCashAmountText(e.target.value)} />
+                    </label>
+                    <label className="server-label">
+                      Collection date (Asia/Kolkata)
+                      <input className="server-field" type="date" required value={cashDate} onChange={(e) => setCashDate(e.target.value)} />
+                    </label>
+                    <div>
+                      <Button type="submit" size="sm" disabled={busy || !data.payee?.name || unpaidObligations.length === 0}>
+                        {busy ? "Recording..." : "Issue cash receipt"}
+                      </Button>
+                    </div>
+                  </form>
+                </Card>
 
-                <div style={{ display: "flex", gap: "var(--space-2)", flexWrap: "wrap" }}>
-                  <select
-                    aria-label="Filter by verification status"
-                    value={reviewStatusFilter}
-                    onChange={(e) => setReviewStatusFilter(e.target.value)}
-                    style={{ padding: "4px 8px", fontSize: "11px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)" }}
-                  >
-                    <option value="all">All Statuses</option>
-                    <option value="pending">Pending Only</option>
-                    <option value="verified">Verified Only</option>
-                    <option value="rejected">Rejected Only</option>
-                  </select>
-
-                  <select
-                    aria-label="Filter by subject"
-                    value={reviewSubjectFilter}
-                    onChange={(e) => setReviewSubjectFilter(e.target.value)}
-                    style={{ padding: "4px 8px", fontSize: "11px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)" }}
-                  >
-                    <option value="all">All Subjects</option>
-                    <option value="Mathematics">Mathematics</option>
-                    <option value="Physics">Physics</option>
-                    <option value="Chemistry">Chemistry</option>
-                    <option value="Accountancy">Accountancy</option>
-                    <option value="Economics">Economics</option>
-                  </select>
-                </div>
+                <Card padding="lg">
+                  <h3 style={{ fontSize: "var(--text-base)", margin: "0 0 4px" }}>Discount or waiver</h3>
+                  <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "0 0 var(--space-3)" }}>
+                    Provide an explicit reason. Posted adjustments cannot be deleted.
+                  </p>
+                  <form onSubmit={handleRecordAdjustment} style={{ display: "grid", gap: "var(--space-3)" }}>
+                    <label className="server-label">
+                      Obligation
+                      <select className="server-field" required value={adjObligationId} onChange={(e) => setAdjObligationId(e.target.value)}>
+                        <option value="">Select obligation</option>
+                        {unpaidObligations.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.studentName}: {item.periodKey}, due {formatPaise(item.balancePaise)}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="server-label">
+                      Type
+                      <select className="server-field" value={adjKind} onChange={(e) => setAdjKind(e.target.value === "waiver" ? "waiver" : "discount")}>
+                        <option value="discount">Discount</option>
+                        <option value="waiver">Waiver</option>
+                      </select>
+                    </label>
+                    <label className="server-label">
+                      Amount in rupees
+                      <input className="server-field" required inputMode="decimal" value={adjAmountText} onChange={(e) => setAdjAmountText(e.target.value)} />
+                    </label>
+                    <label className="server-label">
+                      Reason
+                      <input className="server-field" required minLength={2} maxLength={500} value={adjReason} onChange={(e) => setAdjReason(e.target.value)} />
+                    </label>
+                    <div>
+                      <Button type="submit" size="sm" disabled={busy || unpaidObligations.length === 0}>
+                        {busy ? "Recording..." : "Record adjustment"}
+                      </Button>
+                    </div>
+                  </form>
+                </Card>
               </div>
 
-              <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-                  <thead>
-                    <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                      <th style={{ padding: "8px 10px" }}>Subm ID &amp; Date</th>
-                      <th style={{ padding: "8px 10px" }}>Student &amp; Subject</th>
-                      <th style={{ padding: "8px 10px" }}>Billing Period</th>
-                      <th style={{ padding: "8px 10px" }}>Amount</th>
-                      <th style={{ padding: "8px 10px" }}>Method &amp; UTR</th>
-                      <th style={{ padding: "8px 10px" }}>Status</th>
-                      <th style={{ padding: "8px 10px", textAlign: "right" }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {submissions
-                      .filter((s) => reviewStatusFilter === "all" || s.status === reviewStatusFilter)
-                      .filter((s) => reviewSubjectFilter === "all" || s.subjectName.toLowerCase() === reviewSubjectFilter.toLowerCase())
-                      .map((subm) => (
-                        <tr key={subm.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                          <td style={{ padding: "10px" }}>
-                            <div style={{ fontWeight: 600 }}>{subm.id}</div>
-                            <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>{subm.transferDate}</span>
-                          </td>
-                          <td style={{ padding: "10px" }}>
-                            <div style={{ fontWeight: 700 }}>{subm.studentName}</div>
-                            <span style={{ fontSize: "11px", color: "var(--color-primary)" }}>{subm.subjectName} ({subm.teacherName})</span>
-                          </td>
-                          <td style={{ padding: "10px" }}>{subm.monthLabel}</td>
-                          <td style={{ padding: "10px", fontWeight: 700, color: "var(--color-primary)" }}>
-                            ₹{subm.amount.toLocaleString("en-IN")}
-                          </td>
-                          <td style={{ padding: "10px" }}>
-                            <Badge variant={subm.paymentMethod === "upi" ? "accent" : "neutral"} size="sm">
-                              {subm.paymentMethod.toUpperCase()}
-                            </Badge>
-                            <div style={{ fontSize: "10px", fontFamily: "monospace", marginTop: "2px" }}>
-                              {subm.referenceId}
-                            </div>
-                          </td>
-                          <td style={{ padding: "10px" }}>
-                            <Badge
-                              variant={subm.status === "verified" ? "success" : subm.status === "rejected" ? "danger" : "warning"}
-                              size="sm"
-                            >
-                              {subm.status.toUpperCase()}
-                            </Badge>
-                          </td>
-                          <td style={{ padding: "10px", textAlign: "right" }}>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => {
-                                setSubmissionDetailModal(subm);
-                                setIsRejecting(false);
-                                setRejectReasonInput("");
-                              }}
-                            >
-                              Inspect / Review
+              {data.payments.length > 0 && (
+                <Card padding="lg">
+                  <h3 style={{ fontSize: "var(--text-base)", margin: "0 0 var(--space-2)" }}>Posted payment history</h3>
+                  {data.payments.map((pay) => (
+                    <div key={pay.id} className="server-list-row" style={{ gap: "8px", flexWrap: "wrap" }}>
+                      <Badge variant="success" size="sm">{formatTitleStatus(pay.method)}</Badge>
+                      <strong style={{ marginRight: "auto" }}>{formatPaise(pay.amountPaise)}</strong>
+                      <span style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>{pay.collectedOn}</span>
+                    </div>
+                  ))}
+                </Card>
+              )}
+
+              {data.adjustments.length > 0 && (
+                <Card padding="lg">
+                  <h3 style={{ fontSize: "var(--text-base)", margin: "0 0 var(--space-2)" }}>Adjustment history</h3>
+                  {data.adjustments.map((adj) => (
+                    <div key={adj.id} className="server-list-row" style={{ gap: "8px", flexWrap: "wrap" }}>
+                      <Badge variant="neutral" size="sm">{adj.kind}</Badge>
+                      <strong style={{ marginRight: "auto" }}>{formatPaise(adj.amountPaise)}</strong>
+                      <span style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>{adj.reason}</span>
+                    </div>
+                  ))}
+                </Card>
+              )}
+            </>
+          )}
+
+          {role === "academy-admin" && adminTab === "review" && (
+            <Card padding="lg">
+              <h3 style={{ fontSize: "var(--text-base)", margin: "0 0 var(--space-3)" }}>Pending UPI review</h3>
+              {data.pending.length === 0 ? (
+                <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)" }}>
+                  No submissions awaiting review.
+                </p>
+              ) : (
+                <div style={{ display: "grid", gap: "var(--space-3)" }}>
+                  {data.pending.map((item) => (
+                    <div key={item.id} className="server-list-row" style={{ flexDirection: "column", alignItems: "stretch", gap: "var(--space-2)", padding: "var(--space-3)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-md)" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                        <strong>{formatPaise(item.amountPaise)}</strong>
+                        <span style={{ fontSize: "var(--text-xs)" }}>Reference: {item.referenceId}</span>
+                        <span style={{ fontSize: "var(--text-xs)" }}>Transfer date: {item.transferOn}</span>
+                        {item.reusedReference && <Badge variant="danger" size="sm">Reused Reference</Badge>}
+                      </div>
+                      <p style={{ margin: 0, fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>
+                        Do not approve based only on a reference, screenshot, or UPI app return. Check settlement in the receiving account independently.
+                      </p>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: "8px", fontSize: "var(--text-xs)" }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(verifyChecks[item.id])}
+                          onChange={(e) => setVerifyChecks((prev) => ({ ...prev, [item.id]: e.target.checked }))}
+                        />
+                        I checked settlement in the receiving account
+                      </label>
+                      <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", alignItems: "end" }}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => { void handleReviewSubmission(item.id, "verify"); }}
+                        >
+                          Verify and issue receipt
+                        </Button>
+                        <label className="server-label" style={{ flex: "1 1 220px" }}>
+                          Rejection reason
+                          <input
+                            className="server-field"
+                            maxLength={500}
+                            value={rejectReasons[item.id] ?? ""}
+                            onChange={(e) => setRejectReasons((prev) => ({ ...prev, [item.id]: e.target.value }))}
+                          />
+                        </label>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => { void handleReviewSubmission(item.id, "reject"); }}
+                        >
+                          Reject
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Card>
+          )}
+
+          {role === "academy-admin" && adminTab === "receipts" && (
+            <Card padding="lg" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
+                <h3 style={{ fontSize: "var(--text-base)", margin: 0 }}>Official Fee Receipts ({filteredReceipts.length})</h3>
+                <input
+                  aria-label="Search official receipts"
+                  className="server-field"
+                  placeholder="Search receipt or student..."
+                  value={receiptSearch}
+                  onChange={(e) => setReceiptSearch(e.target.value)}
+                />
+              </div>
+              {filteredReceipts.length === 0 ? (
+                <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)" }}>
+                  No receipts on this page.
+                </p>
+              ) : (
+                <div tabIndex={0} role="region" aria-label="Official fee receipts table" style={{ overflowX: "auto" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left", minWidth: "620px" }}>
+                    <thead>
+                      <tr style={{ backgroundColor: "var(--color-surface-muted)", borderBottom: "1px solid var(--color-border)" }}>
+                        <th scope="col" style={{ padding: "10px 12px" }}>Receipt No</th>
+                        <th scope="col" style={{ padding: "10px 12px" }}>Student</th>
+                        <th scope="col" style={{ padding: "10px 12px" }}>Method</th>
+                        <th scope="col" style={{ padding: "10px 12px" }}>Date</th>
+                        <th scope="col" style={{ padding: "10px 12px" }}>Amount</th>
+                        <th scope="col" style={{ padding: "10px 12px", textAlign: "right" }}>Voucher</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredReceipts.map((rec) => (
+                        <tr key={rec.receiptNumber} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
+                          <td style={{ padding: "10px 12px", fontWeight: 700 }}>{rec.receiptNumber}</td>
+                          <td style={{ padding: "10px 12px" }}>{rec.studentName}</td>
+                          <td style={{ padding: "10px 12px" }}>{formatTitleStatus(rec.method)}</td>
+                          <td style={{ padding: "10px 12px" }}>{rec.collectedOn}</td>
+                          <td style={{ padding: "10px 12px", fontWeight: 600 }}>{formatPaise(rec.amountPaise)}</td>
+                          <td style={{ padding: "10px 12px", textAlign: "right" }}>
+                            <Button type="button" size="sm" variant="secondary" onClick={() => openReceiptModal(rec)}>
+                              View / Print Receipt
                             </Button>
                           </td>
                         </tr>
                       ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          {adminTab === "ledgers" && (
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-4)", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                <div>
-                  <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
-                    Subject-Wise Student Fee Accounts
-                  </h3>
-                  <p style={{ fontSize: "11px", color: "var(--color-neutral-dark)", margin: "2px 0 0" }}>
-                    Inspect individual subject ledgers, historical charges from enrollment date, and authorize traceable adjustments.
-                  </p>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-                  <label htmlFor="admin-ledger-student-select" style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
-                    Select Student:
-                  </label>
-                  <select
-                    id="admin-ledger-student-select"
-                    value={selectedLedgerStudentId}
-                    onChange={(e) => setSelectedLedgerStudentId(e.target.value)}
-                    style={{ padding: "6px 12px", fontSize: "var(--text-xs)", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)" }}
-                  >
-                    {students.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.classGrade}) - Enrolled {s.joiningDate}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  backgroundColor: "var(--color-surface-muted)",
-                  padding: "var(--space-3) var(--space-4)",
-                  borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--color-border)",
-                  marginBottom: "var(--space-4)",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  flexWrap: "wrap",
-                  gap: "var(--space-2)",
-                  fontSize: "var(--text-xs)",
-                }}
-              >
-                <div>
-                  Student ID: <strong>AA-2026-{effectiveStudent?.id.replace("std-", "")}</strong> &bull; Grade: <strong>{effectiveStudent?.classGrade} ({effectiveStudent?.board})</strong>
-                </div>
-                <div>
-                  Guardian: <strong>{effectiveStudent?.guardianName}</strong> &bull; Enrolled Since: <strong>{effectiveStudent?.joiningDate}</strong>
-                </div>
-              </div>
-
-              <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
-                {studentEnrollments.map((enr) => {
-                  
-                  const enrObligations = obligations.filter((o) => o.enrollmentId === enr.id);
-
-                  return (
-                    <Card key={enr.id} padding="md" style={{ border: "1px solid var(--color-border)" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-3)", flexWrap: "wrap" }}>
-                        <div>
-                          <span style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: "var(--color-primary)" }}>
-                            {enr.subjectName}
-                          </span>
-                          <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", marginLeft: "8px" }}>
-                            Instructor: <strong>{enr.teacherName}</strong> &bull; Monthly Rate: <strong>₹{enr.monthlyFeeAmount}/mo</strong> &bull; Joined: {enr.enrollmentDate}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div tabIndex={0} role="region" aria-label="Billing period breakdown table" style={{ overflowX: "auto" }}>
-                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11px", textAlign: "left" }}>
-                          <thead>
-                            <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                              <th style={{ padding: "6px 8px" }}>Billing Period</th>
-                              <th style={{ padding: "6px 8px" }}>Original Charge</th>
-                              <th style={{ padding: "6px 8px" }}>Adjustments</th>
-                              <th style={{ padding: "6px 8px" }}>Net Payable</th>
-                              <th style={{ padding: "6px 8px" }}>Verified Paid</th>
-                              <th style={{ padding: "6px 8px" }}>Balance Due</th>
-                              <th style={{ padding: "6px 8px" }}>Status</th>
-                              <th style={{ padding: "6px 8px", textAlign: "right" }}>Actions</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {enrObligations.map((ob) => {
-                              const calc = calculateAccountBalance(ob, payments, adjustments);
-                              return (
-                                <tr key={ob.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                                  <td style={{ padding: "8px", fontWeight: 600 }}>{ob.monthLabel} (Due {ob.dueDate})</td>
-                                  <td style={{ padding: "8px" }}>₹{calc.originalFee.toLocaleString("en-IN")}</td>
-                                  <td style={{ padding: "8px", color: calc.totalAdjustments > 0 ? "var(--color-success)" : "inherit" }}>
-                                    {calc.totalAdjustments > 0 ? `-₹${calc.totalAdjustments.toLocaleString("en-IN")}` : "₹0"}
-                                  </td>
-                                  <td style={{ padding: "8px", fontWeight: 600 }}>₹{calc.netCharge.toLocaleString("en-IN")}</td>
-                                  <td style={{ padding: "8px", color: "var(--color-success)", fontWeight: 600 }}>
-                                    ₹{calc.paidAmount.toLocaleString("en-IN")}
-                                  </td>
-                                  <td style={{ padding: "8px", color: calc.balance > 0 ? "var(--color-warning)" : "inherit", fontWeight: 600 }}>
-                                    ₹{calc.balance.toLocaleString("en-IN")}
-                                  </td>
-                                  <td style={{ padding: "8px" }}>{renderStatusBadge(calc.status)}</td>
-                                  <td style={{ padding: "8px", textAlign: "right" }}>
-                                    <Button
-                                      variant="secondary"
-                                      size="sm"
-                                      onClick={() => setAdjustmentModal({ isOpen: true, obligation: ob, enrollment: enr })}
-                                      style={{ fontSize: "10px", padding: "2px 8px" }}
-                                    >
-                                      + Add Adjustment
-                                    </Button>
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </Card>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {adminTab === "config" && (
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                <div>
-                  <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
-                    Subject Fee Schedules &amp; Recurring Billing Rules
-                  </h3>
-                  <p style={{ fontSize: "11px", color: "var(--color-neutral-dark)", margin: "2px 0 0" }}>
-                    Configure standard monthly fees per subject/grade level. Fee revisions preserve historical records.
-                  </p>
-                </div>
-
-                <div style={{ display: "flex", gap: "var(--space-2)" }}>
-                  <Button variant="primary" size="sm" onClick={() => setIsGenerateBillsOpen(true)}>
-                    + Generate Next Billing Cycle
-                  </Button>
-                </div>
-              </div>
-
-              {generationFeedback && (
-                <div style={{ padding: "8px 12px", backgroundColor: "var(--brand-limestone-soft)", borderRadius: "var(--radius-sm)", fontSize: "11px", color: "var(--color-primary)" }}>
-                  {generationFeedback}
+                    </tbody>
+                  </table>
                 </div>
               )}
-
-              <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-                  <thead>
-                    <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                      <th style={{ padding: "8px 10px" }}>Rule ID</th>
-                      <th style={{ padding: "8px 10px" }}>Grade / Class</th>
-                      <th style={{ padding: "8px 10px" }}>Subject</th>
-                      <th style={{ padding: "8px 10px" }}>Monthly Fee</th>
-                      <th style={{ padding: "8px 10px" }}>Due Day</th>
-                      <th style={{ padding: "8px 10px" }}>Effective From</th>
-                      <th style={{ padding: "8px 10px" }}>Notes / History</th>
-                      <th style={{ padding: "8px 10px", textAlign: "right" }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {configurations.map((cfg) => (
-                      <tr key={cfg.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                        <td style={{ padding: "10px", fontFamily: "monospace" }}>{cfg.id}</td>
-                        <td style={{ padding: "10px", fontWeight: 600 }}>{cfg.classGrade}</td>
-                        <td style={{ padding: "10px", color: "var(--color-primary)", fontWeight: 600 }}>{cfg.subjectName}</td>
-                        <td style={{ padding: "10px", fontWeight: 700 }}>₹{cfg.monthlyFee.toLocaleString("en-IN")}/mo</td>
-                        <td style={{ padding: "10px" }}>{cfg.billingDueDay}th of month</td>
-                        <td style={{ padding: "10px" }}>{cfg.effectiveFrom}</td>
-                        <td style={{ padding: "10px", color: "var(--color-neutral-dark)", fontSize: "11px" }}>
-                          {cfg.notes}
-                          {cfg.revisedFrom && (
-                            <div style={{ color: "var(--color-text-secondary)", fontSize: "10px", marginTop: "2px" }}>
-                              Revised from ₹{cfg.revisedFrom} on {cfg.revisedAt}
-                            </div>
-                          )}
-                        </td>
-                        <td style={{ padding: "10px", textAlign: "right" }}>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => {
-                              setRevisionModal(cfg);
-                              setRevisedFeeInput(String(cfg.monthlyFee));
-                            }}
-                          >
-                            Revise Fee
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              <div
-                style={{
-                  borderLeft: "4px solid var(--color-accent)",
-                  backgroundColor: "var(--brand-limestone-soft)",
-                  padding: "var(--space-3) var(--space-4)",
-                  borderRadius: "0 var(--radius-sm) var(--radius-sm) 0",
-                  fontSize: "11px",
-                  lineHeight: 1.5,
-                }}
-              >
-                <strong>Institutional Joining Date Policy:</strong>
-                <br />
-                &bull; Students joining on or before the 15th of the month are charged standard full tuition (100%).
-                <br />
-                &bull; Students joining after the 15th receive a 50% pro-rata orientation fee for their initial month.
-                <br />
-                &bull; Under no circumstances are charges backdated to periods before the student&apos;s verified enrollment date.
-              </div>
-            </div>
+            </Card>
           )}
 
-          {adminTab === "destinations" && (
-            <div>
-              <div
-                style={{
-                  backgroundColor: "var(--color-warning-bg)",
-                  border: "1px solid var(--color-warning-border)",
-                  borderRadius: "var(--radius-md)",
-                  padding: "var(--space-3) var(--space-4)",
-                  marginBottom: "var(--space-4)",
-                  fontSize: "11px",
-                  lineHeight: 1.5,
-                  color: "var(--color-primary)",
-                }}
-              >
-                <strong>Security Guard:</strong> Only Academy Administrators can configure and publish receiving payment destinations.
-                Faculty members, students, and parents cannot upload, modify, or replace any UPI QR or bank account detail.
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))", gap: "var(--space-4)" }}>
-                {destinations.map((dest) => (
-                  <Card key={dest.id} padding="md" style={{ border: "1px solid var(--color-border)", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                    <div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--space-2)" }}>
-                        <div>
-                          <h4 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>{dest.subjectName}</h4>
-                          <span style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>Faculty: {dest.teacherName}</span>
-                        </div>
-                        <Badge variant={dest.isActive ? "success" : "neutral"} size="sm">
-                          {dest.isActive ? "ACTIVE" : "DISABLED"}
-                        </Badge>
-                      </div>
-
-                      <div style={{ fontSize: "11px", display: "flex", flexDirection: "column", gap: "4px", margin: "var(--space-3) 0", padding: "var(--space-3)", backgroundColor: "var(--color-surface-muted)", borderRadius: "var(--radius-sm)" }}>
-                        <div>
-                          UPI ID: <strong style={{ color: "var(--color-primary)" }}>{dest.upiId}</strong>
-                        </div>
-                        <div>
-                          Account Holder: <strong>{dest.accountHolderName}</strong>
-                        </div>
-                        <div>
-                          Bank: <strong>{dest.bankName}</strong> ({dest.branchName})
-                        </div>
-                        <div>
-                          Account No: <strong>{dest.accountNumber}</strong> &bull; IFSC: <strong>{dest.ifscCode}</strong>
-                        </div>
-                        <div style={{ fontSize: "10px", color: "var(--color-neutral-dark)", marginTop: "4px" }}>
-                          Last Updated: {dest.lastUpdated} by {dest.updatedBy}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div style={{ display: "flex", gap: "var(--space-2)", marginTop: "var(--space-3)", borderTop: "1px solid var(--color-border-subtle)", paddingTop: "var(--space-2)" }}>
-                      <Button variant="secondary" size="sm" onClick={() => handleOpenEditDestination(dest)} style={{ flex: 1 }}>
-                        Configure / Replace QR
-                      </Button>
-                      <Button
-                        variant={dest.isActive ? "secondary" : "primary"}
-                        size="sm"
-                        onClick={() => handleToggleDestinationActive(dest)}
-                      >
-                        {dest.isActive ? "Deactivate" : "Activate"}
-                      </Button>
-                    </div>
-                  </Card>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {adminTab === "receipts" && (
-            <div>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "var(--space-3)", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                <div>
-                  <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
-                    Official Fee Receipts Ledger ({receipts.length})
-                  </h3>
-                  <p style={{ fontSize: "11px", color: "var(--color-neutral-dark)", margin: "2px 0 0" }}>
-                    Uniquely numbered receipts generated exclusively upon payment verification.
-                  </p>
-                </div>
-              </div>
-
-              <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-                  <thead>
-                    <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                      <th style={{ padding: "8px 10px" }}>Receipt No</th>
-                      <th style={{ padding: "8px 10px" }}>Student &amp; Class</th>
-                      <th style={{ padding: "8px 10px" }}>Subject</th>
-                      <th style={{ padding: "8px 10px" }}>Period</th>
-                      <th style={{ padding: "8px 10px" }}>Amount Received</th>
-                      <th style={{ padding: "8px 10px" }}>Verified Date</th>
-                      <th style={{ padding: "8px 10px" }}>Tx Reference</th>
-                      <th style={{ padding: "8px 10px", textAlign: "right" }}>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {receipts.map((rec) => (
-                      <tr key={rec.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                        <td style={{ padding: "10px", fontWeight: 700, color: "var(--color-primary)" }}>{rec.receiptNumber}</td>
-                        <td style={{ padding: "10px" }}>
-                          <div style={{ fontWeight: 600 }}>{rec.studentName}</div>
-                          <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>{rec.classGrade}</span>
-                        </td>
-                        <td style={{ padding: "10px", color: "var(--color-primary)" }}>{rec.subjectName}</td>
-                        <td style={{ padding: "10px" }}>{rec.monthLabel}</td>
-                        <td style={{ padding: "10px", fontWeight: 700, color: "var(--color-success)" }}>
-                          ₹{rec.amountReceived.toLocaleString("en-IN")}
-                        </td>
-                        <td style={{ padding: "10px" }}>{rec.verifiedDate}</td>
-                        <td style={{ padding: "10px", fontFamily: "monospace", fontSize: "10px" }}>{rec.referenceId}</td>
-                        <td style={{ padding: "10px", textAlign: "right" }}>
-                          <Button variant="secondary" size="sm" onClick={() => handleOpenReceiptVoucher(rec)}>
-                            View / Print Voucher
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </Card>
-      )}
-
-      {(role === "student" || role === "parent") && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
-          <Card padding="lg">
-            <div style={{ marginBottom: "var(--space-4)" }}>
-              <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0 }}>
-                {role === "parent" ? "Ward's Enrolled Subject Accounts" : "My Enrolled Subject Accounts"}
-              </h3>
-              <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "2px 0 0" }}>
-                Each subject account is managed separately with its assigned faculty, monthly obligations, and official receipts.
+          {role === "academy-admin" && adminTab === "payee" && (
+            <Card padding="lg">
+              <h3 style={{ fontSize: "var(--text-base)", margin: "0 0 4px" }}>Central receiving details</h3>
+              <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "0 0 var(--space-3)" }}>
+                {caps.requiresAdminPasswordForPayeeChange
+                  ? "Only an administrator can change receiving details. Re-enter your password to save. Optimistic version check protects against concurrent edits."
+                  : "Demo central receiving details used by canonical fee flows."}
               </p>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: "var(--space-4)" }}>
-              {studentEnrollments.map((enr) => {
-                const enrObs = obligations.filter((o) => o.enrollmentId === enr.id);
-                const currentOb =
-                  enrObs.find((o) => o.month === currentBillingMonth) ||
-                  enrObs[enrObs.length - 1] || {
-                    id: `ob-${enr.id}-${currentBillingMonth}`,
-                    enrollmentId: enr.id,
-                    studentId: enr.studentId,
-                    studentName: enr.studentName,
-                    subjectName: enr.subjectName,
-                    teacherId: enr.teacherId,
-                    month: currentBillingMonth,
-                    monthLabel: formatBillingMonthLabel(currentBillingMonth),
-                    feeAmount: enr.monthlyFeeAmount,
-                    dueDate: `${currentBillingMonth}-15`,
-                  };
-
-                const calc = calculateAccountBalance(currentOb, payments, adjustments);
-                const pendingSubm = submissions.find(
-                  (s) => (s.obligationId === currentOb.id || s.enrollmentId === enr.id) && s.status === "pending"
-                );
-                const rejectedSubm = submissions.find(
-                  (s) => (s.obligationId === currentOb.id || s.enrollmentId === enr.id) && s.status === "rejected"
-                );
-                const matchingReceipt = receipts.find(
-                  (r) => r.enrollmentId === enr.id && (r.obligationId === currentOb.id || r.monthLabel === currentOb.monthLabel)
-                );
-
-                return (
-                  <Card key={enr.id} padding="md" style={{ border: "1px solid var(--color-border)", display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
-                    <div>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--space-2)" }}>
-                        <div>
-                          <h4 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: 0, color: "var(--color-primary)" }}>
-                            {enr.subjectName}
-                          </h4>
-                          <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
-                            Instructor: <strong>{enr.teacherName}</strong>
-                          </span>
-                        </div>
-                        {pendingSubm ? (
-                          <Badge variant="warning" size="sm">Pending Verification</Badge>
-                        ) : (
-                          renderStatusBadge(calc.status)
-                        )}
-                      </div>
-
-                      <div style={{ fontSize: "11px", margin: "var(--space-3) 0", display: "flex", flexDirection: "column", gap: "3px" }}>
-                        <div>Billing Period: <strong>{currentOb.monthLabel}</strong></div>
-                        <div>Monthly Obligation: <strong>₹{calc.originalFee.toLocaleString("en-IN")}</strong></div>
-                        {calc.totalAdjustments > 0 && (
-                          <div style={{ color: "var(--color-success)" }}>
-                            Applied Waiver: -₹{calc.totalAdjustments.toLocaleString("en-IN")}
-                          </div>
-                        )}
-                        <div>Verified Paid: <strong style={{ color: "var(--color-success)" }}>₹{calc.paidAmount.toLocaleString("en-IN")}</strong></div>
-                        <div style={{ fontSize: "var(--text-sm)", fontWeight: 700, color: calc.balance > 0 ? "var(--color-warning)" : "var(--color-success)", marginTop: "4px" }}>
-                          Balance Due: ₹{calc.balance.toLocaleString("en-IN")}
-                        </div>
-                        <div style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                          Due Date: {currentOb.dueDate}
-                        </div>
-                      </div>
-
-                      {pendingSubm && (
-                        <div style={{ padding: "6px 8px", backgroundColor: "var(--color-warning-bg)", border: "1px solid var(--color-warning-border)", borderRadius: "var(--radius-sm)", fontSize: "10px", color: "var(--color-warning)", marginBottom: "var(--space-2)" }}>
-                          <strong><Clock size={12} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} /> Payment Submitted:</strong> ₹{pendingSubm.amount.toLocaleString("en-IN")} (Ref: {pendingSubm.referenceId}) is awaiting Admin reconciliation. Balance will update upon verification.
-                        </div>
-                      )}
-
-                      {!pendingSubm && rejectedSubm && (
-                        <div style={{ padding: "6px 8px", backgroundColor: "var(--color-danger-bg)", border: "1px solid var(--color-danger-border)", borderRadius: "var(--radius-sm)", fontSize: "10px", color: "var(--color-danger)", marginBottom: "var(--space-2)" }}>
-                          <strong><AlertCircle size={12} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} /> Last Transfer Rejected:</strong> {rejectedSubm.rejectionReason}
-                        </div>
-                      )}
-                    </div>
-
-                    <div style={{ marginTop: "var(--space-3)", borderTop: "1px solid var(--color-border-subtle)", paddingTop: "var(--space-3)", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
-                      {calc.balance > 0 ? (
-                        <>
-                          <div style={{ display: "flex", flexDirection: "column" }}>
-                            <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600, letterSpacing: "0.5px" }}>
-                              Outstanding Due
-                            </span>
-                            <span style={{ fontSize: "14px", fontWeight: 700, color: "var(--color-warning)" }}>
-                              ₹{calc.balance.toLocaleString("en-IN")}
-                            </span>
-                          </div>
-                          <Button
-                            variant="primary"
-                            size="sm"
-                            onClick={() => handleOpenPayModal(currentOb, enr, calc.balance)}
-                            style={{
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "6px",
-                              padding: "6px 14px",
-                              fontSize: "12px",
-                              fontWeight: 600,
-                              borderRadius: "var(--radius-sm)",
-                              backgroundColor: "var(--color-primary)",
-                              borderColor: "var(--color-primary)",
-                              cursor: "pointer",
-                            }}
-                          >
-                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <rect x="2" y="5" width="20" height="14" rx="2" />
-                              <line x1="2" y1="10" x2="22" y2="10" />
-                            </svg>
-                            <span>Pay Now · ₹{calc.balance.toLocaleString("en-IN")}</span>
-                          </Button>
-                        </>
-                      ) : (
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%" }}>
-                          <Badge variant="success" size="sm">Paid</Badge>
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() =>
-                              matchingReceipt
-                                ? handleOpenReceiptVoucher(matchingReceipt)
-                                : handleOpenReceiptForObligation(currentOb, enr, calc)
-                            }
-                            style={{ fontSize: "11px", padding: "4px 10px" }}
-                          >
-                            View Receipt
-                          </Button>
-                        </div>
-                      )}
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          </Card>
-
-          <Card padding="lg">
-            <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: "0 0 var(--space-3)" }}>
-              My Transfer Submissions ({submissions.filter((s) => s.studentId === effectiveStudent?.id).length})
-            </h3>
-            <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-                <thead>
-                  <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                    <th style={{ padding: "8px 10px" }}>Subm ID &amp; Date</th>
-                    <th style={{ padding: "8px 10px" }}>Subject</th>
-                    <th style={{ padding: "8px 10px" }}>Billing Period</th>
-                    <th style={{ padding: "8px 10px" }}>Amount</th>
-                    <th style={{ padding: "8px 10px" }}>Reference / UTR</th>
-                    <th style={{ padding: "8px 10px" }}>Verification Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {submissions
-                    .filter((s) => s.studentId === effectiveStudent?.id)
-                    .map((subm) => (
-                      <tr key={subm.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                        <td style={{ padding: "10px" }}>
-                          <div style={{ fontWeight: 600 }}>{subm.id}</div>
-                          <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>{subm.transferDate}</span>
-                        </td>
-                        <td style={{ padding: "10px", fontWeight: 600 }}>{subm.subjectName}</td>
-                        <td style={{ padding: "10px" }}>{subm.monthLabel}</td>
-                        <td style={{ padding: "10px", fontWeight: 700 }}>₹{subm.amount.toLocaleString("en-IN")}</td>
-                        <td style={{ padding: "10px", fontFamily: "monospace" }}>{subm.referenceId}</td>
-                        <td style={{ padding: "10px" }}>
-                          {subm.status === "verified" ? (
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                              <Badge variant="success" size="sm">VERIFIED</Badge>
-                              {subm.receiptNumber && (
-                                <span style={{ fontSize: "10px", color: "var(--color-primary)", fontWeight: 600 }}>
-                                  {subm.receiptNumber}
-                                </span>
-                              )}
-                            </div>
-                          ) : subm.status === "rejected" ? (
-                            <div>
-                              <Badge variant="danger" size="sm">
-                                REJECTED
-                              </Badge>
-                              {subm.rejectionReason && (
-                                <div style={{ fontSize: "10px", color: "var(--color-danger)", marginTop: "2px" }}>
-                                  Reason: {subm.rejectionReason}
-                                </div>
-                              )}
-                            </div>
-                          ) : (
-                            <Badge variant="warning" size="sm">PENDING VERIFICATION</Badge>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-
-          <Card padding="lg">
-            <h3 style={{ fontSize: "var(--text-base)", fontWeight: 700, margin: "0 0 var(--space-3)" }}>
-              Official Fee Receipts &amp; Vouchers
-            </h3>
-            <div tabIndex={0} role="region" aria-label="Fee ledger table" style={{ overflowX: "auto" }}>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left" }}>
-                <thead>
-                  <tr style={{ borderBottom: "1px solid var(--color-border)", color: "var(--color-neutral-dark)", textTransform: "uppercase" }}>
-                    <th style={{ padding: "8px 10px" }}>Receipt No</th>
-                    <th style={{ padding: "8px 10px" }}>Subject</th>
-                    <th style={{ padding: "8px 10px" }}>Period</th>
-                    <th style={{ padding: "8px 10px" }}>Amount Received</th>
-                    <th style={{ padding: "8px 10px" }}>Verified Date</th>
-                    <th style={{ padding: "8px 10px" }}>Reference</th>
-                    <th style={{ padding: "8px 10px", textAlign: "right" }}>Voucher</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {receipts
-                    .filter((r) => r.studentId === effectiveStudent?.id)
-                    .map((rec) => (
-                      <tr key={rec.id} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-                        <td style={{ padding: "10px", fontWeight: 700, color: "var(--color-primary)" }}>{rec.receiptNumber}</td>
-                        <td style={{ padding: "10px", color: "var(--color-primary)", fontWeight: 600 }}>{rec.subjectName}</td>
-                        <td style={{ padding: "10px" }}>{rec.monthLabel}</td>
-                        <td style={{ padding: "10px", fontWeight: 700, color: "var(--color-success)" }}>
-                          ₹{rec.amountReceived.toLocaleString("en-IN")}
-                        </td>
-                        <td style={{ padding: "10px" }}>{rec.verifiedDate}</td>
-                        <td style={{ padding: "10px", fontFamily: "monospace", fontSize: "10px" }}>{rec.referenceId}</td>
-                        <td style={{ padding: "10px", textAlign: "right" }}>
-                          <Button variant="secondary" size="sm" onClick={() => handleOpenReceiptVoucher(rec)}>
-                            View / Print Receipt
-                          </Button>
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {submissionDetailModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: "var(--color-overlay)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "var(--space-4)",
-            zIndex: 100,
-          }}
-        >
-          <Card padding="lg" style={{ maxWidth: "540px", width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
-            <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 var(--space-2)" }}>
-              Inspect Payment Submission - {submissionDetailModal.id}
-            </h3>
-
-            <div style={{ fontSize: "var(--text-xs)", display: "flex", flexDirection: "column", gap: "6px", margin: "var(--space-3) 0", padding: "var(--space-3)", backgroundColor: "var(--color-surface-muted)", borderRadius: "var(--radius-md)" }}>
-              <div>Student: <strong>{submissionDetailModal.studentName}</strong> (ID: {submissionDetailModal.studentId})</div>
-              <div>Subject: <strong style={{ color: "var(--color-primary)" }}>{submissionDetailModal.subjectName}</strong> &bull; Faculty: {submissionDetailModal.teacherName}</div>
-              <div>Period: <strong>{submissionDetailModal.monthLabel}</strong></div>
-              <div>Declared Amount: <strong style={{ color: "var(--color-primary)", fontSize: "var(--text-sm)" }}>₹{submissionDetailModal.amount.toLocaleString("en-IN")}</strong></div>
-              <div>
-                Payment Mode:{" "}
-                <Badge variant="accent" size="sm">
-                  {submissionDetailModal.paymentMethod === "upi" ? "UPI Payment" : "Bank Transfer"}
-                </Badge>
-              </div>
-              <div>
-                Transaction Reference:{" "}
-                <strong style={{ fontFamily: "monospace" }}>
-                  {submissionDetailModal.referenceId || "Screenshot Proof (No Manual UTR)"}
-                </strong>
-              </div>
-              <div>Transfer Date: {submissionDetailModal.transferDate} &bull; Submitted At: {submissionDetailModal.submittedAt}</div>
-              <div>Submitted By: {submissionDetailModal.submittedByName} ({submissionDetailModal.submittedByRole})</div>
-              {submissionDetailModal.rejectionReason && (
-                <div style={{ color: "var(--color-danger)", fontWeight: 600 }}>Rejection Reason: {submissionDetailModal.rejectionReason}</div>
-              )}
-            </div>
-
-            {submissionDetailModal.proofFileData ? (
-              <div style={{ margin: "var(--space-3) 0", padding: "10px", border: "1px solid var(--color-border)", borderRadius: "var(--radius-md)", backgroundColor: "var(--brand-white)" }}>
-                <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-primary)", marginBottom: "6px", display: "flex", justifyContent: "space-between" }}>
-                  <span><Camera size={14} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} /> Attached Payment Screenshot Proof:</span>
-                  <span style={{ color: "var(--color-neutral-dark)", fontWeight: 400 }}>{submissionDetailModal.proofFileName}</span>
-                </div>
-                <img
-                  src={submissionDetailModal.proofFileData}
-                  alt="Payment Proof Screenshot"
-                  style={{ width: "100%", maxHeight: "260px", objectFit: "contain", borderRadius: "var(--radius-sm)", display: "block" }}
-                />
-              </div>
-            ) : submissionDetailModal.proofFileName ? (
-              <div style={{ padding: "8px 12px", backgroundColor: "var(--color-surface-muted)", borderRadius: "var(--radius-sm)", border: "1px dashed var(--color-border)", fontSize: "11px", color: "var(--color-neutral-dark)", margin: "var(--space-2) 0" }}>
-                <Camera size={14} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} /> Attached Screenshot File: <strong>{submissionDetailModal.proofFileName}</strong>
-              </div>
-            ) : null}
-
-            {isRejecting ? (
-              <div style={{ margin: "var(--space-3) 0" }}>
-                <label style={{ fontSize: "11px", fontWeight: 600, display: "block", marginBottom: "4px", color: "var(--color-danger)" }}>
-                  Provide Rejection Reason (Required):
-                </label>
-                <textarea
-                  value={rejectReasonInput}
-                  onChange={(e) => setRejectReasonInput(e.target.value)}
-                  placeholder="e.g. Transaction UTR not reflected in institute bank statement; please verify and resubmit."
-                  rows={3}
-                  style={{ width: "100%", padding: "8px", fontSize: "11px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-danger)" }}
-                />
-              </div>
-            ) : null}
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => {
-                  setSubmissionDetailModal(null);
-                  setIsRejecting(false);
-                }}
-              >
-                Close
-              </Button>
-
-              {submissionDetailModal.status === "pending" && !isRejecting && (
-                <>
-                  <Button variant="outline" size="sm" onClick={() => setIsRejecting(true)} style={{ color: "var(--color-danger)", borderColor: "var(--color-danger-border)" }}>
-                    Reject Submission...
-                  </Button>
-                  <Button variant="primary" size="sm" onClick={() => handleApproveSubmission(submissionDetailModal)}>
-                    <Check size={14} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} /> Approve &amp; Generate Receipt
-                  </Button>
-                </>
-              )}
-
-              {isRejecting && (
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onClick={handleRejectSubmission}
-                  disabled={!rejectReasonInput.trim()}
-                  style={{ backgroundColor: "var(--color-danger)", color: "var(--brand-white)", borderColor: "var(--color-danger)" }}
-                >
-                  Confirm Rejection
-                </Button>
-              )}
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {payModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: "var(--color-overlay)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "var(--space-4)",
-            zIndex: 100,
-          }}
-        >
-          <Card padding="lg" style={{ maxWidth: "520px", width: "100%", maxHeight: "92vh", overflowY: "auto", borderRadius: "var(--radius-lg)", boxShadow: "var(--shadow-lg)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "var(--space-3)" }}>
-              <div>
-                <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: 0, color: "var(--color-primary)" }}>
-                  Pay Tuition Fee
-                </h3>
-                <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "3px 0 0" }}>
-                  <strong>{payModal.enrollment.subjectName}</strong> &bull; {payModal.enrollment.studentName} ({payModal.enrollment.classGrade}) &bull; {payModal.obligation.monthLabel}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPayModal(null)}
-                aria-label="Close"
-                style={{
-                  background: "transparent",
-                  border: "none",
-                  cursor: "pointer",
-                  color: "var(--color-neutral-dark)",
-                  fontSize: "18px",
-                  lineHeight: 1,
-                  padding: "4px 8px",
-                  borderRadius: "var(--radius-sm)",
-                }}
-              ><X size={14} /></button>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                padding: "12px 16px",
-                backgroundColor: "var(--color-surface-muted)",
-                borderRadius: "var(--radius-md)",
-                border: "1px solid var(--color-border)",
-                marginBottom: "var(--space-4)",
-              }}
-            >
-              <div>
-                <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)", textTransform: "uppercase", fontWeight: 600, letterSpacing: "0.5px", display: "block" }}>
-                  Outstanding Amount Due
-                </span>
-                <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
-                  Period: <strong>{payModal.obligation.monthLabel}</strong>
-                </span>
-              </div>
-              <div style={{ fontSize: "22px", fontWeight: 700, color: "var(--color-primary)" }}>
-                ₹{payModal.balance.toLocaleString("en-IN")}
-              </div>
-            </div>
-
-            {(() => {
-              const dest = destinations.find(
-                (d) =>
-                  d.subjectName.toLowerCase() === payModal.enrollment.subjectName.toLowerCase() &&
-                  d.isActive &&
-                  (!payModal.enrollment.teacherId || d.teacherId === payModal.enrollment.teacherId)
-              ) || destinations.find(
-                (d) => d.subjectName.toLowerCase() === payModal.enrollment.subjectName.toLowerCase() && d.isActive
-              );
-
-              if (!dest) {
-                return (
-                  <div>
-                    <div style={{ padding: "14px", backgroundColor: "var(--color-danger-bg)", border: "1px solid var(--color-danger-border)", borderRadius: "var(--radius-md)", color: "var(--color-danger)", fontSize: "12px", lineHeight: 1.5, margin: "var(--space-3) 0" }}>
-                      <strong>Payment details are not configured. Please contact the Academy Office.</strong>
-                      <p style={{ margin: "4px 0 0", fontSize: "11px", color: "var(--color-neutral-dark)" }}>
-                        No verified institutional payment destination has been published by Academy Admin for {payModal.enrollment.subjectName}. Online submission is disabled until authorized account details are published.
-                      </p>
-                    </div>
-                    <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "var(--space-4)" }}>
-                      <Button variant="secondary" size="sm" onClick={() => setPayModal(null)}>
-                        Close
-                      </Button>
-                    </div>
-                  </div>
-                );
-              }
-
-              return (
-                <div>
-                  <div style={{ marginBottom: "var(--space-3)" }}>
-                    <label
-                      htmlFor="payment-method-select"
-                      style={{
-                        fontSize: "11px",
-                        fontWeight: 600,
-                        color: "var(--color-primary)",
-                        display: "block",
-                        marginBottom: "4px",
-                      }}
-                    >
-                      Payment Method:
+              <form onSubmit={handleUpdatePayee} style={{ display: "grid", gap: "var(--space-3)" }}>
+                <div className="server-form-grid">
+                  <label className="server-label">
+                    Approved payee name
+                    <input className="server-field" required minLength={2} maxLength={100} value={payeeName} onChange={(e) => setPayeeName(e.target.value)} />
+                  </label>
+                  <label className="server-label">
+                    UPI ID
+                    <input className="server-field" maxLength={128} placeholder="Optional" value={payeeUpi} onChange={(e) => setPayeeUpi(e.target.value)} />
+                  </label>
+                  <label className="server-label">
+                    Payment phone (+91)
+                    <input className="server-field" maxLength={13} placeholder="Optional" value={payeePhone} onChange={(e) => setPayeePhone(e.target.value)} />
+                  </label>
+                  {caps.requiresAdminPasswordForPayeeChange && (
+                    <label className="server-label">
+                      Administrator password
+                      <input className="server-field" type="password" required autoComplete="current-password" value={payeePassword} onChange={(e) => setPayeePassword(e.target.value)} />
                     </label>
-                    <select
-                      id="payment-method-select"
-                      name="paymentMethod"
-                      aria-label="Payment Method"
-                      value={payMethodInput}
-                      onChange={(e) => setPayMethodInput(e.target.value as "upi" | "bank_transfer")}
-                      style={{
-                        width: "100%",
-                        padding: "8px 10px",
-                        fontSize: "12px",
-                        fontWeight: 500,
-                        borderRadius: "var(--radius-sm)",
-                        border: "1px solid var(--color-input-border)",
-                        backgroundColor: "var(--color-surface)",
-                        color: "var(--color-primary)",
-                        cursor: "pointer",
-                        marginBottom: "var(--space-2)",
-                        outline: "none",
-                      }}
-                    >
-                      <option value="upi">UPI Transfer (Google Pay, PhonePe, Paytm)</option>
-                      <option value="bank_transfer">Direct Bank Transfer (NEFT / IMPS / RTGS)</option>
-                    </select>
-
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)" }}>
-                      <button
-                        type="button"
-                        onClick={() => setPayMethodInput("upi")}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          padding: "10px 12px",
-                          borderRadius: "var(--radius-md)",
-                          border: payMethodInput === "upi" ? "2px solid var(--color-accent)" : "1px solid var(--color-border)",
-                          backgroundColor: payMethodInput === "upi" ? "var(--brand-limestone-soft)" : "var(--color-surface)",
-                          cursor: "pointer",
-                          textAlign: "left",
-                          transition: "all 0.15s ease",
-                        }}
-                      >
-                        <div style={{ width: "28px", height: "28px", borderRadius: "50%", backgroundColor: payMethodInput === "upi" ? "var(--color-accent)" : "var(--color-surface-muted)", display: "flex", alignItems: "center", justifyContent: "center", color: payMethodInput === "upi" ? "var(--brand-white)" : "var(--color-primary)", flexShrink: 0 }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
-                            <line x1="12" y1="18" x2="12.01" y2="18"/>
-                          </svg>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-primary)" }}>UPI Transfer</div>
-                          <div style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>QR &bull; GPay &bull; PhonePe</div>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPayMethodInput("bank_transfer")}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                          padding: "10px 12px",
-                          borderRadius: "var(--radius-md)",
-                          border: payMethodInput === "bank_transfer" ? "2px solid var(--color-accent)" : "1px solid var(--color-border)",
-                          backgroundColor: payMethodInput === "bank_transfer" ? "var(--brand-limestone-soft)" : "var(--color-surface)",
-                          cursor: "pointer",
-                          textAlign: "left",
-                          transition: "all 0.15s ease",
-                        }}
-                      >
-                        <div style={{ width: "28px", height: "28px", borderRadius: "50%", backgroundColor: payMethodInput === "bank_transfer" ? "var(--color-accent)" : "var(--color-surface-muted)", display: "flex", alignItems: "center", justifyContent: "center", color: payMethodInput === "bank_transfer" ? "var(--brand-white)" : "var(--color-primary)", flexShrink: 0 }}>
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <polygon points="12 2 2 7 22 7 12 2"/>
-                            <rect x="4" y="10" width="16" height="10"/>
-                            <line x1="12" y1="10" x2="12" y2="20"/>
-                          </svg>
-                        </div>
-                        <div>
-                          <div style={{ fontSize: "12px", fontWeight: 600, color: "var(--color-primary)" }}>Direct Bank Transfer</div>
-                          <div style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>NEFT &bull; IMPS &bull; RTGS</div>
-                        </div>
-                      </button>
-                    </div>
-                  </div>
-
-                  {payMethodInput === "upi" ? (
-                    <div style={{ padding: "12px", backgroundColor: "var(--color-surface-muted)", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border)", marginBottom: "var(--space-3)" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                        <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-primary)" }}>
-                          Admin-Verified UPI Destination ({dest.subjectName}):
-                        </span>
-                        <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)" }}>
-                          Faculty: {dest.teacherName}
-                        </span>
-                      </div>
-
-                      {dest.qrImageUrl ? (
-                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", padding: "10px", backgroundColor: "var(--brand-white)", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)", margin: "6px 0 10px" }}>
-                          <img
-                            src={dest.qrImageUrl}
-                            alt={`${dest.subjectName} UPI QR Code`}
-                            style={{ width: "140px", height: "140px", objectFit: "contain", display: "block" }}
-                          />
-                          <span style={{ fontSize: "10px", color: "var(--color-neutral-dark)", marginTop: "4px" }}>
-                            Admin-Configured QR &bull; Scan using any UPI app
-                          </span>
-                        </div>
-                      ) : null}
-
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "8px", padding: "6px 8px", backgroundColor: "var(--brand-white)", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)", margin: "6px 0" }}>
-                        <div style={{ fontSize: "11px", overflow: "hidden", textOverflow: "ellipsis" }}>
-                          UPI ID: <strong style={{ color: "var(--color-primary)" }}>{dest.upiId}</strong>
-                        </div>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            if (typeof navigator !== "undefined") {
-                              navigator.clipboard.writeText(dest.upiId);
-                              setCopiedUpi(true);
-                              setTimeout(() => setCopiedUpi(false), 2000);
-                            }
-                          }}
-                          style={{ fontSize: "10px", padding: "3px 8px", flexShrink: 0 }}
-                        >
-                          {copiedUpi ? "Copied" : "Copy UPI ID"}
-                        </Button>
-                      </div>
-
-                      <a
-                        href={`upi://pay?pa=${encodeURIComponent(dest.upiId)}&pn=${encodeURIComponent(dest.accountHolderName)}&am=${encodeURIComponent(payAmountInput || payModal.balance)}&cu=INR&tn=${encodeURIComponent(`Aroush Academy ${payModal.enrollment.subjectName} Fee`)}`}
-                        style={{
-                          display: "block",
-                          textAlign: "center",
-                          padding: "7px 12px",
-                          backgroundColor: "var(--color-primary)",
-                          color: "var(--brand-white)",
-                          borderRadius: "var(--radius-sm)",
-                          fontSize: "11px",
-                          fontWeight: 600,
-                          textDecoration: "none",
-                          margin: "8px 0 6px",
-                        }}
-                      >
-                        <ExternalLink size={14} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} /> Open in UPI App
-                      </a>
-
-                      <p style={{ fontSize: "10px", color: "var(--color-neutral-dark)", margin: "4px 0 0", lineHeight: 1.4 }}>
-                        <strong>Payment Guidance:</strong> If paying on this phone, tap &ldquo;Open in UPI App&rdquo; or copy the UPI ID. If using another phone or computer, scan the QR code above.
-                      </p>
-                    </div>
-                  ) : (
-                    <div style={{ padding: "12px", backgroundColor: "var(--color-surface-muted)", borderRadius: "var(--radius-md)", border: "1px solid var(--color-border)", marginBottom: "var(--space-3)" }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                        <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-primary)" }}>
-                          Admin-Verified Bank Account ({dest.subjectName}):
-                        </span>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => handleCopyBankDetails(dest)}
-                          style={{ fontSize: "10px", padding: "3px 8px" }}
-                        >
-                          {copiedBank ? "Copied Details" : "Copy All Details"}
-                        </Button>
-                      </div>
-
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px", fontSize: "11px", backgroundColor: "var(--brand-white)", padding: "10px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)" }}>
-                        <div>
-                          <span style={{ color: "var(--color-neutral-dark)", fontSize: "10px", display: "block" }}>Beneficiary Name</span>
-                          <strong>{dest.accountHolderName}</strong>
-                        </div>
-                        <div>
-                          <span style={{ color: "var(--color-neutral-dark)", fontSize: "10px", display: "block" }}>Bank &amp; Branch</span>
-                          <strong>{dest.bankName}</strong> ({dest.branchName})
-                        </div>
-                        <div>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "2px" }}>
-                            <span style={{ color: "var(--color-neutral-dark)", fontSize: "10px" }}>Account Number</span>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => handleCopyAccountNumber(dest.accountNumber)}
-                              style={{ fontSize: "9px", padding: "1px 5px", lineHeight: 1.2 }}
-                            >
-                              {copiedAccount ? "Copied" : "Copy"}
-                            </Button>
-                          </div>
-                          <strong style={{ fontFamily: "monospace", fontSize: "12px" }}>{dest.accountNumber}</strong>
-                        </div>
-                        <div>
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "2px" }}>
-                            <span style={{ color: "var(--color-neutral-dark)", fontSize: "10px" }}>IFSC Code</span>
-                            <Button
-                              variant="secondary"
-                              size="sm"
-                              onClick={() => handleCopyIfsc(dest.ifscCode)}
-                              style={{ fontSize: "9px", padding: "1px 5px", lineHeight: 1.2 }}
-                            >
-                              {copiedIfsc ? "Copied" : "Copy"}
-                            </Button>
-                          </div>
-                          <strong style={{ fontFamily: "monospace", fontSize: "12px" }}>{dest.ifscCode}</strong>
-                        </div>
-                      </div>
-
-                      <p style={{ fontSize: "10px", color: "var(--color-neutral-dark)", margin: "6px 0 0", lineHeight: 1.4 }}>
-                        <strong>NEFT / IMPS / RTGS Instructions:</strong> Transfer the fee using your mobile banking or net banking application. Enter the verified beneficiary account number and IFSC code above. After successful transfer, upload the transaction confirmation screenshot below.
-                      </p>
-                    </div>
                   )}
-
-                  <div style={{ margin: "var(--space-3) 0" }}>
-                    <label style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-primary)", display: "block", marginBottom: "3px" }}>
-                      Upload Payment Screenshot (Required) <span style={{ color: "var(--color-danger)" }}>*</span>:
-                    </label>
-                    <p style={{ fontSize: "10px", color: "var(--color-neutral-dark)", margin: "0 0 6px" }}>
-                      Upload a clear screenshot of the completed transfer showing the transaction status (PNG, JPEG, WebP, max 2 MB).
-                    </p>
-
-                    {!payProofFile ? (
-                      <div
-                        onClick={() => document.getElementById("pay-screenshot-file-input")?.click()}
-                        style={{
-                          border: "1.5px dashed var(--color-input-border)",
-                          borderRadius: "var(--radius-md)",
-                          padding: "16px 12px",
-                          textAlign: "center",
-                          backgroundColor: "var(--color-surface-muted)",
-                          cursor: "pointer",
-                          transition: "border-color 0.15s ease",
-                        }}
-                      >
-                        <input
-                          id="pay-screenshot-file-input"
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          style={{ display: "none" }}
-                          onChange={handleProofFileChange}
-                        />
-                        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "4px" }}>
-                          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--color-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                            <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-                            <circle cx="8.5" cy="8.5" r="1.5"/>
-                            <polyline points="21 15 16 10 5 21"/>
-                          </svg>
-                          <span style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-primary)" }}>
-                            Click to Upload Payment Screenshot
-                          </span>
-                          <span style={{ fontSize: "9px", color: "var(--color-neutral-dark)" }}>
-                            PNG, JPEG, or WebP &bull; Max 2 MB
-                          </span>
-                        </div>
-                      </div>
-                    ) : (
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 12px", border: "1px solid var(--color-border)", borderRadius: "var(--radius-md)", backgroundColor: "var(--color-surface-muted)" }}>
-                        <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                          <img
-                            src={payProofFile.dataUrl}
-                            alt="Screenshot Preview"
-                            style={{ width: "40px", height: "40px", objectFit: "cover", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-border)" }}
-                          />
-                          <div>
-                            <div style={{ fontSize: "11px", fontWeight: 600, color: "var(--color-primary)", wordBreak: "break-all" }}>
-                              {payProofFile.name}
-                            </div>
-                            <span style={{ fontSize: "9px", color: "var(--color-neutral-dark)" }}>
-                              {(payProofFile.size / 1024).toFixed(1)} KB &bull; Screenshot attached
-                            </span>
-                          </div>
-                        </div>
-                        <div style={{ display: "flex", gap: "6px" }}>
-                          <input
-                            id="pay-screenshot-replace-input"
-                            type="file"
-                            accept="image/png,image/jpeg,image/webp"
-                            style={{ display: "none" }}
-                            onChange={handleProofFileChange}
-                          />
-                          <Button
-                            variant="secondary"
-                            size="sm"
-                            onClick={() => document.getElementById("pay-screenshot-replace-input")?.click()}
-                            style={{ fontSize: "10px", padding: "2px 6px" }}
-                          >
-                            Replace
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setPayProofFile(null)}
-                            style={{ fontSize: "10px", padding: "2px 6px", color: "var(--color-danger)", borderColor: "var(--color-danger-border)" }}
-                          >
-                            Remove
-                          </Button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "var(--space-2)", margin: "var(--space-3) 0" }}>
-                    <div>
-                      <label style={{ fontSize: "11px", fontWeight: 600, display: "block", marginBottom: "3px" }}>
-                        Amount (₹):
-                      </label>
-                      <input
-                        type="number"
-                        value={payAmountInput}
-                        onChange={(e) => setPayAmountInput(e.target.value)}
-                        max={payModal.balance}
-                        style={{ width: "100%", padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-                      />
-                    </div>
-                    <div>
-                      <label style={{ fontSize: "11px", fontWeight: 600, display: "block", marginBottom: "3px" }}>
-                        Payment Date:
-                      </label>
-                      <input
-                        type="date"
-                        value={payDateInput}
-                        onChange={(e) => setPayDateInput(e.target.value)}
-                        style={{ width: "100%", padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-                      />
-                    </div>
-                  </div>
-
-                  <div style={{ marginBottom: "var(--space-3)" }}>
-                    <label style={{ fontSize: "11px", fontWeight: 600, display: "block", marginBottom: "2px", color: "var(--color-neutral-dark)" }}>
-                      Bank UTR / Reference ID (Optional):
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Optional if clearly visible in the uploaded screenshot"
-                      value={payRefInput}
-                      onChange={(e) => setPayRefInput(e.target.value)}
-                      style={{ width: "100%", padding: "5px 8px", fontSize: "11px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-                    />
-                  </div>
-
-                  <div style={{ fontSize: "10px", color: "var(--color-neutral-dark)", backgroundColor: "var(--color-surface-muted)", padding: "6px 10px", borderRadius: "var(--radius-sm)", marginBottom: "var(--space-3)", lineHeight: 1.4 }}>
-                    <Info size={12} style={{ display: "inline-block", verticalAlign: "middle", marginRight: "4px" }} aria-hidden="true" /> <strong>Verification Notice:</strong> Submissions are manually verified by the Academy Admin against the institution&rsquo;s bank account. Outstanding balance is reduced only after Admin verification.
-                  </div>
-
-                  {payFormError && (
-                    <div style={{ color: "var(--color-danger)", fontSize: "11px", fontWeight: 600, marginBottom: "var(--space-2)" }}>
-                      {payFormError}
-                    </div>
-                  )}
-
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-3)" }}>
-                    <Button variant="secondary" size="sm" onClick={() => setPayModal(null)}>
-                      Cancel
-                    </Button>
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={handleSubmitTransfer}
-                      disabled={!dest || !payProofFile || !payAmountInput}
-                      style={{
-                        backgroundColor: "var(--color-primary)",
-                        borderColor: "var(--color-primary)",
-                        fontWeight: 600,
-                        padding: "6px 14px",
-                      }}
-                    >
-                      Submit for Verification
-                    </Button>
-                  </div>
                 </div>
-              );
-            })()}
-          </Card>
-        </div>
-      )}
+                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
+                  <Button type="submit" size="sm" disabled={busy}>
+                    {busy ? "Saving..." : "Save receiving details"}
+                  </Button>
+                  {data.payeeVersion && (
+                    <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)" }}>
+                      Version: {data.payeeVersion}
+                    </span>
+                  )}
+                </div>
+              </form>
+            </Card>
+          )}
 
-      {adjustmentModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: "var(--color-overlay)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "var(--space-4)",
-            zIndex: 100,
-          }}
-        >
-          <Card padding="lg" style={{ maxWidth: "480px", width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
-            <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 var(--space-2)" }}>
-              Authorize Traceable Fee Adjustment
-            </h3>
-            <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", display: "block", marginBottom: "var(--space-3)" }}>
-              Student: <strong>{adjustmentModal.enrollment.studentName}</strong> &bull; Subject: <strong>{adjustmentModal.enrollment.subjectName}</strong> &bull; Period: <strong>{adjustmentModal.obligation.monthLabel}</strong>
-            </span>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
-              <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, display: "block", marginBottom: "2px" }}>
-                  Adjustment Type:
-                </label>
+          {(role === "student" || role === "parent") && (
+            <>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)" }}>
                 <select
-                  aria-label="Adjustment Type"
-                  value={adjType}
-                  onChange={(e) => setAdjType(e.target.value as FeeAdjustment["adjustmentType"])}
-                  style={{ width: "100%", padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
+                  aria-label="Filter fee obligations"
+                  className="server-field"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as "all" | "pending" | "paid")}
                 >
-                  <option value="discount">Merit / Sibling Discount (Reduces balance)</option>
-                  <option value="waiver">Administrative Fee Waiver (Reduces balance)</option>
-                  <option value="correction">Billing Correction (Adjusts balance)</option>
-                  <option value="refund">Refund (Credit balance adjustment)</option>
+                  <option value="all">All Obligations</option>
+                  <option value="pending">Due Only</option>
+                  <option value="paid">Settled Only</option>
                 </select>
-              </div>
-
-              <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, display: "block", marginBottom: "2px" }}>
-                  Amount (₹):
-                </label>
                 <input
-                  type="number"
-                  placeholder="e.g. 200"
-                  value={adjAmount}
-                  onChange={(e) => setAdjAmount(e.target.value)}
-                  style={{ width: "100%", padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
+                  aria-label="Search fee obligations"
+                  className="server-field"
+                  placeholder="Search period or due date..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
                 />
               </div>
 
-              <div>
-                <label style={{ fontSize: "11px", fontWeight: 600, display: "block", marginBottom: "2px" }}>
-                  Reason / Authorization Justification:
-                </label>
-                <textarea
-                  rows={2}
-                  placeholder="e.g. Merit scholarship waiver approved by Academic Committee"
-                  value={adjReason}
-                  onChange={(e) => setAdjReason(e.target.value)}
-                  style={{ width: "100%", padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-                />
-              </div>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
-              <Button variant="secondary" size="sm" onClick={() => setAdjustmentModal(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" size="sm" onClick={handleSaveAdjustment} disabled={!adjAmount || !adjReason.trim()}>
-                Save Adjustment
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {editingDestination && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: "var(--color-overlay)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "var(--space-4)",
-            zIndex: 100,
-          }}
-        >
-          <Card padding="lg" style={{ maxWidth: "520px", width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
-            <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 2px" }}>
-              Configure Receiving Destination - {editingDestination.subjectName}
-            </h3>
-            <span style={{ fontSize: "11px", color: "var(--color-text-secondary)", display: "block", marginBottom: "var(--space-3)" }}>
-              Assigned Faculty: {editingDestination.teacherName}
-            </span>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>Receiving UPI ID:</label>
-              <input
-                type="text"
-                value={destFormUpi}
-                onChange={(e) => setDestFormUpi(e.target.value)}
-                style={{ padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-              />
-
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>Account Holder Name:</label>
-              <input
-                type="text"
-                value={destFormHolder}
-                onChange={(e) => setDestFormHolder(e.target.value)}
-                style={{ padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-              />
-
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>Bank Name:</label>
-              <input
-                type="text"
-                value={destFormBank}
-                onChange={(e) => setDestFormBank(e.target.value)}
-                style={{ padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-              />
-
-              <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: "var(--space-2)" }}>
-                <div>
-                  <label style={{ fontSize: "11px", fontWeight: 600 }}>Account Number:</label>
-                  <input
-                    type="text"
-                    value={destFormAccount}
-                    onChange={(e) => setDestFormAccount(e.target.value)}
-                    style={{ width: "100%", padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
+              {filteredObligations.length === 0 ? (
+                <Card padding="md">
+                  <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)" }}>
+                    No fee obligations on this page.
+                  </p>
+                </Card>
+              ) : (
+                filteredObligations.map((item) => (
+                  <PayerObligationCard
+                    key={`${item.id}-${item.balancePaise}`}
+                    item={item}
+                    data={data}
+                    page={page}
+                    studentId={scopedStudentId}
+                    busy={busy}
+                    isServerMode={isServerMode}
+                    onSubmitUpi={handleSubmitUpi}
+                    onOpenReceipt={openReceiptModal}
                   />
-                </div>
-                <div>
-                  <label style={{ fontSize: "11px", fontWeight: 600 }}>IFSC Code:</label>
-                  <input
-                    type="text"
-                    value={destFormIfsc}
-                    onChange={(e) => setDestFormIfsc(e.target.value.toUpperCase())}
-                    style={{ width: "100%", padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-                  />
-                </div>
-              </div>
-
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>Branch Name:</label>
-              <input
-                type="text"
-                value={destFormBranch}
-                onChange={(e) => setDestFormBranch(e.target.value)}
-                style={{ padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-              />
-
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>Upload / Replace QR Image (PNG/JPEG, max 2MB):</label>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) {
-                    const allowedTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp"];
-                    const allowedExts = [".png", ".jpg", ".jpeg", ".webp"];
-                    const fileExt = file.name.toLowerCase().slice(file.name.lastIndexOf("."));
-                    if (!allowedTypes.includes(file.type.toLowerCase()) && !allowedExts.includes(fileExt)) {
-                      setDestFormError("Please select a valid image file (PNG, JPEG, or WebP).");
-                      return;
-                    }
-                    if (file.size > 2 * 1024 * 1024) {
-                      setDestFormError("QR image exceeds 2MB limit.");
-                      return;
-                    }
-                    setDestFormError("");
-                    const reader = new FileReader();
-                    reader.onload = () => {
-                      setDestQrPreview(reader.result as string);
-                    };
-                    reader.readAsDataURL(file);
-                  }
-                }}
-                style={{ fontSize: "11px" }}
-              />
-
-              <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "var(--space-2) 0" }}>
-                <input
-                  type="checkbox"
-                  id="confirm-dest-cb"
-                  checked={destFormConfirmed}
-                  onChange={(e) => setDestFormConfirmed(e.target.checked)}
-                />
-                <label htmlFor="confirm-dest-cb" style={{ fontSize: "11px", color: "var(--color-primary)" }}>
-                  I confirm that I have verified these banking details and QR code with the assigned faculty.
-                </label>
-              </div>
-
-              {destFormError && (
-                <div style={{ color: "var(--color-danger)", fontSize: "11px", fontWeight: 600 }}>{destFormError}</div>
+                ))
               )}
-            </div>
 
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
-              <Button variant="secondary" size="sm" onClick={() => setEditingDestination(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" size="sm" onClick={handleSaveDestination}>
-                Save Destination
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
+              <Card padding="lg" style={{ display: "flex", flexDirection: "column", gap: "var(--space-3)" }}>
+                <h3 style={{ fontSize: "var(--text-base)", margin: 0 }}>Official Fee Receipts &amp; Vouchers</h3>
+                {data.receipts.length === 0 ? (
+                  <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)" }}>
+                    No receipts on this page.
+                  </p>
+                ) : (
+                  <div tabIndex={0} role="region" aria-label="Student receipts table" style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "var(--text-xs)", textAlign: "left", minWidth: "560px" }}>
+                      <thead>
+                        <tr style={{ backgroundColor: "var(--color-surface-muted)", borderBottom: "1px solid var(--color-border)" }}>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Receipt No</th>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Method</th>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Date</th>
+                          <th scope="col" style={{ padding: "10px 12px" }}>Amount</th>
+                          <th scope="col" style={{ padding: "10px 12px", textAlign: "right" }}>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {data.receipts.map((rec) => (
+                          <tr key={rec.receiptNumber} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
+                            <td style={{ padding: "10px 12px", fontWeight: 700 }}>{rec.receiptNumber}</td>
+                            <td style={{ padding: "10px 12px" }}>{formatTitleStatus(rec.method)}</td>
+                            <td style={{ padding: "10px 12px" }}>{rec.collectedOn}</td>
+                            <td style={{ padding: "10px 12px", fontWeight: 600 }}>{formatPaise(rec.amountPaise)}</td>
+                            <td style={{ padding: "10px 12px", textAlign: "right" }}>
+                              <Button type="button" size="sm" variant="secondary" onClick={() => openReceiptModal(rec)}>
+                                View / Print Receipt
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+            </>
+          )}
 
-      {revisionModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: "var(--color-overlay)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "var(--space-4)",
-            zIndex: 100,
-          }}
-        >
-          <Card padding="lg" style={{ maxWidth: "460px", width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
-            <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 2px" }}>
-              Revise Monthly Fee - {revisionModal.classGrade} {revisionModal.subjectName}
-            </h3>
-            <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", display: "block", marginBottom: "var(--space-3)" }}>
-              Current Fee: <strong>₹{revisionModal.monthlyFee}/mo</strong>. Revisions take effect on future billing periods.
-            </span>
+          {(page > 0 || data.hasMore || (role === "academy-admin" && (pendingPage > 0 || data.pendingHasMore || enrollmentPage > 0 || data.enrollmentHasMore))) && (
+            <Card padding="md">
+              <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "var(--space-3)" }}>
+                <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                  <Button type="button" variant="secondary" size="sm" disabled={busy || page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>
+                    Previous ledger page
+                  </Button>
+                  <span style={{ fontSize: "var(--text-xs)" }}>Page {page + 1}</span>
+                  <Button type="button" variant="secondary" size="sm" disabled={busy || !data.hasMore} onClick={() => setPage((p) => p + 1)}>
+                    Next ledger page
+                  </Button>
+                </div>
+                {role === "academy-admin" && (pendingPage > 0 || data.pendingHasMore) && (
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: "var(--text-xs)" }}>UPI Queue:</strong>
+                    <Button type="button" variant="secondary" size="sm" disabled={busy || pendingPage === 0} onClick={() => setPendingPage((p) => Math.max(0, p - 1))}>
+                      Previous
+                    </Button>
+                    <span style={{ fontSize: "var(--text-xs)" }}>Page {pendingPage + 1}</span>
+                    <Button type="button" variant="secondary" size="sm" disabled={busy || !data.pendingHasMore} onClick={() => setPendingPage((p) => p + 1)}>
+                      Next
+                    </Button>
+                  </div>
+                )}
+                {role === "academy-admin" && (enrollmentPage > 0 || data.enrollmentHasMore) && (
+                  <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                    <strong style={{ fontSize: "var(--text-xs)" }}>Enrollments:</strong>
+                    <Button type="button" variant="secondary" size="sm" disabled={busy || enrollmentPage === 0} onClick={() => setEnrollmentPage((p) => Math.max(0, p - 1))}>
+                      Previous
+                    </Button>
+                    <span style={{ fontSize: "var(--text-xs)" }}>Page {enrollmentPage + 1}</span>
+                    <Button type="button" variant="secondary" size="sm" disabled={busy || !data.enrollmentHasMore} onClick={() => setEnrollmentPage((p) => p + 1)}>
+                      Next
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+        </>
+      ) : null}
 
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>New Monthly Fee (₹):</label>
-              <input
-                type="number"
-                value={revisedFeeInput}
-                onChange={(e) => setRevisedFeeInput(e.target.value)}
-                style={{ padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-              />
-
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>Effective Date:</label>
-              <input
-                type="date"
-                value={revisionDateInput}
-                onChange={(e) => setRevisionDateInput(e.target.value)}
-                style={{ padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-              />
-
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>Revision Reason:</label>
-              <textarea
-                rows={2}
-                placeholder="e.g. Annual academic fee revision approved by management"
-                value={revisionReasonInput}
-                onChange={(e) => setRevisionReasonInput(e.target.value)}
-                style={{ padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-              />
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
-              <Button variant="secondary" size="sm" onClick={() => setRevisionModal(null)}>
-                Cancel
-              </Button>
-              <Button variant="primary" size="sm" onClick={handleSaveFeeRevision} disabled={!revisedFeeInput}>
-                Confirm Revision
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {isGenerateBillsOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: "var(--color-overlay)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "var(--space-4)",
-            zIndex: 100,
-          }}
-        >
-          <Card padding="lg" style={{ maxWidth: "460px", width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
-            <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 2px" }}>
-              Generate Next Monthly Billing Cycle
-            </h3>
-            <span style={{ fontSize: "11px", color: "var(--color-neutral-dark)", display: "block", marginBottom: "var(--space-3)" }}>
-              Generates bills for all active subject enrollments. Duplicate bills are prevented.
-            </span>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-2)" }}>
-              <label style={{ fontSize: "11px", fontWeight: 600 }}>Billing Cycle (YYYY-MM):</label>
-              <input
-                type="month"
-                value={generateMonthInput}
-                onChange={(e) => setGenerateMonthInput(e.target.value)}
-                style={{ padding: "6px 8px", fontSize: "12px", borderRadius: "var(--radius-sm)", border: "1px solid var(--color-input-border)" }}
-              />
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)", marginTop: "var(--space-4)" }}>
-              <Button variant="secondary" size="sm" onClick={() => setIsGenerateBillsOpen(false)}>
-                Cancel
-              </Button>
-              <Button variant="primary" size="sm" onClick={handleGenerateNextMonthBills}>
-                Generate Bills
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
-
-      {activeReceiptModal && (
-        <FeeReceiptModal
-          isOpen={activeReceiptModal.isOpen}
-          onClose={() => setActiveReceiptModal(null)}
-          receipt={activeReceiptModal.receipt}
-          transaction={activeReceiptModal.transaction}
-          obligation={activeReceiptModal.obligation}
-          student={activeReceiptModal.student}
-          enrollment={activeReceiptModal.enrollment}
-          remainingBalanceAfterPayment={activeReceiptModal.receipt.remainingBalanceAfterPayment}
+      {showDemoExtras && DemoFeeExtras && (
+        <DemoFeeExtras
+          role={role}
+          studentId={scopedStudentId}
+          studentName={parentStudent?.name}
+          guardianName={parentStudent?.guardianName}
+          onMutated={refresh}
         />
       )}
 
-      {showResetConfirmModal && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          style={{
-            position: "fixed",
-            inset: 0,
-            backgroundColor: "var(--color-overlay)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: "var(--space-4)",
-            zIndex: 100,
-          }}
-        >
-          <Card padding="lg" style={{ maxWidth: "500px", width: "100%", maxHeight: "90vh", overflowY: "auto" }}>
-            <h3 style={{ fontSize: "var(--text-lg)", fontWeight: 700, margin: "0 0 6px" }}>
-              Reset Fee Demo Data?
-            </h3>
-            <p style={{ fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)", margin: "0 0 var(--space-3)", lineHeight: 1.5 }}>
-              This restores standard demo records across student, parent, and admin fee accounts without altering attendance or timetable:
-            </p>
-
-            <div style={{ backgroundColor: "var(--color-surface-muted)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-sm)", padding: "10px 12px", margin: "0 0 var(--space-4)", fontSize: "11px", lineHeight: 1.6 }}>
-              <div>&bull; <strong>Mathematics:</strong> Fully Paid (₹0 Due, official receipt accessible).</div>
-              <div>&bull; <strong>Physics:</strong> Unpaid (<strong>₹1,400 Outstanding Due</strong> with visible <strong>Pay Now</strong> button).</div>
-              <div>&bull; <strong>Transfer Submissions:</strong> Restored to initial queue (0 student submissions).</div>
-              <div>&bull; <strong>Admin Destinations:</strong> Retains active verified UPI destinations &amp; QR codes.</div>
-            </div>
-
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: "var(--space-2)" }}>
-              <Button variant="secondary" size="sm" onClick={() => setShowResetConfirmModal(false)}>
-                Cancel
-              </Button>
-              <Button
-                variant="primary"
-                size="sm"
-                onClick={handleConfirmResetFeeDemo}
-                style={{ backgroundColor: "var(--color-primary)", borderColor: "var(--color-primary)", fontWeight: 600 }}
-              >
-                Confirm &amp; Reset Demo State
-              </Button>
-            </div>
-          </Card>
-        </div>
+      {activeVoucher && (
+        <FeeReceiptModal
+          isOpen={true}
+          onClose={() => setActiveVoucher(null)}
+          voucher={activeVoucher}
+          mode={isServerMode ? "server" : "demo"}
+        />
       )}
-    </div>
+    </section>
   );
 }

@@ -51,7 +51,7 @@ export const publishedSiteSettings: SiteSettings = {
       "typography": "default"
     },
     "footerHomeVisible": true,
-    "footerPublicPagesVisible": true,
+    "footerPublicPagesVisible": false,
     "illustrationAlign": "center",
     "illustrationHeightPx": 0,
     "illustrationUrl": "",

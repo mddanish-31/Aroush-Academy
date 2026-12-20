@@ -71,7 +71,9 @@ export async function redeemCredential(db: Db, token: unknown, password: unknown
   if (typeof token !== "string" || !/^[0-9a-f]{64}$/.test(token) || !validPassword(password)) return false;
   const safeIp = ip && ip !== "unknown" ? ip.trim().slice(0, 45) : null;
   const tokenHash = digest(token);
-  if (safeIp && !await limitCredentialAttempts(db, `redeem:ip:${safeIp}`, safeIp, 10)) return false;
+  const ipBucket = safeIp ? `redeem:ip:${safeIp}` : "redeem:ip:unknown";
+  const ipCap = safeIp ? 10 : 25;
+  if (!await limitCredentialAttempts(db, ipBucket, safeIp, ipCap)) return false;
   if (!await limitCredentialAttempts(db, `redeem:token:${tokenHash}`, safeIp, 5)) return false;
   const [candidate] = await db.select({
     purpose: password_reset_tokens.purpose,

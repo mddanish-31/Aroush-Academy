@@ -3,11 +3,12 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { batches, enrollments } from "@/db/schema/cohorts";
 import type { ServerIdentity } from "@/lib/auth/profileTypes";
+import { PrivateStorageError } from "./objectStorage";
 
 export class AcademicError extends Error {
   constructor(
-    public reason: "invalid_request" | "forbidden" | "conflict" | "incomplete_setup" | "not_found" | "file_missing" | "token_expired",
-    public status: 400 | 403 | 404 | 409,
+    public reason: "invalid_request" | "forbidden" | "conflict" | "incomplete_setup" | "not_found" | "file_missing" | "token_expired" | "storage_readonly" | "storage_unavailable",
+    public status: 400 | 403 | 404 | 409 | 503,
     public detail?: string,
   ) {
     super(detail ?? reason);
@@ -53,6 +54,9 @@ export async function enrolledStudent(batchId: string, studentId: unknown) {
 }
 
 export function academicDatabaseError(error: unknown) {
+  if (error instanceof PrivateStorageError) {
+    return new AcademicError("storage_unavailable", 503);
+  }
   if (error && typeof error === "object" && "reason" in error && "status" in error &&
       typeof (error as { reason: unknown }).reason === "string" &&
       typeof (error as { status: unknown }).status === "number") {

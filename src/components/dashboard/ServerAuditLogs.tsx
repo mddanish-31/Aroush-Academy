@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Badge } from "../ui/Badge";
 import { Card } from "../ui/Card";
 
 type AuditItem = {
@@ -14,14 +15,6 @@ type AuditItem = {
   details: string;
   sourcePortal: string;
   timestamp: string;
-};
-
-const fieldStyle = {
-  padding: "var(--space-2)",
-  border: "1px solid var(--color-input-border)",
-  borderRadius: "var(--radius-sm)",
-  background: "var(--color-surface)",
-  color: "var(--color-primary)",
 };
 
 export function ServerAuditLogs() {
@@ -57,41 +50,81 @@ export function ServerAuditLogs() {
   }, [category, search]);
 
   return (
-    <Card>
-      <h2 style={{ fontSize: "var(--text-xl)", marginBottom: "var(--space-3)" }}>Immutable system audit log</h2>
-      <div style={{ display: "flex", gap: "var(--space-3)", flexWrap: "wrap", marginBottom: "var(--space-4)" }}>
-        <label>
-          Category{" "}
-          <select value={category} onChange={(e) => setCategory(e.target.value)} style={fieldStyle}>
-            <option value="all">All categories</option>
-            <option value="academic">Academic</option>
-            <option value="finance">Finance</option>
-            <option value="admissions">Admissions</option>
-            <option value="auth">Authentication</option>
-            <option value="cms">CMS</option>
-          </select>
-        </label>
-        <label>
-          Search{" "}
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Actor, action, target..." style={fieldStyle} />
-        </label>
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}>
+      <div
+        style={{
+          padding: "10px 16px",
+          backgroundColor: "var(--brand-sage-light)",
+          border: "1px solid var(--color-border)",
+          borderRadius: "var(--radius-md)",
+          fontSize: "var(--text-xs)",
+          color: "var(--color-primary)",
+        }}
+      >
+        <strong>Server Audit Ledger:</strong> Security, admission, fee, academic, and CMS mutations recorded directly in PostgreSQL (latest 120 entries).
       </div>
-      {loading && <p role="status">Loading audit records...</p>}
-      {error && <p role="alert">{error}</p>}
-      {!loading && !error && logs.length === 0 && <p role="status">No audit records match this filter.</p>}
-      {!loading && !error && logs.length > 0 && (
-        <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "var(--space-2)" }}>
-          {logs.map((row) => (
-            <li key={row.id} style={{ borderTop: "1px solid var(--color-border)", paddingTop: "var(--space-2)", overflowWrap: "anywhere" }}>
-              <strong>{row.action}</strong> ({row.actionType} / {row.category}) - {row.performedByName} [{row.actorRole}]
-              <p style={{ margin: "2px 0", fontSize: "var(--text-xs)" }}>{row.target}: {row.details}</p>
-              <span style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>
-                {new Date(row.timestamp).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} ({row.sourcePortal})
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Card>
+
+      <Card padding="lg">
+        <h2 style={{ fontSize: "var(--text-lg)", marginBottom: "var(--space-3)" }}>Immutable system audit log</h2>
+        <div className="server-form-grid" style={{ marginBottom: "var(--space-4)" }}>
+          <label className="server-label">
+            Category
+            <select value={category} onChange={(e) => setCategory(e.target.value)} className="server-field">
+              <option value="all">All categories</option>
+              <option value="academic">Academic</option>
+              <option value="finance">Finance</option>
+              <option value="admissions">Admissions</option>
+              <option value="auth">Authentication</option>
+              <option value="cms">CMS</option>
+            </select>
+          </label>
+          <label className="server-label">
+            Search
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Actor, action, target..." className="server-field" />
+          </label>
+        </div>
+        {loading && <p role="status">Loading audit records...</p>}
+        {error && <p role="alert" style={{ color: "var(--color-danger)" }}>{error}</p>}
+        {!loading && !error && logs.length === 0 && <p role="status">No audit records match this filter.</p>}
+        {!loading && !error && logs.length > 0 && (
+          <div className="server-table-wrap">
+            <table className="server-table">
+              <thead>
+                <tr>
+                  <th>Time (IST)</th>
+                  <th>Action</th>
+                  <th>Actor</th>
+                  <th>Category</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {logs.map((row) => (
+                  <tr key={row.id}>
+                    <td style={{ whiteSpace: "nowrap", fontSize: "var(--text-xs)" }}>
+                      {new Date(row.timestamp).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })}
+                    </td>
+                    <td>
+                      <strong>{row.action}</strong>
+                      <div style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>{row.actionType}</div>
+                    </td>
+                    <td>
+                      {row.performedByName}
+                      <div style={{ fontSize: "11px", color: "var(--color-text-secondary)" }}>{row.actorRole} ({row.sourcePortal})</div>
+                    </td>
+                    <td>
+                      <Badge variant="neutral" size="sm">{row.category}</Badge>
+                    </td>
+                    <td style={{ overflowWrap: "anywhere", fontSize: "var(--text-xs)" }}>
+                      <strong>{row.target}:</strong> {row.details}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+    </div>
   );
 }

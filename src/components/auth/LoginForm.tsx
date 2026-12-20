@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { UserRole } from "@/types";
 import { useAuth } from "@/lib/auth/AuthContext";
-import { DEMO_ACCOUNTS } from "@/lib/auth/demoAccounts";
+import type { DemoAccountDefinition } from "@/lib/auth/demoAccounts";
 import {
   ROLE_DEFAULT_ROUTES,
   ROLE_DISPLAY_NAMES,
@@ -18,7 +18,22 @@ const ROLES_ORDER: UserRole[] = ["academy-admin", "teacher", "student", "parent"
 const isServerAuthMode =
   process.env.NEXT_PUBLIC_AUTH_MODE === "server" ||
   process.env.NODE_ENV === "production";
-const isDemoAuthMode = !isServerAuthMode;
+const isDemoAuthMode =
+  process.env.NODE_ENV !== "production" &&
+  process.env.NEXT_PUBLIC_AUTH_MODE !== "server";
+
+async function loadClientDemoAccounts(): Promise<
+  Partial<Record<UserRole, DemoAccountDefinition>> | null
+> {
+  if (
+    process.env.NODE_ENV === "production" ||
+    process.env.NEXT_PUBLIC_AUTH_MODE === "server"
+  ) {
+    return null;
+  }
+  const mod = await import("@/lib/auth/demoAccounts");
+  return mod.DEMO_ACCOUNTS;
+}
 
 export function LoginForm() {
   const router = useRouter();
@@ -32,20 +47,12 @@ export function LoginForm() {
   const selectedRole = chosenRole || validQueryRole || "student";
 
   const [isRoleSelectorOpen, setIsRoleSelectorOpen] = useState(false);
-  const [identifier, setIdentifier] = useState(() => {
-    if (isDemoAuthMode) {
-      const demo = DEMO_ACCOUNTS[selectedRole];
-      return demo ? demo.user.identifier : "";
-    }
-    return "";
-  });
-  const [password, setPassword] = useState(() => {
-    if (isDemoAuthMode) {
-      const demo = DEMO_ACCOUNTS[selectedRole];
-      return demo ? demo.demoPassword : "";
-    }
-    return "";
-  });
+  const [demoAccounts, setDemoAccounts] = useState<
+    Partial<Record<UserRole, DemoAccountDefinition>> | null
+  >(null);
+  const [identifier, setIdentifier] = useState("");
+  const [password, setPassword] = useState("");
+  const hasEditedCredentialsRef = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -55,10 +62,32 @@ export function LoginForm() {
   const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [isResetSubmitting, setIsResetSubmitting] = useState(false);
   const [prevSelectedRole, setPrevSelectedRole] = useState(selectedRole);
+
+  useEffect(() => {
+    if (!isDemoAuthMode) return;
+    let cancelled = false;
+    void loadClientDemoAccounts()
+      .then((accounts) => {
+        if (cancelled || !accounts) return;
+        setDemoAccounts(accounts);
+        if (!hasEditedCredentialsRef.current) {
+          const demo = accounts[selectedRole];
+          if (demo) {
+            setIdentifier(demo.user.identifier);
+            setPassword(demo.demoPassword);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedRole]);
+
   if (prevSelectedRole !== selectedRole) {
     setPrevSelectedRole(selectedRole);
-    if (isDemoAuthMode) {
-      const demo = DEMO_ACCOUNTS[selectedRole];
+    if (isDemoAuthMode && demoAccounts) {
+      const demo = demoAccounts[selectedRole];
       if (demo) {
         setIdentifier(demo.user.identifier);
         setPassword(demo.demoPassword);
@@ -67,9 +96,10 @@ export function LoginForm() {
   }
 
   const handleSelectRolePill = (role: UserRole) => {
+    hasEditedCredentialsRef.current = false;
     setChosenRole(role);
-    if (isDemoAuthMode) {
-      const demo = DEMO_ACCOUNTS[role];
+    if (isDemoAuthMode && demoAccounts) {
+      const demo = demoAccounts[role];
       if (demo) {
         setIdentifier(demo.user.identifier);
         setPassword(demo.demoPassword);
@@ -152,10 +182,9 @@ export function LoginForm() {
   };
 
   const showDemoHelper =
-    isDemoAuthMode ||
-    process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS === "true" ||
-    (process.env.NODE_ENV !== "production" &&
-      process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS !== "false");
+    process.env.NODE_ENV !== "production" &&
+    process.env.NEXT_PUBLIC_AUTH_MODE !== "server" &&
+    process.env.NEXT_PUBLIC_SHOW_DEMO_ACCOUNTS !== "false";
 
   return (
     <div
@@ -260,7 +289,7 @@ export function LoginForm() {
                   required
                   value={resetIdentifier}
                   onChange={(e) => setResetIdentifier(e.target.value)}
-                  placeholder="e.g. taha.rahman@student.aroush.in or 9883011221"
+                  placeholder="Enter your email address or mobile number"
                   style={{
                     width: "100%",
                     padding: "10px 14px",
@@ -319,7 +348,13 @@ export function LoginForm() {
                   &larr; Return to Sign In
                 </button>
               </div>
-              <p><Link href="/activate">Already have a one-time code? Set your password</Link></p>
+              <p>
+                <Link href="/activate">
+                  {isServerAuthMode
+                    ? "Already have a one-time code? Set your password"
+                    : "Have a demo activation code (AA-ACTIVATE-...)? Set your password"}
+                </Link>
+              </p>
             </form>
           ) : (
             <form onSubmit={handleSubmit} noValidate>
@@ -424,8 +459,11 @@ export function LoginForm() {
                   autoComplete="username"
                   required
                   value={identifier}
-                  onChange={(e) => setIdentifier(e.target.value)}
-                  placeholder="e.g. azhar.maths@aroush.academy or 9830000002"
+                  onChange={(e) => {
+                    hasEditedCredentialsRef.current = true;
+                    setIdentifier(e.target.value);
+                  }}
+                  placeholder="Enter your email address or mobile number"
                   style={{
                     width: "100%",
                     padding: "10px 14px",
@@ -483,7 +521,10 @@ export function LoginForm() {
                     autoComplete="current-password"
                     required
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {
+                      hasEditedCredentialsRef.current = true;
+                      setPassword(e.target.value);
+                    }}
                     placeholder="Enter account security key"
                     style={{
                       width: "100%",
@@ -588,7 +629,7 @@ export function LoginForm() {
                       }}
                     >
                       {ROLES_ORDER.map((r) => {
-                        const demo = DEMO_ACCOUNTS[r];
+                        const demo = demoAccounts?.[r];
                         if (!demo) return null;
                         return (
                           <button
