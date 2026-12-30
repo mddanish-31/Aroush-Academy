@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Check, FileText, RefreshCw, X } from "lucide-react";
+import { WorkspaceSectionTransition } from "../common/WorkspaceSectionTransition";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -406,6 +407,7 @@ export function NoticesModule({ role, studentId }: NoticesModuleProps) {
         </div>
       )}
 
+      <WorkspaceSectionTransition transitionKey={selectedCategory}>
       {loading ? (
         <Card padding="lg">
           <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)" }}>
@@ -652,6 +654,7 @@ export function NoticesModule({ role, studentId }: NoticesModuleProps) {
           )}
         </div>
       )}
+      </WorkspaceSectionTransition>
 
       {isPublishModalOpen && canPublish && (
         <div

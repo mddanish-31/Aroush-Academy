@@ -103,8 +103,9 @@ export async function createFee(input: Input, actor: Actor) {
   if (actor.role === "academy-admin" && input.action === "obligation") {
     if (!isUuid(input.enrollmentId) || !isUuid(input.requestKey) || !validText(input.periodKey, 80) || !isMoney(input.amountPaise) || !isDate(input.dueOn)) return fail("invalid_request", 400);
     return { item: await db.transaction(async (tx) => {
-      const [enrollment] = await tx.select({ studentId: enrollments.student_id }).from(enrollments).where(eq(enrollments.id, input.enrollmentId as string)).for("share").limit(1);
+      const [enrollment] = await tx.select({ studentId: enrollments.student_id, status: enrollments.status }).from(enrollments).where(eq(enrollments.id, input.enrollmentId as string)).for("share").limit(1);
       if (!enrollment) return fail("not_found", 404);
+      if (enrollment.status !== "active") return fail("conflict", 409);
       const [item] = await tx.insert(fee_obligations).values({ enrollment_id: input.enrollmentId as string, student_id: enrollment.studentId, period_key: (input.periodKey as string).trim(), amount_paise: input.amountPaise as number, due_on: input.dueOn as string, request_key: input.requestKey as string, created_by_id: actor.id }).returning();
       await audit(tx, actor, "fee_obligation_created", item.id, `${item.amount_paise} paise; period ${item.period_key}`);
       return item;
@@ -132,7 +133,12 @@ export async function createFee(input: Input, actor: Actor) {
     return { item: await db.transaction(async (tx) => {
       const { obligation, balance } = await lockedBalance(tx, input.obligationId as string);
       if (obligation.student_id !== scope) return fail("forbidden", 403);
-      if (input.amountPaise as number > balance) return fail("conflict", 409);
+      const [pendingRow] = await tx
+        .select({ total: sql<number>`coalesce(sum(${payment_submissions.amount_paise}), 0)::int` })
+        .from(payment_submissions)
+        .where(and(eq(payment_submissions.obligation_id, obligation.id), eq(payment_submissions.status, "pending")));
+      const pendingTotal = pendingRow?.total ?? 0;
+      if ((input.amountPaise as number) + pendingTotal > balance) return fail("conflict", 409);
       const [item] = await tx.insert(payment_submissions).values({ obligation_id: obligation.id, student_id: obligation.student_id, amount_paise: input.amountPaise as number, reference_id: (input.referenceId as string).trim().toUpperCase(), transfer_on: input.transferOn as string, request_key: input.requestKey as string, submitted_by_id: actor.id }).returning();
       await audit(tx, actor, "upi_submission_pending", item.id, `Reference submitted for manual review; obligation ${obligation.id}`);
       return item;

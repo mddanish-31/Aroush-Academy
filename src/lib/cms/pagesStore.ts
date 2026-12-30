@@ -144,8 +144,8 @@ export async function upsertCmsPage(input: Record<string, unknown>, actor: Sessi
   }
 
   const db = await getDb();
-  const saved = await db.transaction(async (tx) => {
-    const [existing] = await tx.select().from(cms_pages).where(eq(cms_pages.slug, page.slug)).limit(1);
+  const { saved, wasPublished } = await db.transaction(async (tx) => {
+    const [existing] = await tx.select().from(cms_pages).where(eq(cms_pages.slug, page.slug)).for("update").limit(1);
     let row: typeof cms_pages.$inferSelect;
     if (existing) {
       const [updated] = await tx
@@ -199,26 +199,30 @@ export async function upsertCmsPage(input: Record<string, unknown>, actor: Sessi
       source_portal: actor.role === "academy-admin" ? "admin" : "developer",
     });
 
-    return rowToCmsPage(row);
+    return { saved: rowToCmsPage(row), wasPublished: existing?.status === "published" };
   });
 
-  const sync =
-    saved.status === "published"
-      ? await syncPublishedFromDatabase({ actor, auditAction: "cms_page_sync" })
-      : await syncPublishedFromDatabase({ actor, auditAction: "cms_page_sync" });
-  revalidatePublicSite([`/${saved.slug}`]);
-  return { ok: true as const, page: saved, sync };
+  if (saved.status === "published" || wasPublished) {
+    const sync = await syncPublishedFromDatabase({ actor, auditAction: "cms_page_sync" });
+    revalidatePublicSite([`/${saved.slug}`]);
+    return { ok: true as const, page: saved, sync };
+  }
+  return {
+    ok: true as const,
+    page: saved,
+    sync: { ok: true, written: false, dbAvailable: true, publishedVersion: null, error: null },
+  };
 }
 
 export async function deleteCmsPage(slug: string, actor: SessionUser) {
   const clean = slug.trim().toLowerCase();
   if (["faq", "privacy", "terms"].includes(clean)) {
-    return { ok: false as const, error: "System pages cannot be deleted." };
+    return { ok: false as const, status: 400, error: "System pages cannot be deleted." };
   }
   const db = await getDb();
   const [existing] = await db.select().from(cms_pages).where(eq(cms_pages.slug, clean)).limit(1);
-  if (!existing) return { ok: false as const, error: "Page not found." };
-  if (existing.is_system) return { ok: false as const, error: "System pages cannot be deleted." };
+  if (!existing) return { ok: false as const, status: 404, error: "Page not found." };
+  if (existing.is_system) return { ok: false as const, status: 400, error: "System pages cannot be deleted." };
 
   await db.transaction(async (tx) => {
     await tx.delete(cms_pages).where(eq(cms_pages.id, existing.id));

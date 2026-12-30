@@ -6,7 +6,7 @@ import { fee_adjustments, fee_allocations, fee_obligations } from "@/db/schema/f
 export type FinanceTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 export class FinanceError extends Error {
-  constructor(public reason: "invalid_request" | "conflict" | "not_found" | "unavailable" | "forbidden", public status: 400 | 403 | 404 | 409 | 503) { super(reason); }
+  constructor(public reason: "invalid_request" | "conflict" | "not_found" | "unavailable" | "forbidden" | "rate_limited", public status: 400 | 403 | 404 | 409 | 429 | 503) { super(reason); }
 }
 
 export const fail = (reason: FinanceError["reason"], status: FinanceError["status"]): never => { throw new FinanceError(reason, status); };

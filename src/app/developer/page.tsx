@@ -13,7 +13,17 @@ export const metadata = {
 async function Editor() {
   await connection();
   if (isServerAuthMode()) {
-    const user = await getCurrentUser().catch(() => null);
+    let user;
+    try {
+      user = await getCurrentUser();
+    } catch {
+      return (
+        <main role="alert" style={{ padding: "var(--space-8)", maxWidth: 640, margin: "0 auto" }}>
+          <h1>CMS temporarily unavailable</h1>
+          <p>Your session could not be verified right now. Please refresh and try again.</p>
+        </main>
+      );
+    }
     if (!user) redirect("/login");
     if (user.role !== "developer" && user.role !== "academy-admin")
       return <main role="alert">Access denied.</main>;

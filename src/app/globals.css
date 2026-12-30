@@ -542,20 +542,17 @@ section[id] {
   }
 }
 
-[data-motion="reduced"] * {
-  animation-duration: 0.01ms !important;
-  animation-iteration-count: 1 !important;
-}
-
-[data-motion="reduced"] .hero-enter-headline,
-[data-motion="reduced"] .hero-enter-subheadline,
-[data-motion="reduced"] .hero-enter-actions,
-[data-motion="reduced"] .hero-enter-gallery,
-[data-motion="reduced"] .section-reveal,
-[data-motion="reduced"] .reveal-item {
-  animation: none !important;
-  transform: none !important;
-  opacity: 1 !important;
+@media (prefers-reduced-motion: reduce) {
+  .hero-enter-headline,
+  .hero-enter-subheadline,
+  .hero-enter-actions,
+  .hero-enter-gallery,
+  .section-reveal,
+  .reveal-item {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
+  }
 }
 
 .btn-primary,
@@ -814,14 +811,10 @@ button.btn-ghost:focus-visible {
   transition: transform 250ms ease-out;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
   .hero-gallery-item:hover {
     transform: translateY(-4px);
   }
-}
-
-[data-motion="reduced"] .hero-gallery-item:hover {
-  transform: none !important;
 }
 
 @keyframes section-reveal {
@@ -847,14 +840,6 @@ button.btn-ghost:focus-visible {
     opacity: 1 !important;
     transform: none !important;
   }
-}
-
-[data-motion="reduced"] .section-reveal,
-[data-motion="reduced"] .reveal-item {
-  animation: none !important;
-  transition: none !important;
-  opacity: 1 !important;
-  transform: none !important;
 }
 
 .course-enquiry-link {
@@ -926,14 +911,16 @@ button.btn-ghost:focus-visible {
   transition: opacity 200ms ease-out, transform 200ms ease-out, visibility 0s 0s;
 }
 
-[data-motion="reduced"] .nav-dropdown-panel {
-  transform: none !important;
-  transition: opacity 120ms ease-out, visibility 0s 120ms;
-}
+@media (prefers-reduced-motion: reduce) {
+  .nav-dropdown-panel {
+    transform: none !important;
+    transition: opacity 120ms ease-out, visibility 0s 120ms;
+  }
 
-[data-motion="reduced"] .nav-dropdown-panel[data-state="open"] {
-  transform: none !important;
-  transition: opacity 120ms ease-out, visibility 0s 0s;
+  .nav-dropdown-panel[data-state="open"] {
+    transform: none !important;
+    transition: opacity 120ms ease-out, visibility 0s 0s;
+  }
 }
 
 .mobile-drawer-panel {
@@ -952,14 +939,16 @@ button.btn-ghost:focus-visible {
   transition: opacity 280ms ease-out, transform 280ms ease-out, visibility 0s 0s;
 }
 
-[data-motion="reduced"] .mobile-drawer-panel {
-  transform: none !important;
-  transition: opacity 120ms ease-out, visibility 0s 120ms;
-}
+@media (prefers-reduced-motion: reduce) {
+  .mobile-drawer-panel {
+    transform: none !important;
+    transition: opacity 120ms ease-out, visibility 0s 120ms;
+  }
 
-[data-motion="reduced"] .mobile-drawer-panel[data-state="open"] {
-  transform: none !important;
-  transition: opacity 120ms ease-out, visibility 0s 0s;
+  .mobile-drawer-panel[data-state="open"] {
+    transform: none !important;
+    transition: opacity 120ms ease-out, visibility 0s 0s;
+  }
 }
 
 .drawer-accordion-content {
@@ -979,14 +968,16 @@ button.btn-ghost:focus-visible {
   transition: max-height 220ms ease-out, opacity 220ms ease-out, transform 220ms ease-out, visibility 0s 0s;
 }
 
-[data-motion="reduced"] .drawer-accordion-content {
-  transform: none !important;
-  transition: max-height 120ms ease-out, opacity 120ms ease-out, visibility 0s 120ms;
-}
+@media (prefers-reduced-motion: reduce) {
+  .drawer-accordion-content {
+    transform: none !important;
+    transition: max-height 120ms ease-out, opacity 120ms ease-out, visibility 0s 120ms;
+  }
 
-[data-motion="reduced"] .drawer-accordion-content[data-state="open"] {
-  transform: none !important;
-  transition: max-height 120ms ease-out, opacity 120ms ease-out, visibility 0s 0s;
+  .drawer-accordion-content[data-state="open"] {
+    transform: none !important;
+    transition: max-height 120ms ease-out, opacity 120ms ease-out, visibility 0s 0s;
+  }
 }
 
 .cookie-banner {
@@ -1005,14 +996,16 @@ button.btn-ghost:focus-visible {
   transition: opacity 220ms ease-out, transform 220ms ease-out, visibility 0s 0s;
 }
 
-[data-motion="reduced"] .cookie-banner {
-  transform: none !important;
-  transition: opacity 120ms ease-out, visibility 0s 120ms;
-}
+@media (prefers-reduced-motion: reduce) {
+  .cookie-banner {
+    transform: none !important;
+    transition: opacity 120ms ease-out, visibility 0s 120ms;
+  }
 
-[data-motion="reduced"] .cookie-banner[data-state="open"] {
-  transform: none !important;
-  transition: opacity 120ms ease-out, visibility 0s 0s;
+  .cookie-banner[data-state="open"] {
+    transform: none !important;
+    transition: opacity 120ms ease-out, visibility 0s 0s;
+  }
 }
 
 .cookie-modal-overlay {
@@ -1040,17 +1033,19 @@ button.btn-ghost:focus-visible {
   transform: translateY(0);
 }
 
-[data-motion="reduced"] .cookie-modal-overlay {
-  transition: opacity 120ms ease-out, visibility 0s 120ms;
-}
+@media (prefers-reduced-motion: reduce) {
+  .cookie-modal-overlay {
+    transition: opacity 120ms ease-out, visibility 0s 120ms;
+  }
 
-[data-motion="reduced"] .cookie-modal-overlay[data-state="open"] {
-  transition: opacity 120ms ease-out, visibility 0s 0s;
-}
+  .cookie-modal-overlay[data-state="open"] {
+    transition: opacity 120ms ease-out, visibility 0s 0s;
+  }
 
-[data-motion="reduced"] .cookie-modal-card {
-  transform: none !important;
-  transition: opacity 120ms ease-out;
+  .cookie-modal-card {
+    transform: none !important;
+    transition: opacity 120ms ease-out;
+  }
 }
 
 details.faq-item summary {
@@ -1073,10 +1068,10 @@ details.faq-item[open] .faq-chevron {
 
 @media (prefers-reduced-motion: no-preference) {
   @supports (interpolate-size: allow-keywords) {
-    :root:not([data-motion="reduced"]) {
+    :root {
       interpolate-size: allow-keywords;
     }
-    :root:not([data-motion="reduced"]) details.faq-item::details-content {
+    details.faq-item::details-content {
       opacity: 0;
       block-size: 0;
       overflow: clip;
@@ -1086,15 +1081,17 @@ details.faq-item[open] .faq-chevron {
         opacity 240ms ease-out,
         block-size 260ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    :root:not([data-motion="reduced"]) details.faq-item[open]::details-content {
+    details.faq-item[open]::details-content {
       opacity: 1;
       block-size: auto;
     }
   }
 }
 
-[data-motion="reduced"] details.faq-item .faq-chevron {
-  transition: none !important;
+@media (prefers-reduced-motion: reduce) {
+  details.faq-item .faq-chevron {
+    transition: none !important;
+  }
 }
 
 .editorial-card {
@@ -1105,7 +1102,7 @@ details.faq-item[open] .faq-chevron {
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduced"]) .editorial-card:hover {
+  .editorial-card:hover {
     transform: translateY(-2px);
     border-color: var(--brand-brick) !important;
     box-shadow: var(--shadow-md) !important;
@@ -1126,12 +1123,12 @@ details.faq-item[open] .faq-chevron {
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduced"]) .editorial-subject-card:hover {
+  .editorial-subject-card:hover {
     transform: translateY(-2px);
     border-color: var(--brand-brick) !important;
     box-shadow: var(--shadow-md) !important;
   }
-  :root:not([data-motion="reduced"]) .editorial-subject-card:hover .editorial-subject-arrow {
+  .editorial-subject-card:hover .editorial-subject-arrow {
     transform: translateX(3px);
     opacity: 1;
   }
@@ -1481,14 +1478,6 @@ details.faq-item[open] .faq-chevron {
   color: var(--footer-ivory);
 }
 
-.aroush-footer .aroush-footer-motion {
-  color: var(--footer-ivory-muted) !important;
-}
-
-.aroush-footer .aroush-footer-motion > span:last-child {
-  border: 1px solid var(--footer-border-color);
-}
-
 .aroush-footer-brand-stage {
   width: 100%;
   container: footer-wordmark / inline-size;
@@ -1669,7 +1658,7 @@ details.faq-item[open] .faq-chevron {
 }
 
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduced"]) .lightbox-trigger:hover img {
+  .lightbox-trigger:hover img {
     transform: scale(1.03);
   }
 }
@@ -1700,7 +1689,7 @@ dialog.aroush-lightbox {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-motion="reduced"]) dialog.aroush-lightbox {
+  dialog.aroush-lightbox {
     transform: scale(0.97);
   }
 }
@@ -1724,7 +1713,7 @@ dialog.aroush-lightbox[open]:where(:not([data-closing])) {
     opacity: 0;
   }
   @media (prefers-reduced-motion: no-preference) {
-    :root:not([data-motion="reduced"]) dialog.aroush-lightbox[open]:where(:not([data-closing])) {
+    dialog.aroush-lightbox[open]:where(:not([data-closing])) {
       transform: scale(0.97);
     }
   }
@@ -1929,23 +1918,13 @@ dialog.aroush-lightbox[open]:where(:not([data-closing]))::backdrop {
   dialog.aroush-lightbox,
   dialog.aroush-lightbox::backdrop,
   .aroush-lightbox-img {
+    transform: none !important;
     transition-duration: 100ms;
   }
   .lightbox-trigger img {
+    transform: none !important;
     transition: none;
   }
-}
-
-[data-motion="reduced"] dialog.aroush-lightbox,
-[data-motion="reduced"] dialog.aroush-lightbox::backdrop,
-[data-motion="reduced"] .aroush-lightbox-img {
-  transform: none !important;
-  transition-duration: 100ms !important;
-}
-
-[data-motion="reduced"] .lightbox-trigger img {
-  transform: none !important;
-  transition: none !important;
 }
 
 .dashboard-workspace {
@@ -2191,5 +2170,44 @@ dialog.aroush-lightbox[open]:where(:not([data-closing]))::backdrop {
   }
   .server-kpi-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@keyframes workspace-section-enter-a {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes workspace-section-enter-b {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.workspace-section-enter-a {
+  animation: workspace-section-enter-a 210ms ease-out;
+}
+
+.workspace-section-enter-b {
+  animation: workspace-section-enter-b 210ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-section-enter-a,
+  .workspace-section-enter-b {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
   }
 }

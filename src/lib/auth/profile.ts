@@ -36,7 +36,7 @@ export async function getCurrentIdentity(
     const [profile] = await db
       .select({ id: teachers.id, name: teachers.name })
       .from(teachers)
-      .where(eq(teachers.user_id, identity.id))
+      .where(and(eq(teachers.user_id, identity.id), eq(teachers.status, "active")))
       .limit(1);
     identity.profile = profile ?? null;
   } else {

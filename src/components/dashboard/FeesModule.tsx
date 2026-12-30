@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { AlertCircle, Check, Clock, Lock, RefreshCw, X } from "lucide-react";
+import { WorkspaceSectionTransition } from "../common/WorkspaceSectionTransition";
 import { useWorkspace, useWorkspaceCapabilities } from "@/lib/workspace";
 import { formatPaise, formatTitleStatus, kolkataToday, parsePaiseInput, pluralizeCount } from "@/lib/workspace/money";
 import type {
@@ -1033,6 +1034,10 @@ export function FeesModule({
             </Card>
           </div>
 
+          <WorkspaceSectionTransition
+            transitionKey={role === "academy-admin" ? adminTab : role}
+            style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)", minWidth: 0 }}
+          >
           {role === "academy-admin" && adminTab === "ledgers" && (
             <>
               <Card padding="lg">
@@ -1531,6 +1536,7 @@ export function FeesModule({
               </Card>
             </>
           )}
+          </WorkspaceSectionTransition>
 
           {(page > 0 || data.hasMore || (role === "academy-admin" && (pendingPage > 0 || data.pendingHasMore || enrollmentPage > 0 || data.enrollmentHasMore))) && (
             <Card padding="md">

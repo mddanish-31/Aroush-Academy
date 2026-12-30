@@ -22,7 +22,7 @@ export async function changePayee(input: Record<string, unknown>, admin: { id: s
     (input.phone != null && input.phone !== "" && (typeof input.phone !== "string" || !/^\+91[6-9]\d{9}$/.test(input.phone))) ||
     (input.version !== null && (typeof input.version !== "string" || input.version.length > 100)) ||
     typeof input.adminPassword !== "string" || input.adminPassword.length > 200) return fail("invalid_request", 400);
-  if (!await limitCredentialAttempts(db, `payee:${admin.id}`, ip, 5)) return fail("conflict", 409);
+  if (!await limitCredentialAttempts(db, `payee:${admin.id}`, ip, 5)) return fail("rate_limited", 429);
   const [account] = await db.select({ password_hash: users.password_hash, role: users.role }).from(users).where(eq(users.id, admin.id)).limit(1);
   if (!account || account.role !== "academy-admin" || !await verifyPassword(input.adminPassword, account.password_hash)) return fail("invalid_request", 400);
   const value: Payee = { name: input.name.trim(), upiId: input.upiId ? String(input.upiId).trim() : null, phone: input.phone ? String(input.phone) : null };

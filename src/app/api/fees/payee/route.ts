@@ -5,7 +5,11 @@ import { getClientIp, PayloadTooLargeError, readJsonBounded, sameOrigin } from "
 import { changePayee } from "@/lib/finance/payee";
 import { financeFailure } from "@/lib/finance/rules";
 
-const response = (body: object, status: number) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+const response = (body: object, status: number, extraHeaders?: Record<string, string>) =>
+  NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "private, no-store", ...(extraHeaders ?? {}) },
+  });
 
 export async function PUT(request: NextRequest) {
   if (!isServerAuthMode()) return response({ ok: false, reason: "not_found" }, 404);
@@ -24,6 +28,10 @@ export async function PUT(request: NextRequest) {
     return response({ ok: true, ...await changePayee(input as Record<string, unknown>, user, getClientIp(request)) }, 200);
   } catch (error) {
     const known = financeFailure(error);
-    return response({ ok: false, reason: known?.reason ?? "server_error" }, known?.status ?? 503);
+    return response(
+      { ok: false, reason: known?.reason ?? "server_error" },
+      known?.status ?? 503,
+      known?.status === 429 ? { "Retry-After": "3600" } : undefined
+    );
   }
 }

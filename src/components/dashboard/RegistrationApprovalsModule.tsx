@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertCircle, Lock, RefreshCw, X } from "lucide-react";
+import { WorkspaceSectionTransition } from "../common/WorkspaceSectionTransition";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -613,6 +614,7 @@ export function RegistrationApprovalsModule({ role }: RegistrationApprovalsModul
         />
       </div>
 
+      <WorkspaceSectionTransition transitionKey={activeTab}>
       {loading ? (
         <Card padding="lg">
           <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-neutral-dark)" }}>
@@ -878,6 +880,7 @@ export function RegistrationApprovalsModule({ role }: RegistrationApprovalsModul
           </div>
         </div>
       )}
+      </WorkspaceSectionTransition>
 
       {reviewModalReq && (
         <div

@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, ChevronLeft, ChevronRight, RefreshCw, Search, X } from "lucide-react";
+import { WorkspaceSectionTransition } from "@/components/common/WorkspaceSectionTransition";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -525,6 +526,10 @@ export function ServerAcademicSetupView({ onNavigateTab }: ServerAcademicSetupVi
         </Card>
       )}
 
+      <WorkspaceSectionTransition
+        transitionKey={setupTab}
+        style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", minWidth: 0 }}
+      >
       {!loading && !loadError && data && setupTab === "batches" && (
         <>
           <Card padding="lg">
@@ -946,6 +951,7 @@ export function ServerAcademicSetupView({ onNavigateTab }: ServerAcademicSetupVi
           </Card>
         </>
       )}
+      </WorkspaceSectionTransition>
 
       {isAddBatchModalOpen && (
         <div

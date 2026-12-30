@@ -5,7 +5,11 @@ import { PayloadTooLargeError, readJsonBounded, sameOrigin } from "@/lib/auth/re
 import { provisionDeveloper } from "@/lib/cms/provision";
 import { CmsError } from "@/lib/cms/store";
 
-const reply = (body: object, status: number) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+const reply = (body: object, status: number) =>
+  NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" },
+  });
 
 export async function POST(request: NextRequest) {
   if (!isServerAuthMode()) return reply({ ok: false, reason: "not_found" }, 404);

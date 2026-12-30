@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import { openCookiePreferences } from "./CookieConsent";
 import { FooterIllustration } from "./FooterIllustration";
-import { MotionToggle } from "@/lib/motion/MotionProvider";
 import type { MediaCollection } from "@/content/media";
 import { siteSettings } from "@/content";
 import type { FooterBadgeIcon, SiteSettings, SocialLink } from "@/content/types";
@@ -463,8 +462,6 @@ export function Footer({
                 Cookie Settings
               </button>
             </div>
-
-            <MotionToggle className="aroush-footer-motion" />
           </div>
 
           {showWordmark && (

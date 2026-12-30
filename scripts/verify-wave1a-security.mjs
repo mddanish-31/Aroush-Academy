@@ -133,7 +133,7 @@ const createClient = () => {
       const now = Date.now();
       if (lower.includes('"login_attempts"."ip_address" = $1')) {
         const targetIp = params[0];
-        const excludes = ["redeem:", "handoff:", "change:", "register:", "payee:"];
+        const excludes = ["redeem:", "handoff:", "change:", "register:", "payee:", "enquiry:"];
         count = state.attempts.filter((row) =>
           row.ip_address === targetIp &&
           row.success === false &&
@@ -308,13 +308,13 @@ const createClient = () => {
       return { rows: [] };
     }
     if (lower.includes('from "batches"')) {
-      return { rows: [[uuid(501), uuid(301)]] };
+      return { rows: [[uuid(501), uuid(301), "active"]] };
     }
     if (lower.includes('from "academic_posts"')) {
       return { rows: [[uuid(601), uuid(501), "homework", "HW 1", "Solve", "all", "published", "Assignment", null, null, null, null, null, new Date().toISOString(), new Date().toISOString(), null, uuid(3)]] };
     }
     if (lower.includes('from "enrollments"')) {
-      return { rows: [[uuid(610)]] };
+      return { rows: [[uuid(610), "active"]] };
     }
     if (lower.includes('from "homework_submissions"')) {
       return { rows: [] };

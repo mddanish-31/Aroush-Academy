@@ -13,6 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Footer, SocialGlyph } from "@/components/common/Footer";
+import { WorkspaceSectionTransition } from "@/components/common/WorkspaceSectionTransition";
 import type {
   FooterBadgeIcon,
   FooterColumn,
@@ -441,6 +442,10 @@ export function CmsFooterManager({
         ))}
       </div>
 
+      <WorkspaceSectionTransition
+        transitionKey={activeTab}
+        style={{ display: "flex", flexDirection: "column", gap: "var(--space-6)" }}
+      >
       {showSection("branding") && (
         <CmsCard
           title="A. Footer Branding &amp; Page Visibility"
@@ -1020,6 +1025,7 @@ export function CmsFooterManager({
           onChange={(nextDesign) => setFooter({ design: nextDesign })}
         />
       )}
+      </WorkspaceSectionTransition>
     </div>
   );
 }

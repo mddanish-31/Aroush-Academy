@@ -44,7 +44,7 @@ export async function DELETE(request: NextRequest) {
     const slug = request.nextUrl.searchParams.get("slug") ?? "";
     if (!slug) return cmsJson({ ok: false, error: "Missing slug." }, 400);
     const res = await deleteCmsPage(slug, access.user!);
-    if (!res.ok) return cmsJson(res, 400);
+    if (!res.ok) return cmsJson({ ok: false, error: res.error }, res.status ?? 400);
     return cmsJson(res, 200);
   } catch {
     return cmsJson({ ok: false, error: "Could not delete page." }, 503);

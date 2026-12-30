@@ -50,6 +50,7 @@ export async function POST(request: NextRequest) {
       {
         ok: syncResult.ok,
         written: syncResult.written,
+        skippedReadOnly: Boolean(syncResult.skippedReadOnly),
         error: syncResult.error,
         report,
       },

@@ -25,7 +25,7 @@ export async function GET(
     const signedToken = search.get("token");
     const scope = search.get("scope") === "submission" ? "submission" : "material";
     const studentId = search.get("studentId");
-    const disposition = search.get("disposition") === "inline" ? "inline" : "attachment";
+    const disposition = scope === "submission" ? "attachment" : search.get("disposition") === "inline" ? "inline" : "attachment";
 
     const result = await authorizeAndReadDownload(id, actor, signedToken, scope, studentId);
     const safeName = sanitizeDisplayFileName(result.fileName);

@@ -175,6 +175,21 @@ function mergeDeep<T>(base: T, raw: unknown): T {
   return structuredClone(raw) as T;
 }
 
+function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => canonicalJson(item)).join(",")}]`;
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const entries = Object.keys(record)
+      .sort()
+      .filter((key) => record[key] !== undefined)
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`);
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 function isSameStringArray(a: unknown, b: string[]): boolean {
   return Array.isArray(a) && a.length === b.length && a.every((item, idx) => item === b[idx]);
 }
@@ -197,9 +212,10 @@ export function hydrateCmsContent(raw: unknown): CmsContent {
   }
   if (isRecord(raw) && isRecord(raw.site)) {
     const rawFooterCols = raw.site.footerColumns;
+    const rawFooterColsKey = canonicalJson(rawFooterCols);
     if (
       LEGACY_FOOTER_COLUMN_PRESETS.some(
-        (preset) => JSON.stringify(rawFooterCols) === JSON.stringify(preset),
+        (preset) => rawFooterColsKey === canonicalJson(preset),
       )
     ) {
       hydrated.site.footerColumns = structuredClone(DEFAULT_FOOTER_COLUMNS);

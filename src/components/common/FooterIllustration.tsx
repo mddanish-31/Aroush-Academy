@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useSyncExternalStore } from "react";
+import React, { useEffect, useRef } from "react";
 import gsap from "gsap";
-import { useMotion } from "@/lib/motion/MotionProvider";
+import { usePrefersReducedMotion } from "@/lib/motion/usePrefersReducedMotion";
 
 interface FlameSpec {
   id: string;
@@ -119,18 +119,6 @@ const BACKGROUND_FLAMES: FlameSpec[] = [
   },
 ];
 
-function subscribeOsReducedMotion(callback: () => void) {
-  if (typeof window === "undefined" || !window.matchMedia) return () => {};
-  const mql = window.matchMedia("(prefers-reduced-motion: reduce)");
-  mql.addEventListener("change", callback);
-  return () => mql.removeEventListener("change", callback);
-}
-
-function getOsReducedMotionSnapshot(): boolean {
-  if (typeof window === "undefined" || !window.matchMedia) return false;
-  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
-
 export function FooterIllustration({
   bgColor,
   illustrationBgColor,
@@ -143,13 +131,8 @@ export function FooterIllustration({
   illustrationMargin: string;
 }) {
   const stageRef = useRef<HTMLDivElement | null>(null);
-  const { motion } = useMotion();
-  const osReducedMotion = useSyncExternalStore(
-    subscribeOsReducedMotion,
-    getOsReducedMotionSnapshot,
-    () => false,
-  );
-  const shouldAnimate = motion === "full" && !osReducedMotion;
+  const osReducedMotion = usePrefersReducedMotion();
+  const shouldAnimate = !osReducedMotion;
 
   useEffect(() => {
     const stageEl = stageRef.current;

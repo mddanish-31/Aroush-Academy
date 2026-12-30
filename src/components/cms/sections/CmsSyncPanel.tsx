@@ -11,33 +11,39 @@ const STATUS_META: Record<
 > = {
   synced: {
     label: "Synced",
-    toneColor: "#2F4156",
-    background: "#F5F0EB",
-    border: "#567B8D",
+    toneColor: "var(--brand-ink)",
+    background: "var(--brand-limestone-light)",
+    border: "var(--brand-sage-dark)",
+  },
+  readonly_skipped: {
+    label: "Database Live (Source Sync Skipped)",
+    toneColor: "var(--brand-ink)",
+    background: "var(--brand-limestone-light)",
+    border: "var(--brand-brick)",
   },
   sync_pending: {
     label: "Sync Pending",
-    toneColor: "#2F4156",
-    background: "#C8D9E6",
-    border: "#567B8D",
+    toneColor: "var(--brand-ink)",
+    background: "var(--brand-sage-light)",
+    border: "var(--brand-sage-dark)",
   },
   sync_failed: {
     label: "Sync Failed",
-    toneColor: "#8C2D19",
-    background: "#F5F0EB",
-    border: "#8C2D19",
+    toneColor: "var(--color-danger)",
+    background: "var(--brand-limestone-light)",
+    border: "var(--color-danger)",
   },
   db_unavailable: {
     label: "Database Unavailable",
-    toneColor: "#8C2D19",
-    background: "#F5F0EB",
-    border: "#8C2D19",
+    toneColor: "var(--color-danger)",
+    background: "var(--brand-limestone-light)",
+    border: "var(--color-danger)",
   },
   snapshot_fallback: {
     label: "Snapshot Fallback Active",
-    toneColor: "#2F4156",
-    background: "#C8D9E6",
-    border: "#567B8D",
+    toneColor: "var(--brand-ink)",
+    background: "var(--brand-sage-light)",
+    border: "var(--brand-sage-dark)",
   },
 };
 
@@ -81,10 +87,10 @@ export function CmsSyncPanel({
     return (
       <CmsCard
         title="Synchronization Status"
-        subtitle="Automatic database-to-source snapshot synchronization is active in server mode."
+        subtitle="Browser-only preview mode (localStorage). Database persistence and source snapshot sync require server mode."
       >
         <p style={{ margin: 0, fontSize: "var(--text-sm)", color: "var(--color-text-secondary)" }}>
-          Demo preview mode is currently active. Switch to server authentication mode with a configured database to manage generated snapshots and automatic synchronization.
+          Demo preview mode is currently active. Edits made here are stored only in this browser&apos;s localStorage and are not written to PostgreSQL or repository source files. Set NEXT_PUBLIC_AUTH_MODE=server with a configured DATABASE_URL to persist changes in PostgreSQL and synchronize generated snapshots.
         </p>
       </CmsCard>
     );
@@ -158,6 +164,23 @@ export function CmsSyncPanel({
             Snapshot Up To Date: {report.isSnapshotUpToDate ? "Yes" : "No"}
           </div>
         </div>
+
+        {report.status === "readonly_skipped" && (
+          <div
+            role="status"
+            style={{
+              padding: "10px 12px",
+              borderRadius: "var(--radius-md)",
+              border: "1px solid var(--brand-brick)",
+              backgroundColor: "var(--color-surface)",
+              color: "var(--brand-ink)",
+              fontSize: "var(--text-xs)",
+              lineHeight: 1.5,
+            }}
+          >
+            Published CMS changes are permanently stored in PostgreSQL and live for all visitors. Source snapshot export was skipped because this deployment uses a read-only filesystem; run <code>npm run cms:sync</code> in a writable checkout if you want generated source snapshots updated in Git.
+          </div>
+        )}
 
         {report.lastError && (
           <div

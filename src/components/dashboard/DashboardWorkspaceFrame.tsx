@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { WorkspaceSectionTransition } from "../common/WorkspaceSectionTransition";
 import { Badge } from "../ui/Badge";
 import type { UserRole } from "@/types";
 
@@ -321,8 +322,10 @@ export function DashboardWorkspaceFrame({
                 {headerBadge}
               </Badge>
             </div>
-            {kpis}
-            {children}
+            <WorkspaceSectionTransition transitionKey={activeTab}>
+              {kpis}
+              {children}
+            </WorkspaceSectionTransition>
           </div>
         </div>
       </div>

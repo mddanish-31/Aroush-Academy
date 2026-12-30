@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyDigitalIdToken } from "@/lib/digitalIdSigning";
 
 export async function GET(request: NextRequest) {
-  const headers = { "Cache-Control": "no-store" };
+  const headers = {
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "no-referrer",
+    "X-Robots-Tag": "noindex, nofollow",
+  };
   const token = request.nextUrl.searchParams.get("token");
   if (!token) {
     return NextResponse.json(

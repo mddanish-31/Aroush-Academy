@@ -208,7 +208,11 @@ export async function updateSetup(input: Payload, admin: { id: string; name: str
       const [klass] = await tx.select({ id: academic_classes.id }).from(academic_classes).where(and(eq(academic_classes.id, classId), eq(academic_classes.is_active, true)));
       const [board] = await tx.select({ id: academic_boards.id }).from(academic_boards).where(and(eq(academic_boards.id, boardId), eq(academic_boards.is_active, true)));
       if (!klass || !board) return invalid();
-      const [locked] = await tx.select({ id: students.id, class_id: students.class_id, board_id: students.board_id }).from(students).where(and(eq(students.id, studentId), sql`${students.updated_at}::text = ${input.version}`)).for("update");
+      const [locked] = await tx
+        .select({ id: students.id, user_id: students.user_id, class_id: students.class_id, board_id: students.board_id, status: students.status })
+        .from(students)
+        .where(and(eq(students.id, studentId), sql`${students.updated_at}::text = ${input.version}`))
+        .for("update");
       if (!locked) return conflict();
       if (locked.class_id !== classId || locked.board_id !== boardId) {
         const [mismatchedEnrollment] = await tx
@@ -219,10 +223,21 @@ export async function updateSetup(input: Payload, admin: { id: string; name: str
           .limit(1);
         if (mismatchedEnrollment) return conflict();
       }
+      const isDeactivating = input.status === "inactive" && locked.status !== "inactive";
       const [item] = await tx.update(students).set({ class_id: classId, board_id: boardId, status: input.status === "inactive" ? "inactive" : students.status, updated_at: sql`clock_timestamp()` })
         .where(and(eq(students.id, studentId), sql`${students.updated_at}::text = ${input.version}`)).returning({ id: students.id, updated_at: sql<string>`${students.updated_at}::text` });
       if (!item) return conflict();
-      await tx.insert(audit_logs).values({ performed_by_id: admin.id, performed_by_name: admin.name, actor_role: "academy-admin", action: "setup_student_updated", action_type: "UPDATE", category: "academic", target: `student:${item.id}`, details: input.status === "inactive" ? "Student deactivated" : "Student class and board updated", entity_type: "student", entity_id: item.id, source_portal: "admin" });
+      if (isDeactivating) {
+        if (locked.user_id) {
+          await tx.update(users).set({ status: "inactive", updated_at: new Date() }).where(eq(users.id, locked.user_id));
+          await tx.delete(sessions).where(eq(sessions.user_id, locked.user_id));
+        }
+        await tx
+          .update(enrollments)
+          .set({ status: "paused", updated_at: sql`clock_timestamp()` })
+          .where(and(eq(enrollments.student_id, studentId), eq(enrollments.status, "active")));
+      }
+      await tx.insert(audit_logs).values({ performed_by_id: admin.id, performed_by_name: admin.name, actor_role: "academy-admin", action: "setup_student_updated", action_type: "UPDATE", category: "academic", target: `student:${item.id}`, details: isDeactivating ? "Student deactivated; login disabled, sessions revoked, active enrollments paused" : input.status === "inactive" ? "Student deactivated" : "Student class and board updated", entity_type: "student", entity_id: item.id, source_portal: "admin" });
       return item;
     });
   }

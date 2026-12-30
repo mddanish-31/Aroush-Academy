@@ -219,8 +219,10 @@ export async function publishCms(expectedVersion: unknown, actor: SessionUser) {
   return { ...result, sync };
 }
 
+const REVISION_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function rollbackCms(revisionId: unknown, expectedVersion: unknown, actor: SessionUser) {
-  if (typeof revisionId !== "string" || !/^[0-9a-f-]{36}$/i.test(revisionId) || !Number.isInteger(expectedVersion)) {
+  if (typeof revisionId !== "string" || !REVISION_UUID_RE.test(revisionId) || !Number.isInteger(expectedVersion)) {
     throw new CmsError("invalid_request", 400);
   }
   const db = await getDb();

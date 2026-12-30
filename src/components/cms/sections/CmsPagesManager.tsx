@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { ExternalLink, Trash2 } from "lucide-react";
+import { WorkspaceSectionTransition } from "@/components/common/WorkspaceSectionTransition";
 import type { CmsPageData, LegalSection } from "@/content/types";
 import { arrayMove, CmsAddButton, CmsCard, CmsField, CmsOrderButtons, CmsToggle, cmsInputStyle, updateAt } from "../CmsPrimitives";
 
@@ -112,7 +113,8 @@ export function CmsPagesManager({
         </div>
 
         {activePage && (
-          <form onSubmit={submitPage} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
+          <WorkspaceSectionTransition transitionKey={activePage.slug}>
+            <form onSubmit={submitPage} style={{ display: "flex", flexDirection: "column", gap: "var(--space-4)" }}>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "var(--space-4)" }}>
               <CmsField label="Page Title">
                 <input required value={activePage.title} onChange={(e) => setEditingPage({ ...activePage, title: e.target.value })} style={cmsInputStyle} />
@@ -267,6 +269,7 @@ export function CmsPagesManager({
             </div>
             {pageStatusMsg && <p role="status" style={{ margin: 0, fontSize: "var(--text-sm)", fontWeight: 600, color: "var(--brand-ink)" }}>{pageStatusMsg}</p>}
           </form>
+          </WorkspaceSectionTransition>
         )}
       </CmsCard>
     </div>

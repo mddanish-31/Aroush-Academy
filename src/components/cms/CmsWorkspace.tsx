@@ -51,6 +51,7 @@ import type {
   EnquiryStatus,
 } from "@/lib/cms/enquiryStatus";
 import type { MediaAssetSummary } from "@/lib/cms/mediaStore";
+import { WorkspaceSectionTransition } from "@/components/common/WorkspaceSectionTransition";
 import { CmsAccountTab } from "./sections/CmsAccountTab";
 import { CmsDashboardTab } from "./sections/CmsDashboardTab";
 import { CmsDesignTab } from "./sections/CmsDesignTab";
@@ -247,8 +248,8 @@ export function CmsWorkspace() {
       setLoading(false);
       setStatusMessage(
         cmsState.version === cmsState.publishedVersion
-          ? "Live site matches draft"
-          : "Unpublished draft ready",
+          ? "Browser-only Demo Preview (localStorage only - not saved to PostgreSQL or source files)"
+          : "Unpublished browser-only draft in localStorage (Demo Preview)",
       );
       return;
     }
@@ -279,13 +280,15 @@ export function CmsWorkspace() {
         setPublishedVersion(cmsData.publishedVersion ?? 1);
         setHistory(Array.isArray(cmsData.history) ? cmsData.history : []);
         if (cmsData.version !== cmsData.publishedVersion) {
-          setStatusMessage("Unpublished draft saved");
+          setStatusMessage("Unpublished draft saved in PostgreSQL database");
         } else if (fetchedSyncReport?.status === "sync_failed") {
-          setStatusMessage("Published in database, but snapshot export failed.");
+          setStatusMessage("Published in PostgreSQL database, but source snapshot export failed.");
+        } else if (fetchedSyncReport?.status === "readonly_skipped") {
+          setStatusMessage("Published live in PostgreSQL database (source snapshot sync skipped on read-only host).");
         } else if (fetchedSyncReport?.status === "sync_pending") {
-          setStatusMessage("Published in database; snapshot synchronization pending.");
+          setStatusMessage("Published in PostgreSQL database; source snapshot synchronization pending.");
         } else {
-          setStatusMessage("Published and synced");
+          setStatusMessage("Published in PostgreSQL database and synced with generated source snapshot");
         }
       }
       if (pagesRes.ok) {
@@ -407,7 +410,7 @@ export function CmsWorkspace() {
         })),
       );
       setDirty(false);
-      setStatusMessage("Draft saved in browser storage.");
+      setStatusMessage("Draft saved in browser storage only (Demo Preview - not persisted to PostgreSQL or source files).");
       setBusy(false);
       return { ok: true, savedVersion: next.version };
     }
@@ -435,7 +438,7 @@ export function CmsWorkspace() {
       setVersion(data.version);
       setPublishedVersion(data.publishedVersion);
       setDirty(false);
-      setStatusMessage("Draft saved.");
+      setStatusMessage("Draft saved in PostgreSQL database (unpublished).");
       await loadAllData();
       setBusy(false);
       return { ok: true, savedVersion: data.version };
@@ -486,7 +489,7 @@ export function CmsWorkspace() {
         })),
       );
       setDirty(false);
-      setStatusMessage("Published to live preview.");
+      setStatusMessage("Published to browser-only Demo Preview (localStorage only - not persisted to PostgreSQL or source files).");
       setBusy(false);
       return;
     }
@@ -533,9 +536,11 @@ export function CmsWorkspace() {
         setDirty(false);
         await loadAllData();
         if (pubData.sync && !pubData.sync.ok) {
-          setStatusMessage("Published to database, but source snapshot export failed. Retry sync in Overview.");
+          setStatusMessage("Published in PostgreSQL database, but source snapshot export failed. Retry sync in Dashboard.");
+        } else if (pubData.sync?.skippedReadOnly) {
+          setStatusMessage("Published live in PostgreSQL database. Source snapshot sync skipped on read-only host.");
         } else {
-          setStatusMessage("Published live to website and synced.");
+          setStatusMessage("Published live in PostgreSQL database and synced with generated source snapshot.");
         }
         notifyServerLiveUpdate();
       }
@@ -563,7 +568,7 @@ export function CmsWorkspace() {
         })),
       );
       setDirty(false);
-      setStatusMessage("Restored revision and published.");
+      setStatusMessage("Restored revision in browser-only Demo Preview (localStorage).");
       setBusy(false);
       return;
     }
@@ -577,9 +582,11 @@ export function CmsWorkspace() {
       if (res.ok && data?.ok) {
         await loadAllData();
         if (data.sync && !data.sync.ok) {
-          setStatusMessage("Version restored in database, but snapshot export failed.");
+          setStatusMessage("Version restored in PostgreSQL database, but source snapshot export failed.");
+        } else if (data.sync?.skippedReadOnly) {
+          setStatusMessage("Version restored and published in PostgreSQL database. Source snapshot sync skipped on read-only host.");
         } else {
-          setStatusMessage("Version restored, published, and synced.");
+          setStatusMessage("Version restored in PostgreSQL database, published, and synced.");
         }
         notifyServerLiveUpdate();
       } else {
@@ -600,7 +607,11 @@ export function CmsWorkspace() {
         setSyncReport(data.report as CmsSyncReport);
       }
       if (res.ok && data?.ok) {
-        setStatusMessage("Snapshot synchronized with published database content.");
+        if (data.skippedReadOnly) {
+          setStatusMessage("PostgreSQL database is live; source snapshot export skipped on read-only host.");
+        } else {
+          setStatusMessage("Generated source snapshot synchronized with published PostgreSQL content.");
+        }
         notifyServerLiveUpdate();
       } else {
         setStatusMessage(data?.report?.lastError || data?.error || "Synchronization failed.");
@@ -625,6 +636,11 @@ export function CmsWorkspace() {
     const data = await res.json();
     if (!res.ok || !data?.ok) return false;
     await loadAllData();
+    if (data.sync && !data.sync.ok) {
+      setStatusMessage("Page saved in PostgreSQL database, but source snapshot sync failed.");
+    } else if (data.sync?.skippedReadOnly) {
+      setStatusMessage("Page saved in PostgreSQL database. Source snapshot sync skipped on read-only host.");
+    }
     notifyServerLiveUpdate();
     return true;
   }
@@ -775,7 +791,11 @@ export function CmsWorkspace() {
     const res = await fetch(`/api/cms/media?id=${encodeURIComponent(id)}`, {
       method: "DELETE",
     });
-    if (!res.ok) return false;
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      setStatusMessage(data?.error || "Could not delete media asset.");
+      return false;
+    }
     setMediaAssets((prev) => prev.filter((a) => a.id !== id));
     return true;
   }
@@ -1167,114 +1187,116 @@ export function CmsWorkspace() {
           </div>
         )}
 
-        {group === "dashboard" && (
-          <CmsDashboardTab
-            draft={draft}
-            hasUnpublishedChanges={hasUnpublished}
-            version={version}
-            publishedVersion={publishedVersion}
-            enquiryCounts={enquiryCounts}
-            recentEnquiries={enquiries.slice(0, 5)}
-            pagesCount={pages.length}
-            pages={pages}
-            mediaCount={mediaAssets.length}
-            onNavigate={navigate}
-            onQuickStatusChange={async (id, nextStatus) => {
-              await handleUpdateEnquiry(id, { status: nextStatus });
-            }}
-            onPublish={publishLive}
-            busy={busy}
-            canManageEnquiries={!serverMode || isAdmin}
-            syncReport={syncReport}
-            syncBusy={syncBusy}
-            serverMode={serverMode}
-            onRetrySync={handleRetrySync}
-          />
-        )}
+        <WorkspaceSectionTransition transitionKey={`${group}:${sub}`}>
+          {group === "dashboard" && (
+            <CmsDashboardTab
+              draft={draft}
+              hasUnpublishedChanges={hasUnpublished}
+              version={version}
+              publishedVersion={publishedVersion}
+              enquiryCounts={enquiryCounts}
+              recentEnquiries={enquiries.slice(0, 5)}
+              pagesCount={pages.length}
+              pages={pages}
+              mediaCount={mediaAssets.length}
+              onNavigate={navigate}
+              onQuickStatusChange={async (id, nextStatus) => {
+                await handleUpdateEnquiry(id, { status: nextStatus });
+              }}
+              onPublish={publishLive}
+              busy={busy}
+              canManageEnquiries={!serverMode || isAdmin}
+              syncReport={syncReport}
+              syncBusy={syncBusy}
+              serverMode={serverMode}
+              onRetrySync={handleRetrySync}
+            />
+          )}
 
-        {group === "homepage" && (
-          <CmsHomepageTab
-            subTab={(sub as HomepageCmsSubTab) || "overview"}
-            draft={draft}
-            onUpdateDraft={handleDraftChange}
-            mediaAssets={mediaAssets}
-            onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
-            onSelectSubTab={(nextSub) => setSub(nextSub)}
-            onJumpSection={navigate}
-          />
-        )}
+          {group === "homepage" && (
+            <CmsHomepageTab
+              subTab={(sub as HomepageCmsSubTab) || "overview"}
+              draft={draft}
+              onUpdateDraft={handleDraftChange}
+              mediaAssets={mediaAssets}
+              onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+              onSelectSubTab={(nextSub) => setSub(nextSub)}
+              onJumpSection={navigate}
+            />
+          )}
 
-        {group === "footer" && (
-          <CmsFooterManager
-            draft={draft}
-            publishedContent={publishedContent}
-            onUpdateDraft={handleDraftChange}
-            onRevertToPublished={() => void revertToPublished()}
-            onSaveDraft={() => saveDraftNow()}
-            onPublish={() => publishLive()}
-            mediaAssets={mediaAssets}
-            onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
-            isServerMode={serverMode}
-            hasUnpublished={hasUnpublished}
-            busy={busy}
-            showActions={false}
-          />
-        )}
+          {group === "footer" && (
+            <CmsFooterManager
+              draft={draft}
+              publishedContent={publishedContent}
+              onUpdateDraft={handleDraftChange}
+              onRevertToPublished={() => void revertToPublished()}
+              onSaveDraft={() => saveDraftNow()}
+              onPublish={() => publishLive()}
+              mediaAssets={mediaAssets}
+              onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+              isServerMode={serverMode}
+              hasUnpublished={hasUnpublished}
+              busy={busy}
+              showActions={false}
+            />
+          )}
 
-        {group === "navigation" && (
-          <CmsNavigationManager
-            draft={draft}
-            onUpdateDraft={handleDraftChange}
-          />
-        )}
+          {group === "navigation" && (
+            <CmsNavigationManager
+              draft={draft}
+              onUpdateDraft={handleDraftChange}
+            />
+          )}
 
-        {group === "pages" && (
-          <CmsPagesManager
-            pages={pages}
-            onSavePage={handleSavePage}
-            onDeletePage={handleDeletePage}
-            onJumpSection={navigate}
-          />
-        )}
+          {group === "pages" && (
+            <CmsPagesManager
+              pages={pages}
+              onSavePage={handleSavePage}
+              onDeletePage={handleDeletePage}
+              onJumpSection={navigate}
+            />
+          )}
 
-        {group === "enquiries" && (!serverMode || isAdmin) && (
-          <CmsEnquiriesTab
-            subTab={(sub as "inbox" | "settings") || "inbox"}
-            draft={draft}
-            onUpdateDraft={handleDraftChange}
-            enquiries={enquiries}
-            onUpdateEnquiry={handleUpdateEnquiry}
-            onDeleteEnquiry={handleDeleteEnquiry}
-            isServerMode={serverMode}
-          />
-        )}
+          {group === "enquiries" && (!serverMode || isAdmin) && (
+            <CmsEnquiriesTab
+              subTab={(sub as "inbox" | "settings") || "inbox"}
+              draft={draft}
+              onUpdateDraft={handleDraftChange}
+              enquiries={enquiries}
+              onUpdateEnquiry={handleUpdateEnquiry}
+              onDeleteEnquiry={handleDeleteEnquiry}
+              isServerMode={serverMode}
+            />
+          )}
 
-        {group === "design" && (
-          <CmsDesignTab
-            subTab={(sub as "theme" | "branding" | "media") || "theme"}
-            draft={draft}
-            onUpdateDraft={handleDraftChange}
-            mediaAssets={mediaAssets}
-            onUploadFile={handleUploadMedia}
-            onUpdateMediaMeta={handleUpdateMediaMeta}
-            onDeleteMedia={handleDeleteMedia}
-          />
-        )}
+          {group === "design" && (
+            <CmsDesignTab
+              subTab={(sub as "theme" | "branding" | "media") || "theme"}
+              draft={draft}
+              onUpdateDraft={handleDraftChange}
+              mediaAssets={mediaAssets}
+              onUploadFile={handleUploadMedia}
+              onUpdateMediaMeta={handleUpdateMediaMeta}
+              onDeleteMedia={handleDeleteMedia}
+            />
+          )}
 
-        {group === "seo" && (
-          <CmsSeoSettingsTab
-            subTab={(sub as "seo" | "contact" | "general") || "seo"}
-            draft={draft}
-            onUpdateDraft={handleDraftChange}
-            mediaAssets={mediaAssets}
-            onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
-            history={history}
-            onRollback={handleRollback}
-            busy={busy}
-          />
-        )}
+          {group === "seo" && (
+            <CmsSeoSettingsTab
+              subTab={(sub as "seo" | "contact" | "general") || "seo"}
+              draft={draft}
+              onUpdateDraft={handleDraftChange}
+              mediaAssets={mediaAssets}
+              onUploadFile={(file, folder) => handleUploadMedia(file, folder)}
+              history={history}
+              onRollback={handleRollback}
+              busy={busy}
+            />
+          )}
 
-        {group === "account" && <CmsAccountTab isServerMode={serverMode} />}
+          {group === "account" && <CmsAccountTab isServerMode={serverMode} />}
+        </WorkspaceSectionTransition>
       </div>
 
       <style jsx>{`

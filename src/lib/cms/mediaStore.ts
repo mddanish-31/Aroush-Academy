@@ -202,39 +202,43 @@ export async function updateMediaAssetMeta(
       ? meta.folder
       : existing.folder;
 
-  const [updated] = await db
-    .update(cms_media_assets)
-    .set({
-      alt: typeof meta.alt === "string" ? meta.alt.trim().slice(0, 400) : existing.alt,
-      caption: typeof meta.caption === "string" ? meta.caption.trim().slice(0, 400) : existing.caption,
-      folder,
-    })
-    .where(eq(cms_media_assets.id, id))
-    .returning({
-      id: cms_media_assets.id,
-      filename: cms_media_assets.filename,
-      alt: cms_media_assets.alt,
-      caption: cms_media_assets.caption,
-      mime_type: cms_media_assets.mime_type,
-      byte_size: cms_media_assets.byte_size,
-      width: cms_media_assets.width,
-      height: cms_media_assets.height,
-      folder: cms_media_assets.folder,
-      created_at: cms_media_assets.created_at,
+  const updated = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .update(cms_media_assets)
+      .set({
+        alt: typeof meta.alt === "string" ? meta.alt.trim().slice(0, 400) : existing.alt,
+        caption: typeof meta.caption === "string" ? meta.caption.trim().slice(0, 400) : existing.caption,
+        folder,
+      })
+      .where(eq(cms_media_assets.id, id))
+      .returning({
+        id: cms_media_assets.id,
+        filename: cms_media_assets.filename,
+        alt: cms_media_assets.alt,
+        caption: cms_media_assets.caption,
+        mime_type: cms_media_assets.mime_type,
+        byte_size: cms_media_assets.byte_size,
+        width: cms_media_assets.width,
+        height: cms_media_assets.height,
+        folder: cms_media_assets.folder,
+        created_at: cms_media_assets.created_at,
+      });
+
+    await tx.insert(audit_logs).values({
+      performed_by_id: actor.id,
+      performed_by_name: actor.name,
+      actor_role: actor.role,
+      action: "cms_media_updated",
+      action_type: "UPDATE",
+      category: "cms",
+      target: `media:${id}`,
+      entity_type: "cms_media_asset",
+      entity_id: id,
+      details: `Updated metadata for ${existing.filename}`,
+      source_portal: actor.role === "academy-admin" ? "admin" : "developer",
     });
 
-  await db.insert(audit_logs).values({
-    performed_by_id: actor.id,
-    performed_by_name: actor.name,
-    actor_role: actor.role,
-    action: "cms_media_updated",
-    action_type: "UPDATE",
-    category: "cms",
-    target: `media:${id}`,
-    entity_type: "cms_media_asset",
-    entity_id: id,
-    details: `Updated metadata for ${existing.filename}`,
-    source_portal: actor.role === "academy-admin" ? "admin" : "developer",
+    return row;
   });
 
   if (canMirrorMediaLocally()) {
@@ -262,15 +266,45 @@ export async function updateMediaAssetMeta(
   return { ok: true as const, asset: toSummary(updated) };
 }
 
-export async function deleteMediaAsset(id: string, actor: SessionUser) {
-  if (!UUID_REGEX.test(id)) return { ok: false as const, error: "Invalid asset id." };
+export async function deleteMediaAsset(
+  id: string,
+  actor: SessionUser,
+  options?: { checkReferences?: boolean }
+) {
+  if (!UUID_REGEX.test(id)) return { ok: false as const, status: 400, error: "Invalid asset id." };
   const db = await getDb();
   const [existing] = await db
     .select({ id: cms_media_assets.id, filename: cms_media_assets.filename })
     .from(cms_media_assets)
     .where(eq(cms_media_assets.id, id))
     .limit(1);
-  if (!existing) return { ok: false as const, error: "Asset not found." };
+  if (!existing) return { ok: false as const, status: 404, error: "Asset not found." };
+
+  if (options?.checkReferences) {
+    const targetId = id.toLowerCase();
+    const [[docRow], pageRows] = await Promise.all([
+      db
+        .select({ draft: cms_documents.draft, published: cms_documents.published })
+        .from(cms_documents)
+        .where(eq(cms_documents.key, "website"))
+        .limit(1),
+      db.select({ slug: cms_pages.slug, status: cms_pages.status, seo: cms_pages.seo }).from(cms_pages),
+    ]);
+    const allPages = mergeWithSystemPageDefaults(pageRows as never[]);
+    const inPublished = docRow
+      ? collectReferencedMediaIds(hydrateCmsContent(docRow.published), allPages).includes(targetId)
+      : false;
+    const inDraft = docRow
+      ? collectReferencedMediaIds(hydrateCmsContent(docRow.draft), allPages).includes(targetId)
+      : false;
+    if (inPublished || inDraft) {
+      return {
+        ok: false as const,
+        status: 409,
+        error: "This image is currently referenced by published or draft CMS content. Remove its references before deleting it.",
+      };
+    }
+  }
 
   await db.transaction(async (tx) => {
     await tx.delete(cms_media_assets).where(eq(cms_media_assets.id, id));

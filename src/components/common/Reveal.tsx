@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { useMotion } from "@/lib/motion/MotionProvider";
+import { usePrefersReducedMotion } from "@/lib/motion/usePrefersReducedMotion";
 
 interface RevealProps {
   children: React.ReactNode;
@@ -11,8 +11,7 @@ interface RevealProps {
 }
 
 export function Reveal({ children, delay = 0, className = "", style = {} }: RevealProps) {
-  const { motion } = useMotion();
-  const isReduced = motion === "reduced";
+  const isReduced = usePrefersReducedMotion();
   const [isVisible, setIsVisible] = useState(false);
   const ref = useRef<HTMLDivElement | null>(null);
 

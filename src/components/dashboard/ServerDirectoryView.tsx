@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, ChevronLeft, ChevronRight, Edit, Lock, Plus, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { WorkspaceSectionTransition } from "@/components/common/WorkspaceSectionTransition";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -717,6 +718,10 @@ export function ServerDirectoryView({ onNavigateTab }: ServerDirectoryViewProps)
         </Card>
       )}
 
+      <WorkspaceSectionTransition
+        transitionKey={subTab}
+        style={{ display: "flex", flexDirection: "column", gap: "var(--space-5)", minWidth: 0 }}
+      >
       {!loading && !loadError && data && subTab === "students" && (
         <>
           <Card padding="lg">
@@ -1215,6 +1220,7 @@ export function ServerDirectoryView({ onNavigateTab }: ServerDirectoryViewProps)
           )}
         </Card>
       )}
+      </WorkspaceSectionTransition>
 
       {!loading && !loadError && activeListLength > PAGE_SIZE && (
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "var(--space-2)", fontSize: "var(--text-xs)", color: "var(--color-neutral-dark)" }}>

@@ -73,6 +73,7 @@ export async function loginWithPassword(
           notLike(login_attempts.identifier, "change:%"),
           notLike(login_attempts.identifier, "register:%"),
           notLike(login_attempts.identifier, "payee:%"),
+          notLike(login_attempts.identifier, "enquiry:%"),
           gte(login_attempts.created_at, fifteenMinutesAgo)
         )
       );

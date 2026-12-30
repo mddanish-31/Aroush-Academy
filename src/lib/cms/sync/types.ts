@@ -5,6 +5,7 @@ export const CMS_SNAPSHOT_SCHEMA_VERSION = 1;
 
 export type CmsSyncStatusCode =
   | "synced"
+  | "readonly_skipped"
   | "sync_pending"
   | "sync_failed"
   | "db_unavailable"
@@ -55,6 +56,7 @@ export interface CmsPersistedSyncRecord {
 
 export interface CmsSyncReport {
   status: CmsSyncStatusCode;
+  readOnlyRuntime: boolean;
   dbConfigured: boolean;
   dbAvailable: boolean;
   dbPublishedVersion: number | null;

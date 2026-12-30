@@ -4,7 +4,7 @@ import React, { useRef, useState, useEffect, useCallback } from "react";
 import Image from "next/image";
 import { Play, Pause, ChevronLeft, ChevronRight, Expand } from "lucide-react";
 import { useImageLightbox } from "@/components/common/ImageLightbox";
-import { useMotion } from "@/lib/motion/MotionProvider";
+import { usePrefersReducedMotion } from "@/lib/motion/usePrefersReducedMotion";
 import type { MediaItem } from "@/content/types";
 
 interface HeroGalleryProps {
@@ -22,9 +22,8 @@ const TILE_CONFIGS = [
 ];
 
 export function HeroGallery({ items }: HeroGalleryProps) {
-  const { motion } = useMotion();
+  const isReduced = usePrefersReducedMotion();
   const { openLightbox } = useImageLightbox();
-  const isReduced = motion === "reduced";
   const lightboxItems = items.map((item) => ({
     url: item.url,
     alt: item.alt,

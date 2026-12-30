@@ -105,8 +105,8 @@ export async function DELETE(request: NextRequest) {
     const access = await requireCmsUser();
     if (access.error) return access.error;
     const id = request.nextUrl.searchParams.get("id") ?? "";
-    const result = await deleteMediaAsset(id, access.user!);
-    if (!result.ok) return cmsJson(result, 400);
+    const result = await deleteMediaAsset(id, access.user!, { checkReferences: true });
+    if (!result.ok) return cmsJson({ ok: false, error: result.error }, result.status ?? 400);
     return cmsJson(result, 200);
   } catch {
     return cmsJson({ ok: false, error: "Could not delete media asset." }, 503);

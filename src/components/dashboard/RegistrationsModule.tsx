@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { isServerAuthMode } from "@/lib/auth/mode";
-import { useMotion } from "@/lib/motion/MotionProvider";
+import { usePrefersReducedMotion } from "@/lib/motion/usePrefersReducedMotion";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Check, X, Clock, RefreshCw } from "lucide-react";
@@ -52,13 +52,12 @@ function formatSubmittedDate(isoString: string): string {
 
 export function RegistrationsModule() {
   const { user } = useAuth();
-  const { motion } = useMotion();
+  const prefersReducedMotion = usePrefersReducedMotion();
   const isServerMode = isServerAuthMode();
 
-  const transitionValue =
-    motion === "reduced"
-      ? "none"
-      : "background-color 150ms ease-out, border-color 150ms ease-out";
+  const transitionValue = prefersReducedMotion
+    ? "none"
+    : "background-color 150ms ease-out, border-color 150ms ease-out";
 
   const [rows, setRows] = useState<AdminRegistrationRow[]>([]);
   const [parentAccounts, setParentAccounts] = useState<{ id: string; name: string; phone: string }[]>([]);

@@ -32,7 +32,6 @@ import { useAuth } from "@/lib/auth/AuthContext";
 import { ROLE_DEFAULT_ROUTES, ROLE_DISPLAY_NAMES } from "@/lib/auth/authTypes";
 import { siteSettings } from "@/content";
 import type { NavItem, SiteSettings } from "@/content/types";
-import { MotionToggle } from "@/lib/motion/MotionProvider";
 
 const LOGIN_ROLES = [
   { role: "academy-admin", label: "Academy Admin", desc: "Central administration", icon: Building2 },
@@ -505,7 +504,6 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
         </nav>
 
         <div className="desktop-nav" style={{ display: "none", alignItems: "center", gap: "12px" }}>
-          <MotionToggle />
           {showAuthenticatedUser ? (
             <>
               <div
@@ -963,13 +961,6 @@ export function Header({ settings = siteSettings }: { settings?: SiteSettings })
               borderTop: "1px solid var(--color-border)",
             }}
           >
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: "var(--text-xs)", color: "var(--color-text-secondary)" }}>
-                Motion Mode
-              </span>
-              <MotionToggle />
-            </div>
-
             {showAuthenticatedUser ? (
               <>
                 <div

@@ -304,7 +304,7 @@ export function CookieConsent() {
                       Functional Preferences
                     </label>
                     <p style={{ fontSize: "var(--text-xs)", color: "var(--color-text-secondary)", margin: "4px 0 0", lineHeight: 1.5 }}>
-                      Remembers motion mode and portal interface layout preferences across visits.
+                      Remembers portal interface layout preferences across visits.
                     </p>
                   </div>
                   <input

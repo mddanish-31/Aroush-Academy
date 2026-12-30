@@ -344,7 +344,7 @@ async function run() {
       await fontPage.close();
     }
 
-    console.log("\n--- Section 5: Motion Switch and Transition Timings ---");
+    console.log("\n--- Section 5: Motion Controls Removed and Reduced Motion Support ---");
     {
       const motionPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
       await motionPage.goto(QA_URL, { waitUntil: "domcontentloaded" });
@@ -352,54 +352,24 @@ async function run() {
 
       const switches = motionPage.locator("button[role='switch']");
       const switchCount = await switches.count();
-      assert(switchCount >= 2, `Motion switch rendered on page (count: ${switchCount})`);
-
-      const headerSwitch = switches.first();
-      const switchAttrs = await headerSwitch.evaluate((el) => ({
-        role: el.getAttribute("role"),
-        checked: el.getAttribute("aria-checked"),
-        label: el.getAttribute("aria-label"),
-        text: el.textContent.trim(),
-      }));
-      assert(
-        switchAttrs.role === "switch" && switchAttrs.checked !== null && switchAttrs.text.includes("Motion"),
-        `Motion control is an accessible switch with visible label "Motion"`
-      );
+      assert(switchCount === 0, `No Motion switch rendered on page (count: ${switchCount})`);
 
       const navTrigger = motionPage.locator("#nav-trigger-programs");
       await navTrigger.click();
-      const fullOpacitySamples = [];
-      for (let i = 0; i < 3; i += 1) {
-        await motionPage.waitForTimeout(30);
-        const sampled = await motionPage.locator("#dropdown-panel-programs").evaluate((el) => {
-          return parseFloat(window.getComputedStyle(el).opacity);
-        });
-        fullOpacitySamples.push(sampled);
-      }
-      assert(
-        fullOpacitySamples.some((o) => o > 0 && o < 1),
-        `Full mode dropdown 30/60/90ms opacity strictly between 0 and 1 (sampled: ${fullOpacitySamples.map((o) => o.toFixed(3)).join(", ")})`
-      );
-
-      await motionPage.waitForTimeout(310);
+      await motionPage.waitForTimeout(350);
       const fullOpacity400 = await motionPage.locator("#dropdown-panel-programs").evaluate((el) => {
         return parseFloat(window.getComputedStyle(el).opacity);
       });
       assert(
         fullOpacity400 === 1,
-        `Full mode dropdown 400ms opacity equals 1 (sampled: ${fullOpacity400})`
+        `Full mode dropdown opens to opacity 1 (sampled: ${fullOpacity400})`
       );
 
-      await headerSwitch.click();
-      await motionPage.waitForTimeout(250);
-
-      const dataMotion = await motionPage.evaluate(() => document.documentElement.getAttribute("data-motion"));
-      assert(dataMotion === "reduced", "Reduced motion activated upon clicking switch");
-
+      await motionPage.emulateMedia({ reducedMotion: "reduce" });
       await navTrigger.click();
       await motionPage.waitForTimeout(200);
       await navTrigger.click();
-      await motionPage.waitForTimeout(40);
+      await motionPage.waitForTimeout(60);
 
       const redSample = await motionPage.locator("#dropdown-panel-programs").evaluate((el) => {
         const s = window.getComputedStyle(el);
@@ -410,11 +380,11 @@ async function run() {
       });
       assert(
         redSample.transform === "none",
-        `Reduced mode dropdown transform is none (computed: "${redSample.transform}")`
+        `Reduced motion OS preference sets dropdown transform to none (computed: "${redSample.transform}")`
       );
       assert(
         redSample.opacity > 0 && redSample.opacity <= 1,
-        `Reduced mode dropdown opacity transition runs (sampled: ${redSample.opacity.toFixed(3)})`
+        `Reduced motion OS preference keeps dropdown visible (sampled: ${redSample.opacity.toFixed(3)})`
       );
 
       await motionPage.close();

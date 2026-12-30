@@ -7,7 +7,6 @@ import { isServerAuthMode } from "@/lib/auth/mode";
 import { DEFAULT_SEO_CONFIG } from "@/lib/cms/defaults";
 import { getPublicCms } from "@/lib/cms/publicContent";
 import { buildThemeStyle } from "@/lib/cms/themeVars";
-import { MotionProvider } from "@/lib/motion/MotionProvider";
 import { SITE_URL } from "@/lib/siteUrl";
 
 const fraunces = Fraunces({
@@ -118,16 +117,14 @@ export default async function RootLayout({
         </noscript>
       </head>
       <body>
-        <MotionProvider>
-          <AuthProvider>
-            <PublicSiteFrame
-              initialCms={cms}
-              enableDemoSync={!isServerAuthMode()}
-            >
-              {children}
-            </PublicSiteFrame>
-          </AuthProvider>
-        </MotionProvider>
+        <AuthProvider>
+          <PublicSiteFrame
+            initialCms={cms}
+            enableDemoSync={!isServerAuthMode()}
+          >
+            {children}
+          </PublicSiteFrame>
+        </AuthProvider>
       </body>
     </html>
   );

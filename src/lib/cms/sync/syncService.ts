@@ -269,6 +269,7 @@ export async function syncPublishedFromDatabase(options?: {
 }): Promise<{
   ok: boolean;
   written: boolean;
+  skippedReadOnly?: boolean;
   dbAvailable: boolean;
   publishedVersion: number | null;
   error: string | null;
@@ -392,15 +393,23 @@ export async function syncPublishedFromDatabase(options?: {
       ? `Missing referenced media assets on read-only runtime: ${exportRes.manifest.mediaMissingIds.join(", ")}`
       : null;
     setRuntimeSyncError(dbSource.publishedVersion, errMsg);
+    const onDiskSnap = readValidatedSnapshot();
+    const onDiskVersion = onDiskSnap.ok ? onDiskSnap.manifest.publishedVersion : 0;
+    const onDiskExportedAt = onDiskSnap.ok ? onDiskSnap.manifest.exportedAt : null;
+    const onDiskMatches =
+      onDiskSnap.ok &&
+      onDiskSnap.manifest.publishedVersion === dbSource.publishedVersion &&
+      onDiskSnap.manifest.contentChecksum === exportRes.manifest.contentChecksum &&
+      onDiskSnap.manifest.pagesChecksum === exportRes.manifest.pagesChecksum;
     if (!options?.readOnly) {
       await persistDbSyncRecord(
         {
-          status: missingCount > 0 ? "failed" : "synced",
+          status: missingCount > 0 ? "failed" : onDiskMatches ? "synced" : "pending",
           lastPublishedVersion: dbSource.publishedVersion,
-          lastExportedVersion: exportRes.manifest.publishedVersion,
-          lastExportedAt: exportRes.manifest.exportedAt,
-          contentChecksum: exportRes.manifest.contentChecksum,
-          pagesChecksum: exportRes.manifest.pagesChecksum,
+          lastExportedVersion: onDiskVersion,
+          lastExportedAt: onDiskExportedAt,
+          contentChecksum: onDiskSnap.ok ? onDiskSnap.manifest.contentChecksum : null,
+          pagesChecksum: onDiskSnap.ok ? onDiskSnap.manifest.pagesChecksum : null,
           mediaVerifiedCount: exportRes.manifest.mediaVerifiedCount,
           mediaMissingIds: exportRes.manifest.mediaMissingIds,
           lastError: errMsg,
@@ -413,6 +422,7 @@ export async function syncPublishedFromDatabase(options?: {
     return {
       ok: missingCount === 0,
       written: false,
+      skippedReadOnly: true,
       dbAvailable: true,
       publishedVersion: dbSource.publishedVersion,
       error: errMsg,
@@ -481,6 +491,7 @@ export async function getCmsSyncReport(options?: { requireDatabaseCheck?: boolea
     const status: CmsSyncStatusCode = snapshotValid ? "snapshot_fallback" : "db_unavailable";
     return {
       status,
+      readOnlyRuntime: isReadOnlyRuntime(),
       dbConfigured,
       dbAvailable: false,
       dbPublishedVersion: null,
@@ -591,6 +602,8 @@ export async function getCmsSyncReport(options?: { requireDatabaseCheck?: boolea
   let status: CmsSyncStatusCode = "synced";
   if (recordedFailure || mediaMissingIds.length > 0 || (!readOnly && snapshotAheadOfDb)) {
     status = "sync_failed";
+  } else if (readOnly && (!isSnapshotUpToDate || !sourceUpToDate)) {
+    status = "readonly_skipped";
   } else if (!readOnly && (!isSnapshotUpToDate || !sourceUpToDate)) {
     status = "sync_pending";
   }
@@ -600,6 +613,7 @@ export async function getCmsSyncReport(options?: { requireDatabaseCheck?: boolea
 
   return {
     status,
+    readOnlyRuntime: readOnly,
     dbConfigured,
     dbAvailable: true,
     dbPublishedVersion,

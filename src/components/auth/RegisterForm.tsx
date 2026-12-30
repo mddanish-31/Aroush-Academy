@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth/AuthContext";
 import { RegistrationRequest } from "@/lib/auth/authTypes";
 import { normalizeIdentifier } from "@/lib/auth/identifier";
-import { useMotion } from "@/lib/motion/MotionProvider";
+import { usePrefersReducedMotion } from "@/lib/motion/usePrefersReducedMotion";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Clock, Check, Eye, EyeOff } from "lucide-react";
@@ -28,11 +28,10 @@ interface ServerFieldErrors {
 }
 
 function ServerRegisterForm() {
-  const { motion } = useMotion();
-  const transitionValue =
-    motion === "reduced"
-      ? "none"
-      : "border-color 150ms ease-out, background-color 150ms ease-out";
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const transitionValue = prefersReducedMotion
+    ? "none"
+    : "border-color 150ms ease-out, background-color 150ms ease-out";
 
   const [classes, setClasses] = useState<AcademicOption[]>([]);
   const [boards, setBoards] = useState<AcademicOption[]>([]);
