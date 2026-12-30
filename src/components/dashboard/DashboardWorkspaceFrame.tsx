@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { Suspense } from "react";
 import { WorkspaceSectionTransition } from "../common/WorkspaceSectionTransition";
 import { Badge } from "../ui/Badge";
 import type { UserRole } from "@/types";
@@ -324,7 +324,22 @@ export function DashboardWorkspaceFrame({
             </div>
             <WorkspaceSectionTransition transitionKey={activeTab}>
               {kpis}
-              {children}
+              <Suspense
+                fallback={
+                  <div
+                    role="status"
+                    style={{
+                      padding: "var(--space-6)",
+                      color: "var(--color-neutral-dark)",
+                      fontSize: "var(--text-sm)",
+                    }}
+                  >
+                    Loading module...
+                  </div>
+                }
+              >
+                {children}
+              </Suspense>
             </WorkspaceSectionTransition>
           </div>
         </div>
