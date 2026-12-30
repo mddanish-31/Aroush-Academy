@@ -6,7 +6,7 @@ import { getCurrentUser } from "@/lib/auth/guard";
 import { isServerAuthMode } from "@/lib/auth/mode";
 
 export const metadata = {
-  title: "Website CMS - ArousH Academy",
+  title: "Website CMS",
   description: "Manage website content, classes, teachers, enquiries, design, and settings.",
   robots: { index: false, follow: false },
 };

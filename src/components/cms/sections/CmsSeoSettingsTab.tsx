@@ -216,7 +216,7 @@ export function CmsSeoSettingsTab({
           <CmsToggle
             label="Allow Search Engines to Index Website (robots.txt)"
             checked={seo.robotsAllowIndexing}
-            description="Uncheck only during private staging."
+            description="Requires server environment variable SITE_INDEXING_ENABLED=true on the production domain before search engines are permitted to index public pages."
             onChange={(checked) => setSeo({ robotsAllowIndexing: checked })}
           />
           <CmsField label="Disallowed Robots Paths (one per line)">

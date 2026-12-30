@@ -1,11 +1,13 @@
 import React, { Suspense } from "react";
-import { Metadata } from "next";
+import type { Metadata } from "next";
 import { RegisterForm } from "@/components/auth/RegisterForm";
+import { PRIVATE_ROBOTS } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Create Account - ArousH Academy",
+  title: "Create Account",
   description:
     "Student and Guardian account registration for ArousH Academy. Faculty and Administration accounts require institutional authorization.",
+  robots: PRIVATE_ROBOTS,
 };
 
 export default function RegisterPage() {

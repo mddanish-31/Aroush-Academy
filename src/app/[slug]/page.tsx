@@ -1,30 +1,46 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { CmsPageRenderer } from "@/components/common/CmsPageRenderer";
 import { DemoPageClientGate } from "@/components/common/DemoPageClientGate";
 import { MaintenanceGate } from "@/components/common/MaintenanceView";
 import { isServerAuthMode } from "@/lib/auth/mode";
+import { DEFAULT_SEO_CONFIG } from "@/lib/cms/defaults";
 import { getPublicCms, getPublicPage } from "@/lib/cms/publicContent";
+import {
+  buildBreadcrumbJsonLd,
+  buildPublicPageMetadata,
+  PRIVATE_ROBOTS,
+  resolveCanonicalBaseUrl,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  await connection();
   const { slug } = await params;
-  const page = await getPublicPage(slug);
-  if (!page) {
-    return { title: "Page Not Found", robots: { index: false, follow: false } };
+  const [cms, page] = await Promise.all([getPublicCms(), getPublicPage(slug)]);
+  if (!page || page.status !== "published") {
+    return {
+      title: "Page Not Found",
+      description: "The requested page could not be found on the ArousH Academy website.",
+      robots: PRIVATE_ROBOTS,
+    };
   }
-  return {
+  return buildPublicPageMetadata({
+    cms,
+    pathname: `/${page.slug}`,
     title: page.seo.title || page.title,
     description: page.seo.description || page.summary,
-    alternates: { canonical: `/${page.slug}` },
-    ...(page.seo.ogImageUrl ? { openGraph: { images: [page.seo.ogImageUrl] } } : {}),
-    ...(page.seo.noIndex ? { robots: { index: false, follow: false } } : {}),
-  };
+    ogImageUrl: page.seo.ogImageUrl,
+    pageNoIndex: page.seo.noIndex,
+  });
 }
 
 async function DynamicPageContent({ params }: Props) {
+  await connection();
   const { slug } = await params;
   const [cms, page] = await Promise.all([getPublicCms(), getPublicPage(slug)]);
   if (!isServerAuthMode()) {
@@ -37,8 +53,23 @@ async function DynamicPageContent({ params }: Props) {
   if (!page || page.status !== "published") {
     notFound();
   }
+  const seo = cms.site.seo ?? DEFAULT_SEO_CONFIG;
+  const baseUrl = resolveCanonicalBaseUrl(seo.canonicalBaseUrl);
+  const breadcrumbJsonLd = serializeJsonLd(
+    buildBreadcrumbJsonLd(
+      [
+        { name: "Home", path: "/" },
+        { name: page.title, path: `/${page.slug}` },
+      ],
+      baseUrl
+    )
+  );
   return (
     <MaintenanceGate site={cms.site}>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd }}
+      />
       <CmsPageRenderer page={page} />
     </MaintenanceGate>
   );

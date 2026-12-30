@@ -1,11 +1,13 @@
 import React, { Suspense } from "react";
-import { Metadata } from "next";
+import type { Metadata } from "next";
 import { LoginForm } from "@/components/auth/LoginForm";
+import { PRIVATE_ROBOTS } from "@/lib/seo";
 
 export const metadata: Metadata = {
-  title: "Sign In - ArousH Academy",
+  title: "Sign In",
   description:
     "Sign in to ArousH Academy for Academy Administration, Teachers, Students, and Parents.",
+  robots: PRIVATE_ROBOTS,
 };
 
 export default function LoginPage() {

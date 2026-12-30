@@ -111,7 +111,21 @@ export const DEFAULT_SEO_CONFIG: SeoConfig = {
   canonicalBaseUrl: "",
   ogImageUrl: MEDIA.og.url,
   robotsAllowIndexing: true,
-  disallowPaths: ["/dashboard", "/dashboard/", "/login", "/register", "/api", "/api/", "/cms", "/developer"],
+  disallowPaths: [
+    "/dashboard",
+    "/dashboard/",
+    "/cms",
+    "/cms/",
+    "/developer",
+    "/developer/",
+    "/login",
+    "/register",
+    "/activate",
+    "/verify",
+    "/verify/",
+    "/api",
+    "/api/",
+  ],
 };
 
 export const DEFAULT_GENERAL_CONFIG: GeneralSettingsConfig = {
@@ -403,7 +417,7 @@ export const DEFAULT_SYSTEM_PAGES: CmsPageData[] = [
     summary: "Clear answers about our coaching programs, board syllabi, faculty structure, monthly mock testing, and admissions at Park Circus.",
     sections: [],
     seo: {
-      title: "Frequently Asked Questions - ArousH Academy",
+      title: "Frequently Asked Questions",
       description: "Comprehensive FAQ covering admissions, curriculum, dual-faculty maths, mock tests, and parent oversight at ArousH Academy, Park Circus.",
       ogImageUrl: MEDIA.og.url,
       noIndex: false,

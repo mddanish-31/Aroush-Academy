@@ -1,46 +1,67 @@
 import React, { Suspense } from "react";
 import type { Metadata } from "next";
+import { connection } from "next/server";
 import { ChevronDown } from "lucide-react";
 import { DemoFaqClientGate } from "@/components/common/DemoPageClientGate";
 import { MaintenanceGate } from "@/components/common/MaintenanceView";
 import { isServerAuthMode } from "@/lib/auth/mode";
+import { DEFAULT_SEO_CONFIG } from "@/lib/cms/defaults";
 import { getPublicCms, getPublicPage } from "@/lib/cms/publicContent";
+import {
+  buildBreadcrumbJsonLd,
+  buildFaqJsonLd,
+  buildPublicPageMetadata,
+  resolveCanonicalBaseUrl,
+  serializeJsonLd,
+} from "@/lib/seo";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const page = await getPublicPage("faq");
-  return {
-    title: page?.seo.title || "Frequently Asked Questions - ArousH Academy",
+  await connection();
+  const [cms, page] = await Promise.all([getPublicCms(), getPublicPage("faq")]);
+  return buildPublicPageMetadata({
+    cms,
+    pathname: "/faq",
+    title: page?.seo.title || page?.title || "Frequently Asked Questions",
     description:
       page?.seo.description ||
+      page?.summary ||
       "Comprehensive FAQ covering admissions, curriculum, dual-faculty maths, mock tests, and parent oversight at ArousH Academy, Park Circus.",
-    alternates: {
-      canonical: "/faq",
-    },
-    ...(page?.seo.noIndex ? { robots: { index: false, follow: false } } : {}),
-  };
+    ogImageUrl: page?.seo.ogImageUrl,
+    pageNoIndex: page?.seo.noIndex,
+  });
 }
 
 async function FaqContent() {
+  await connection();
   const [cms, faqPage] = await Promise.all([getPublicCms(), getPublicPage("faq")]);
   const faqs = cms.landing.faqs.filter((f) => f.visible !== false);
   const categories = Array.from(new Set(faqs.map((item) => item.category)));
-
-  const faqJsonLd = {
-    "@context": "https://schema.org",
-    "@type": "FAQPage",
-    mainEntity: faqs.map((item) => ({
-      "@type": "Question",
-      name: item.question,
-      acceptedAnswer: {
-        "@type": "Answer",
-        text: item.answer,
-      },
-    })),
-  };
+  const seo = cms.site.seo ?? DEFAULT_SEO_CONFIG;
+  const baseUrl = resolveCanonicalBaseUrl(seo.canonicalBaseUrl);
+  const breadcrumbJsonLd = serializeJsonLd(
+    buildBreadcrumbJsonLd(
+      [
+        { name: "Home", path: "/" },
+        { name: faqPage?.title || "Frequently Asked Questions", path: "/faq" },
+      ],
+      baseUrl
+    )
+  );
+  const faqJsonLd = faqs.length > 0 ? serializeJsonLd(buildFaqJsonLd(faqs)) : null;
 
   if (!isServerAuthMode()) {
     return (
       <MaintenanceGate site={cms.site}>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd }}
+        />
+        {faqJsonLd && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: faqJsonLd }}
+          />
+        )}
         <DemoFaqClientGate fallbackFaqs={faqs} fallbackPage={faqPage} />
       </MaintenanceGate>
     );
@@ -51,10 +72,14 @@ async function FaqContent() {
       <div style={{ paddingTop: "var(--space-12)", paddingBottom: "var(--space-16)" }}>
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{
-            __html: JSON.stringify(faqJsonLd).replaceAll("<", "\\u003c"),
-          }}
+          dangerouslySetInnerHTML={{ __html: breadcrumbJsonLd }}
         />
+        {faqJsonLd && (
+          <script
+            type="application/ld+json"
+            dangerouslySetInnerHTML={{ __html: faqJsonLd }}
+          />
+        )}
         <div className="container-narrow">
           <div style={{ marginBottom: "var(--space-8)" }}>
             <span style={{ fontSize: "var(--text-xs)", textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--color-text-secondary)", fontWeight: 600 }}>

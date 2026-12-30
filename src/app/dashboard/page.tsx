@@ -5,7 +5,7 @@ import { getCurrentUser } from "@/lib/auth/guard";
 import { isServerAuthMode } from "@/lib/auth/mode";
 
 export const metadata = {
-  title: "Workspace - ArousH Academy",
+  title: "Workspace",
   description: "Academy account workspace.",
   robots: { index: false, follow: false },
 };

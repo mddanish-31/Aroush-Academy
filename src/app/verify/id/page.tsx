@@ -1,7 +1,15 @@
 import React, { Suspense } from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ShieldCheck, ShieldAlert, Clock } from "lucide-react";
 import { verifyDigitalIdToken } from "@/lib/digitalIdSigning";
+import { PRIVATE_ROBOTS } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: "Student Credential Verification",
+  description: "Private institutional credential verification for ArousH Academy.",
+  robots: PRIVATE_ROBOTS,
+};
 
 async function VerifyIdContent({
   searchParams,

@@ -88,6 +88,7 @@ export function revalidatePublicSite(extraPaths: string[] = []) {
   revalidatePath("/[slug]", "page");
   revalidatePath("/sitemap.xml");
   revalidatePath("/robots.txt");
+  revalidatePath("/manifest.webmanifest");
   for (const path of extraPaths) {
     revalidatePath(path);
   }
